@@ -11,7 +11,7 @@ o
 		s %AssetType{"Audio Graph"}
 		VarArray %Dependencies{}
 		Uuid %DocumentID{u4{18307104729976297895,6352162337922948995}}
-		u4 %Hash{2090098611}
+		u4 %Hash{2832314781}
 		VarArray %MetaInfo
 		{
 			Uuid{u4{484764276150351286,6071024011429001015}}
@@ -132,7 +132,7 @@ o
 	p
 	{
 		f %Window{0x0000F041}
-		Vec2 %Node::Pos{f{0x00002A44,0x000020C3}}
+		Vec2 %Node::Pos{f{0x00004D44,0x00005CC3}}
 	}
 }
 o
