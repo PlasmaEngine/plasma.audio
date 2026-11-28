@@ -1056,6 +1056,16 @@ void plPlasmaAudioEventInstance::OnGraphUnloading(const plAudioGraphResource* pG
   }
 }
 
+void plPlasmaAudioEventInstance::EnableGraphProbes(bool bEnable)
+{
+  m_bGraphProbes = bEnable;
+  for (Voice& voice : m_Voices)
+  {
+    if (voice.m_bGraphValid)
+      voice.m_pGraph->EnableProbes(bEnable);
+  }
+}
+
 bool plPlasmaAudioEventInstance::ReadGraphProbes(plDynamicArray<float>& out_values, plDynamicArray<plUInt32>& out_problems, float& out_fPeak, const plAudioGraphDesc*& out_pDesc) const
 {
   for (const Voice& voice : m_Voices)
@@ -4187,6 +4197,26 @@ bool plPlasmaAudioEventManager::IsEventPlaying(const plPlasmaAudioEventData* pEv
   for (const auto& pInstance : m_Instances)
   {
     if (pInstance->m_pEventData == pEventData)
+      return true;
+  }
+
+  return false;
+}
+
+bool plPlasmaAudioEventManager::GetGraphProbes(const plPlasmaAudioEventData* pEventData, plDynamicArray<float>& out_values, plDynamicArray<plUInt32>& out_problems, float& out_fPeak)
+{
+  PL_LOCK(m_Mutex);
+
+  out_fPeak = 0.0f;
+  for (const auto& pInstance : m_Instances)
+  {
+    if (pInstance->m_pEventData != pEventData)
+      continue;
+
+    pInstance->EnableGraphProbes(true);
+
+    const plAudioGraphDesc* pDesc = nullptr;
+    if (pInstance->ReadGraphProbes(out_values, out_problems, out_fPeak, pDesc))
       return true;
   }
 

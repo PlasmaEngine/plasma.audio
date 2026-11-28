@@ -31,9 +31,13 @@ private:
   /// \brief Loads the event data of a Play request as the audition's event resource. Returns an error text on failure.
   plString LoadEvent(const plDataBuffer& data);
 
+  /// \brief Loads the graph data of a Play request as the audition's graph resource. Returns an error text on failure.
+  plString LoadGraph(const plDataBuffer& data);
+
   void SendStatus(const plString& sError);
 
   plUInt64 m_uiKey = 0;
   plString m_sResourceId;
   plAudioEventResourceHandle m_hEvent;
+  plAudioGraphResourceHandle m_hGraph;
 };

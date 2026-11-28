@@ -254,8 +254,8 @@ public:
   /// its output peak and its desc. False when no graph voice is active.
   bool ReadGraphProbes(plDynamicArray<float>& out_values, plDynamicArray<plUInt32>& out_problems, float& out_fPeak, const plAudioGraphDesc*& out_pDesc) const;
 
-  /// \brief Turns the per-output live values on for the graph voices this instance starts from now on.
-  void EnableGraphProbes(bool bEnable) { m_bGraphProbes = bEnable; }
+  /// \brief Turns the per-output live values on for the graph voices of this instance (playing and future ones).
+  void EnableGraphProbes(bool bEnable);
 
   /// \brief The event resource of the instance is about to be unloaded: stops all voices and releases the resource.
   /// The instance no longer reads it and finishes in the next Update.
@@ -796,6 +796,10 @@ public:
   /// loading), its timeline position in seconds, and per instrument whether it sounds and its parameter range gain.
   /// Returns false when nothing plays for the event data.
   bool GetEventState(const plPlasmaAudioEventData* pEventData, bool& out_bWaiting, double& out_fPosition, plDynamicArray<bool>& out_sounding, plDynamicArray<float>& out_rangeGains) const;
+
+  /// \brief Live values of the event's first graph voice (editor audition): per op output values, per op problems and
+  /// the output peak. Turns the live values on for the event's instances. False when no graph voice plays.
+  bool GetGraphProbes(const plPlasmaAudioEventData* pEventData, plDynamicArray<float>& out_values, plDynamicArray<plUInt32>& out_problems, float& out_fPeak);
 
   /// \brief Starts the activations whose events finished loading, then updates every instance and the voice manager.
   /// listeners holds the position of every listener that is heard.

@@ -13,7 +13,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventContext, 1, plRTTIDefaultAllocator<p
 {
   PL_BEGIN_PROPERTIES
   {
-    PL_CONSTANT_PROPERTY("DocumentType", (const char*) "Audio Event;Audio Clip;Audio Music"),
+    PL_CONSTANT_PROPERTY("DocumentType", (const char*) "Audio Event;Audio Clip;Audio Music;Audio Graph"),
   }
   PL_END_PROPERTIES;
 }
@@ -44,6 +44,7 @@ void plAudioEventContext::OnDeinitialize()
   }
 
   m_hEvent.Invalidate();
+  m_hGraph.Invalidate();
 }
 
 void plAudioEventContext::HandleMessage(const plEditorEngineDocumentMsg* pMsg)
@@ -66,6 +67,14 @@ void plAudioEventContext::HandleMessage(const plEditorEngineDocumentMsg* pMsg)
   {
     case plAudioAuditionCommand::Play:
     {
+      // an Audio Graph window sends its graph along; the event it sends plays it
+      if (!pAuditionMsg->m_GraphData.IsEmpty())
+      {
+        sError = LoadGraph(pAuditionMsg->m_GraphData);
+        if (!sError.IsEmpty())
+          break;
+      }
+
       sError = LoadEvent(pAuditionMsg->m_EventData);
       if (!sError.IsEmpty())
         break;
@@ -129,6 +138,31 @@ plString plAudioEventContext::LoadEvent(const plDataBuffer& data)
   return plString();
 }
 
+plString plAudioEventContext::LoadGraph(const plDataBuffer& data)
+{
+  if (!m_hGraph.IsValid())
+  {
+    m_hGraph = plResourceManager::LoadResource<plAudioGraphResource>(plAudioGraphAuditionResourceId(GetDocumentGuid()));
+  }
+
+  // a reload unloads the previous content first, which stops the voices that still play it
+  plUniquePtr<plResourceLoaderFromMemory> pLoader(PL_DEFAULT_NEW(plResourceLoaderFromMemory));
+  pLoader->m_ModificationTimestamp = plTimestamp::CurrentTimestamp();
+  pLoader->m_sResourceDescription = "Audio Graph Audition";
+
+  plMemoryStreamWriter writer(&pLoader->m_CustomData);
+  writer.WriteBytes(data.GetData(), data.GetCount()).IgnoreResult();
+
+  plResourceManager::UpdateResourceWithCustomLoader(m_hGraph, std::move(pLoader));
+  plResourceManager::ForceLoadResourceNow(m_hGraph);
+
+  plResourceLock<plAudioGraphResource> pGraph(m_hGraph, plResourceAcquireMode::PointerOnly);
+  if (pGraph.GetAcquireResult() != plResourceAcquireResult::Final || pGraph->GetLoadingState() != plResourceState::Loaded)
+    return "The engine process could not read the graph (a node type this build does not know?).";
+
+  return plString();
+}
+
 void plAudioEventContext::SendStatus(const plString& sError)
 {
   plAudioAuditionStatusMsgToEditor msg;
@@ -168,6 +202,11 @@ void plAudioEventContext::SendStatus(const plString& sError)
     msg.m_uiMusicBeatsPerBar = status.m_Music.m_uiBeatsPerBar;
     msg.m_uiMusicPendingState = status.m_Music.m_uiPendingState;
     msg.m_fMusicPendingIn = status.m_fMusicPendingIn;
+
+    msg.m_bGraph = status.m_bGraph;
+    msg.m_GraphProbes = status.m_GraphProbes;
+    msg.m_GraphProblems = status.m_GraphProblems;
+    msg.m_fGraphPeak = status.m_fGraphPeak;
   }
 
   SendProcessMessage(&msg);

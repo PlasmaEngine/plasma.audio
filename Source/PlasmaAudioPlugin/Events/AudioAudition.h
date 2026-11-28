@@ -61,6 +61,12 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioAuditionStatus
   bool m_bMusic = false;
   plAudioMusicPlayer::Position m_Music;
   double m_fMusicPendingIn = -1.0; ///< seconds until the change lands; negative while none is decided
+
+  /// \brief An Audio Graph voice plays: its live values (see plAudioGraphInstance::ReadProbes / ReadProblems).
+  bool m_bGraph = false;
+  plDynamicArray<float> m_GraphProbes;
+  plDynamicArray<plUInt32> m_GraphProblems;
+  float m_fGraphPeak = 0.0f; ///< the graph's own output peak, before the voice chain
 };
 
 /// \brief Live state of the loaded mixer, for the editor's mixer console.

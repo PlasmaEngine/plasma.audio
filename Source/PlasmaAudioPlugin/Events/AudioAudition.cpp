@@ -448,6 +448,9 @@ void plAudioAudition::Update(plPlasmaAudioEventManager& ref_events, plMiniAudioB
     pStatus->m_bHasMixer = ref_busGraph.IsBuilt();
     pStatus->m_fPeak = fMasterPeak;
 
+    // an auditioned graph: its live values for the graph window
+    pStatus->m_bGraph = ref_events.GetGraphProbes(&slot.m_EventData, pStatus->m_GraphProbes, pStatus->m_GraphProblems, pStatus->m_fGraphPeak);
+
     // music: the position, and how far off a decided change is
     pStatus->m_bMusic = ref_events.GetMusicPosition(&slot.m_EventData, pStatus->m_Music);
     pStatus->m_fMusicPendingIn = -1.0;

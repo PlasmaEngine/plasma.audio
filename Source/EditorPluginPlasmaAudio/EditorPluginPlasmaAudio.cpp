@@ -13,6 +13,8 @@
 #include <EditorPluginPlasmaAudio/ClipAsset/AudioClipAssetWindow.h>
 #include <EditorPluginPlasmaAudio/EventAsset/AudioEventAsset.h>
 #include <EditorPluginPlasmaAudio/EventAsset/AudioEventAssetWindow.h>
+#include <EditorPluginPlasmaAudio/GraphAsset/AudioGraphAsset.h>
+#include <EditorPluginPlasmaAudio/GraphAsset/AudioGraphAssetWindow.h>
 #include <EditorPluginPlasmaAudio/MixerAsset/AudioMixerAsset.h>
 #include <EditorPluginPlasmaAudio/MixerAsset/AudioMixerAssetWindow.h>
 #include <EditorPluginPlasmaAudio/MusicAsset/AudioMusicAsset.h>
@@ -191,11 +193,16 @@ static void SetPanelArrangements(bool bSet)
   plWindowContentProvider::SetDefaultArrangement("Audio Attenuation", bSet ? &plAudioAttenuationAssetDocumentWindow::ArrangePanels : nullptr);
   plWindowContentProvider::SetDefaultArrangement("Audio Bank", bSet ? &plAudioBankAssetDocumentWindow::ArrangePanels : nullptr);
   plWindowContentProvider::SetDefaultArrangement("Audio Music", bSet ? &plAudioMusicAssetDocumentWindow::ArrangePanels : nullptr);
+  plWindowContentProvider::SetDefaultArrangement("Audio Graph", bSet ? &plAudioGraphAssetDocumentWindow::ArrangePanels : nullptr);
 }
 
 void OnLoadPlugin()
 {
   AddPackageIconFolder();
+
+  // the Audio Graph's node types come from the runtime's node registry
+  plAudioGraphNodeTypes::Register();
+  plConfigureAudioGraphAsset();
 
   plToolsProject::GetSingleton()->s_Events.AddEventHandler(ToolsProjectEventHandler);
   plAssetCurator::GetSingleton()->m_Events.AddEventHandler(AssetCuratorEventHandler);
@@ -312,6 +319,7 @@ void OnUnloadPlugin()
   plPropertyMetaState::GetSingleton()->m_Events.RemoveEventHandler(plAudioAttenuationAssetProperties::PropertyMetaStateEventHandler);
   plPropertyMetaState::GetSingleton()->m_Events.RemoveEventHandler(plAudioMusicAssetProperties::PropertyMetaStateEventHandler);
 
+  plAudioGraphNodeTypes::Unregister();
   RemovePackageIconFolder();
 }
 

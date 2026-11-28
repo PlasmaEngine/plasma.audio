@@ -99,7 +99,7 @@ struct plAudioGraphNodeFlags
 ///
 /// The registry (plAudioGraphNodeRegistry) is the single list both the runtime and the editor read: the editor creates
 /// a node type per entry with its pins and constant inputs, the compiler resolves the names, the runtime processes.
-struct plAudioGraphNodeType
+struct PL_PLASMAAUDIOPLUGIN_DLL plAudioGraphNodeType
 {
   const char* m_szName = nullptr;
   const char* m_szCategory = nullptr;

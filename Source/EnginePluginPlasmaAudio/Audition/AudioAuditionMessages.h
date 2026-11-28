@@ -2,6 +2,7 @@
 
 #include <EditorEngineProcessFramework/EngineProcess/EngineProcessMessages.h>
 #include <EnginePluginPlasmaAudio/EnginePluginPlasmaAudioDLL.h>
+#include <Foundation/Utilities/ConversionUtils.h>
 
 /// \brief What the Audio Event window asks of its audition in the engine process.
 struct PL_ENGINEPLUGINPLASMAAUDIO_DLL plAudioAuditionCommand
@@ -48,10 +49,22 @@ public:
   /// \brief Play: heard at this distance from the listener (the Distance tab); negative plays it unspatialized.
   float m_fDistance = -1.0f;
 
+  /// \brief Play: an Audio Graph as a graph resource file reads it (its path, the asset file header, then the graph).
+  /// It is loaded as plAudioGraphAuditionResourceId(document guid) before the event, whose playlist entry plays it.
+  plDataBuffer m_GraphData;
+
   /// \brief SetParameters: the values to set. "Distance" moves the audition to that distance.
   plDynamicArray<plString> m_ParameterNames;
   plDynamicArray<float> m_ParameterValues;
 };
+
+/// \brief The resource id an Audio Graph window's graph is loaded as in the engine process ("PlasmaAudio.AuditionGraph.<guid>").
+inline plString plAudioGraphAuditionResourceId(const plUuid& documentGuid)
+{
+  plStringBuilder sGuid;
+  plConversionUtils::ToString(documentGuid, sGuid);
+  return plStringBuilder("PlasmaAudio.AuditionGraph.", sGuid);
+}
 
 /// \brief The state of the audition after a request.
 class PL_ENGINEPLUGINPLASMAAUDIO_DLL plAudioAuditionStatusMsgToEditor : public plEditorEngineDocumentMsg
@@ -89,6 +102,15 @@ public:
   plUInt32 m_uiMusicBeatsPerBar = 0;
   plUInt32 m_uiMusicPendingState = 0xFFFF;
   double m_fMusicPendingIn = -1.0; ///< seconds until the change lands; negative while none is decided
+  ///@}
+
+  /// \name Audio Graph
+  /// The live values of an auditioned graph voice (see plAudioAuditionStatus).
+  ///@{
+  bool m_bGraph = false;
+  plDynamicArray<float> m_GraphProbes;
+  plDynamicArray<plUInt32> m_GraphProblems;
+  float m_fGraphPeak = 0.0f;
   ///@}
 
   /// \brief Why the last Play did not start, if it failed.
