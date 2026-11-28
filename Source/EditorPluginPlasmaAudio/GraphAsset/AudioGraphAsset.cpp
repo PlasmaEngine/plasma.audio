@@ -4,6 +4,7 @@
 #include <EditorFramework/Actions/ProjectActions.h>
 #include <EditorFramework/Assets/AssetCurator.h>
 #include <EditorPluginPlasmaAudio/GraphAsset/AudioGraphAsset.h>
+#include <Foundation/Reflection/ReflectionUtils.h>
 #include <Foundation/Serialization/AbstractObjectGraph.h>
 #include <Foundation/Utilities/ConversionUtils.h>
 #include <GuiFoundation/Action/CommandHistoryActions.h>
@@ -789,8 +790,140 @@ plStatus plAudioGraphAssetDocument::BuildGraph(plAudioGraphBuildDesc& out_graph)
 
 namespace
 {
-  /// The graph a Subgraph node plays: from its document if it is open, else from the file (opened without a window and
-  /// closed again).
+  /// A node property value of a saved graph as the compiler takes it: enum values (saved as "Enum::Name") become their
+  /// index, text stays text, everything else a number.
+  plVariant SavedPinValue(const plAudioGraphPinDef& pin, const plVariant& value)
+  {
+    if (pin.m_Type == plAudioGraphPinType::Clip || pin.m_Type == plAudioGraphPinType::String)
+      return value.ConvertTo<plString>();
+
+    if (pin.m_szEnum != nullptr && value.IsA<plString>())
+    {
+      plStringView sName = value.Get<plString>();
+      if (const char* szSeparator = sName.FindLastSubString("::"))
+        sName = plStringView(szSeparator + 2, sName.GetEndPointer());
+
+      plHybridArray<plStringView, 8> names;
+      plStringView(pin.m_szEnum).Split(false, names, "|");
+      plStringBuilder sIdent;
+      for (plUInt32 i = 0; i < names.GetCount(); ++i)
+      {
+        sIdent.Clear();
+        AppendIdentifier(sIdent, names[i]);
+        if (sIdent == sName)
+          return static_cast<double>(i);
+      }
+      return plVariant();
+    }
+
+    return value.CanConvertTo<double>() ? plVariant(value.ConvertTo<double>()) : plVariant();
+  }
+
+  /// The graph of a saved Audio Graph file, as BuildGraph() makes it from an open document. Reads the file only: opening
+  /// a document here would run inside whatever document event asked for a compile (the window opening a graph).
+  plResult ReadSavedGraph(plStringView sPath, plAudioGraphBuildDesc& out_graph)
+  {
+    out_graph = plAudioGraphBuildDesc();
+
+    plUniquePtr<plAbstractObjectGraph> pHeader, pObjects, pTypes;
+    if (plDocument::ReadDocument(sPath, pHeader, pObjects, pTypes).Failed())
+      return PL_FAILURE;
+
+    const plAbstractObjectNode* pRoot = pObjects->GetNodeByName("ObjectTree");
+    const plAbstractObjectNode::Property* pChildren = pRoot != nullptr ? pRoot->FindProperty("Children") : nullptr;
+    if (pChildren == nullptr || !pChildren->m_Value.IsA<plVariantArray>())
+      return PL_FAILURE;
+
+    auto ValueOf = [](const plAbstractObjectNode* pNode, plStringView sName) -> plVariant
+    {
+      const plAbstractObjectNode::Property* pProp = pNode->FindProperty(sName);
+      return pProp != nullptr ? pProp->m_Value : plVariant();
+    };
+
+    plHashTable<plUuid, plUInt32> nodeIndex;
+    plHybridArray<const plAbstractObjectNode*, 32> connections;
+    plStringBuilder sGuid;
+
+    for (const plVariant& child : pChildren->m_Value.Get<plVariantArray>())
+    {
+      const plAbstractObjectNode* pNode = child.IsA<plUuid>() ? pObjects->GetNode(child.Get<plUuid>()) : nullptr;
+      if (pNode == nullptr)
+        continue;
+
+      const plRTTI* pType = plRTTI::FindTypeByName(pNode->GetType());
+      const plUInt32 uiType = plAudioGraphNodeTypes::GetRegistryIndex(pType);
+      if (uiType == plInvalidIndex)
+      {
+        if (pType != nullptr && pType->IsDerivedFrom<plDocumentObject_ConnectionBase>())
+          connections.PushBack(pNode);
+        continue;
+      }
+
+      const plAudioGraphNodeType& node = plAudioGraphNodeRegistry::Get(uiType);
+      const plUInt32 uiNode = out_graph.AddNode(node.m_szName, plConversionUtils::ToString(pNode->GetGuid(), sGuid));
+      nodeIndex[pNode->GetGuid()] = uiNode;
+
+      if (node.m_uiFlags & plAudioGraphNodeFlags::Inputs)
+      {
+        const plVariant inputs = ValueOf(pNode, "Inputs");
+        if (!inputs.IsA<plVariantArray>())
+          continue;
+
+        for (const plVariant& inputId : inputs.Get<plVariantArray>())
+        {
+          const plAbstractObjectNode* pInput = inputId.IsA<plUuid>() ? pObjects->GetNode(inputId.Get<plUuid>()) : nullptr;
+          if (pInput == nullptr)
+            continue;
+
+          plAudioGraphInputDesc& input = out_graph.m_Inputs.ExpandAndGetRef();
+          input.m_sName = ValueOf(pInput, "Name").ConvertTo<plString>();
+          const plVariant kind = ValueOf(pInput, "Type");
+          plInt64 iKind = plAudioGraphInputKind::Float;
+          if (kind.IsA<plString>())
+            plReflectionUtils::StringToEnumeration(plGetStaticRTTI<plAudioGraphInputKind>(), kind.Get<plString>().GetData(), iKind);
+          else if (kind.CanConvertTo<plInt64>())
+            iKind = kind.ConvertTo<plInt64>();
+          input.m_Type = InputKindToPinType(iKind);
+          input.m_fDefault = ValueOf(pInput, "Default").ConvertTo<float>();
+          input.m_fMin = ValueOf(pInput, "Min").ConvertTo<float>();
+          input.m_fMax = ValueOf(pInput, "Max").ConvertTo<float>();
+        }
+        continue;
+      }
+
+      if (node.m_uiFlags & plAudioGraphNodeFlags::Outputs)
+      {
+        out_graph.m_bStereo = ValueOf(pNode, "Stereo").ConvertTo<bool>();
+        out_graph.m_bOneShot = ValueOf(pNode, "OneShot").ConvertTo<bool>();
+        continue;
+      }
+
+      for (const plAudioGraphPinDef& pin : node.m_Inputs)
+      {
+        if (!IsPinProperty(pin))
+          continue;
+
+        const plVariant value = SavedPinValue(pin, ValueOf(pNode, pin.m_szName));
+        if (value.IsValid())
+          out_graph.m_Nodes[uiNode].SetConstant(pin.m_szName, value);
+      }
+    }
+
+    for (const plAbstractObjectNode* pConnection : connections)
+    {
+      const plVariant source = ValueOf(pConnection, "Source");
+      const plVariant target = ValueOf(pConnection, "Target");
+      plUInt32 uiSource = 0, uiTarget = 0;
+      if (!source.IsA<plUuid>() || !target.IsA<plUuid>() || !nodeIndex.TryGetValue(source.Get<plUuid>(), uiSource) || !nodeIndex.TryGetValue(target.Get<plUuid>(), uiTarget))
+        continue;
+
+      out_graph.Link(uiSource, ValueOf(pConnection, "SourcePin").ConvertTo<plString>(), uiTarget, ValueOf(pConnection, "TargetPin").ConvertTo<plString>());
+    }
+
+    return PL_SUCCESS;
+  }
+
+  /// The graph a Subgraph node plays: from its document if it is open (with its unsaved edits), else from its file.
   plResult ResolveSubgraph(plStringView sGraph, plAudioGraphBuildDesc& out_graph)
   {
     const auto pSubAsset = plAssetCurator::GetSingleton()->FindSubAsset(sGraph);
@@ -798,22 +931,10 @@ namespace
         pSubAsset->m_pAssetInfo->m_Info->m_sAssetsDocumentTypeName != "Audio Graph")
       return PL_FAILURE;
 
-    plDocument* pDoc = plDocumentManager::GetDocumentByGuid(pSubAsset->m_Data.m_Guid);
-    bool bOpened = false;
-    if (pDoc == nullptr)
-    {
-      if (pSubAsset->m_pAssetInfo->GetManager()->OpenDocument(pSubAsset->m_Data.m_sSubAssetsDocumentTypeName, pSubAsset->m_pAssetInfo->m_Path, pDoc, plDocumentFlags::None, nullptr).Failed())
-        return PL_FAILURE;
-      bOpened = true;
-    }
+    if (const plAudioGraphAssetDocument* pOpen = plDynamicCast<const plAudioGraphAssetDocument*>(plDocumentManager::GetDocumentByGuid(pSubAsset->m_Data.m_Guid)))
+      return pOpen->BuildGraph(out_graph).m_Result;
 
-    plResult res = PL_FAILURE;
-    if (const plAudioGraphAssetDocument* pGraphDoc = plDynamicCast<const plAudioGraphAssetDocument*>(pDoc))
-      res = pGraphDoc->BuildGraph(out_graph).m_Result;
-
-    if (bOpened)
-      pSubAsset->m_pAssetInfo->GetManager()->CloseDocument(pDoc);
-    return res;
+    return ReadSavedGraph(pSubAsset->m_pAssetInfo->m_Path.GetAbsolutePath(), out_graph);
   }
 } // namespace
 
