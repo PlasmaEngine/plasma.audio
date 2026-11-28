@@ -88,7 +88,12 @@ re-initializes the output like a device change (every playing event carries on w
   Auto picks Speakers so the sound is not spatialized twice. Auto decides again when the output moves to another device,
   for example when a headset is unplugged.
 - **Android:** a connected wired, USB or Bluetooth headset counts as headphones.
-- **Other platforms:** Auto picks Speakers.
+- **macOS:** the built-in output's jack: headphones plugged in count as headphones, the internal speakers as speakers.
+  HDMI, DisplayPort and AirPlay outputs are speakers. Bluetooth and USB devices count as headphones when their name
+  says so (AirPods, a "Headset", "Headphones", "Buds" and so on).
+- **Linux and other platforms:** the device's name. USB and Bluetooth headsets and PulseAudio/PipeWire headset sinks count
+  as headphones. Headphones in a laptop's jack share the speakers' device there and are not told apart: pick
+  Headphones in the setting.
 
 What decided the mode is shown in the output description, for example
 `WASAPI Â· Headset Â· 2 ch Â· 48000 Hz Â· 10.0 ms Â· Headphones (Auto: headset form factor), HRTF`. It appears on the

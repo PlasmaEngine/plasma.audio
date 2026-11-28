@@ -187,6 +187,184 @@ namespace
 } // namespace
 #endif
 
+#if PL_ENABLED(PL_PLATFORM_OSX)
+#  include <CoreAudio/CoreAudio.h>
+#  include <dlfcn.h>
+
+namespace
+{
+  /// Core Audio, loaded at run time as miniaudio loads it, so the plugin needs no framework to link.
+  struct CoreAudioFunctions
+  {
+    using GetDataSize = OSStatus (*)(AudioObjectID, const AudioObjectPropertyAddress*, UInt32, const void*, UInt32*);
+    using GetData = OSStatus (*)(AudioObjectID, const AudioObjectPropertyAddress*, UInt32, const void*, UInt32*, void*);
+    using CFStringGetCStringFn = Boolean (*)(CFStringRef, char*, CFIndex, CFStringEncoding);
+    using CFStringCreateWithCStringFn = CFStringRef (*)(CFAllocatorRef, const char*, CFStringEncoding);
+    using CFReleaseFn = void (*)(CFTypeRef);
+
+    GetDataSize m_GetDataSize = nullptr;
+    GetData m_GetData = nullptr;
+    CFStringGetCStringFn m_CFStringGetCString = nullptr;
+    CFStringCreateWithCStringFn m_CFStringCreateWithCString = nullptr;
+    CFReleaseFn m_CFRelease = nullptr;
+
+    bool Load()
+    {
+      // loaded once and kept, like miniaudio keeps its Core Audio handles
+      static void* s_pCoreAudio = dlopen("/System/Library/Frameworks/CoreAudio.framework/CoreAudio", RTLD_NOW | RTLD_LOCAL);
+      static void* s_pCoreFoundation = dlopen("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", RTLD_NOW | RTLD_LOCAL);
+      if (s_pCoreAudio == nullptr || s_pCoreFoundation == nullptr)
+        return false;
+
+      m_GetDataSize = reinterpret_cast<GetDataSize>(dlsym(s_pCoreAudio, "AudioObjectGetPropertyDataSize"));
+      m_GetData = reinterpret_cast<GetData>(dlsym(s_pCoreAudio, "AudioObjectGetPropertyData"));
+      m_CFStringGetCString = reinterpret_cast<CFStringGetCStringFn>(dlsym(s_pCoreFoundation, "CFStringGetCString"));
+      m_CFStringCreateWithCString = reinterpret_cast<CFStringCreateWithCStringFn>(dlsym(s_pCoreFoundation, "CFStringCreateWithCString"));
+      m_CFRelease = reinterpret_cast<CFReleaseFn>(dlsym(s_pCoreFoundation, "CFRelease"));
+      return m_GetDataSize != nullptr && m_GetData != nullptr && m_CFStringGetCString != nullptr && m_CFStringCreateWithCString != nullptr && m_CFRelease != nullptr;
+    }
+
+    template <typename T>
+    bool Get(AudioObjectID object, AudioObjectPropertySelector selector, AudioObjectPropertyScope scope, T& out_value) const
+    {
+      // element 0 is the main element (kAudioObjectPropertyElementMain, kAudioObjectPropertyElementMaster in older SDKs)
+      const AudioObjectPropertyAddress address = {selector, scope, 0};
+      UInt32 uiSize = sizeof(T);
+      return m_GetData(object, &address, 0, nullptr, &uiSize, &out_value) == noErr && uiSize == sizeof(T);
+    }
+  };
+
+  /// The output's data source (headphone jack or internal speakers) and transport. Unknown for a device that has
+  /// neither answer (Bluetooth, USB): out_sName then holds its name for DetectByName().
+  plAudioHeadphoneDetection DetectCoreAudio(const char* szDeviceUid, plString& out_sName)
+  {
+    constexpr UInt32 DataSourceHeadphones = 0x6864706E;      // 'hdpn'
+    constexpr UInt32 DataSourceInternalSpeakers = 0x6973706B; // 'ispk'
+
+    plAudioHeadphoneDetection result;
+
+    CoreAudioFunctions ca;
+    if (!ca.Load())
+    {
+      result.m_sReason = "Core Audio not loadable";
+      return result;
+    }
+
+    // the device: miniaudio's id is the device UID; none is the system's default output
+    AudioObjectID device = kAudioObjectUnknown;
+    if (szDeviceUid != nullptr && szDeviceUid[0] != '\0')
+    {
+      CFStringRef uid = ca.m_CFStringCreateWithCString(nullptr, szDeviceUid, kCFStringEncodingUTF8);
+      if (uid != nullptr)
+      {
+        AudioValueTranslation translation = {&uid, sizeof(uid), &device, sizeof(device)};
+        const AudioObjectPropertyAddress address = {kAudioHardwarePropertyDeviceForUID, kAudioObjectPropertyScopeGlobal, 0};
+        UInt32 uiSize = sizeof(translation);
+        ca.m_GetData(kAudioObjectSystemObject, &address, 0, nullptr, &uiSize, &translation);
+        ca.m_CFRelease(uid);
+      }
+    }
+    if (device == kAudioObjectUnknown)
+      ca.Get(kAudioObjectSystemObject, kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, device);
+
+    if (device == kAudioObjectUnknown)
+    {
+      result.m_sReason = "no output device";
+      return result;
+    }
+
+    // the built-in output says which jack it plays on
+    UInt32 uiSource = 0;
+    if (ca.Get(device, kAudioDevicePropertyDataSource, kAudioDevicePropertyScopeOutput, uiSource))
+    {
+      if (uiSource == DataSourceHeadphones)
+      {
+        result.m_eKind = plAudioHeadphoneDetection::Kind::Headphones;
+        result.m_sReason = "headphone jack";
+        return result;
+      }
+      if (uiSource == DataSourceInternalSpeakers)
+      {
+        result.m_eKind = plAudioHeadphoneDetection::Kind::Speakers;
+        result.m_sReason = "internal speakers";
+        return result;
+      }
+    }
+
+    // Bluetooth and USB devices have no data source: their transport and name decide (below)
+    UInt32 uiTransport = 0;
+    if (ca.Get(device, kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, uiTransport))
+    {
+      if (uiTransport == kAudioDeviceTransportTypeHDMI || uiTransport == kAudioDeviceTransportTypeDisplayPort || uiTransport == kAudioDeviceTransportTypeAirPlay)
+      {
+        result.m_eKind = plAudioHeadphoneDetection::Kind::Speakers;
+        result.m_sReason = "display or AirPlay output";
+        return result;
+      }
+    }
+
+    CFStringRef name = nullptr;
+    if (ca.Get(device, kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal, name) && name != nullptr)
+    {
+      char szName[256] = {};
+      ca.m_CFStringGetCString(name, szName, sizeof(szName), kCFStringEncodingUTF8);
+      ca.m_CFRelease(name);
+      out_sName = szName;
+    }
+
+    // macOS spatializes AirPods only for apps that opt in to its spatial audio, which plasma.audio does not
+    return result;
+  }
+} // namespace
+#endif
+
+#if !PL_ENABLED(PL_PLATFORM_WINDOWS_DESKTOP) && !PL_ENABLED(PL_PLATFORM_ANDROID)
+namespace
+{
+  /// Device names and ids that say headphones: USB and Bluetooth headsets, AirPods and earbuds, and PulseAudio or
+  /// PipeWire sinks of a headset profile ("headset-head-unit", "handsfree"). Case-insensitive. A Bluetooth A2DP sink alone
+  /// is not enough: speakers use it too.
+  bool NameSaysHeadphones(plStringView sText)
+  {
+    for (const char* szWord : {"headphone", "headset", "earphone", "earbud", "airpods", "buds", "handsfree"})
+    {
+      if (sText.FindSubString_NoCase(szWord) != nullptr)
+        return true;
+    }
+    return false;
+  }
+
+  /// The best effort where the OS reports no form factor: the device's name and id.
+  void DetectByName(ma_context* pContext, const ma_device_id* pDeviceId, plStringView sKnownName, plAudioHeadphoneDetection& inout_result)
+  {
+    plStringBuilder sText = sKnownName;
+
+    ma_device_info info;
+    if (ma_context_get_device_info(pContext, ma_device_type_playback, pDeviceId, &info) == MA_SUCCESS)
+    {
+      sText.Append(" ", info.name);
+#  if PL_ENABLED(PL_PLATFORM_LINUX)
+      // PulseAudio: the sink name, e.g. "bluez_output.XX.a2dp-sink" or "alsa_output.usb-..._Headset-00.analog-stereo"
+      if (pContext->backend == ma_backend_pulseaudio)
+        sText.Append(" ", info.id.pulse);
+#  endif
+    }
+
+    if (NameSaysHeadphones(sText))
+    {
+      inout_result.m_eKind = plAudioHeadphoneDetection::Kind::Headphones;
+      plStringBuilder sReason;
+      sReason.SetFormat("device name '{}'", plStringView(info.name).IsEmpty() ? sKnownName : plStringView(info.name));
+      inout_result.m_sReason = sReason;
+    }
+    else if (inout_result.m_eKind == plAudioHeadphoneDetection::Kind::Unknown)
+    {
+      inout_result.m_sReason = "the device does not say it is headphones";
+    }
+  }
+} // namespace
+#endif
+
 plAudioHeadphoneDetection plAudioHeadphoneDetection::Detect(ma_context* pContext, const ma_device_id* pDeviceId)
 {
   plAudioHeadphoneDetection result;
@@ -206,9 +384,24 @@ plAudioHeadphoneDetection plAudioHeadphoneDetection::Detect(ma_context* pContext
 #elif PL_ENABLED(PL_PLATFORM_ANDROID)
   PL_IGNORE_UNUSED(pDeviceId);
   return DetectAndroid();
+#elif PL_ENABLED(PL_PLATFORM_OSX)
+  if (pContext->backend == ma_backend_coreaudio)
+  {
+    plString sName;
+    result = DetectCoreAudio(pDeviceId != nullptr ? pDeviceId->coreaudio : nullptr, sName);
+    if (result.m_eKind != Kind::Unknown)
+      return result;
+
+    // a Bluetooth or USB device without a data source: its name decides
+    DetectByName(pContext, pDeviceId, sName, result);
+    return result;
+  }
+
+  DetectByName(pContext, pDeviceId, {}, result);
+  return result;
 #else
-  PL_IGNORE_UNUSED(pDeviceId);
-  result.m_sReason = "not detected on this platform";
+  // Linux (PulseAudio, PipeWire, ALSA) and the rest: the device's name, the best the backends offer
+  DetectByName(pContext, pDeviceId, {}, result);
   return result;
 #endif
 }
