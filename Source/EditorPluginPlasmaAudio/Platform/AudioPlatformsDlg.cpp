@@ -34,6 +34,10 @@ namespace
     to.m_bFollowDefaultDevice = from.m_bFollowDefaultDevice;
     to.m_eSuspendPolicy = from.m_eSuspendPolicy;
     to.m_fSuspendFadeMs = from.m_fSuspendFadeMs;
+    to.m_eHeadphoneMode = from.m_eHeadphoneMode;
+    to.m_sHrtfSet = from.m_sHrtfSet;
+    to.m_eHrtfQuality = from.m_eHrtfQuality;
+    to.m_uiHrtfMaxVoices = from.m_uiHrtfMaxVoices;
   }
 
   /// "12:04:31  " in front of a log line.
@@ -145,9 +149,14 @@ plPlasmaAudioPlatformConfig* plAudioPlatformsDlg::GetConfig(plUInt32 uiProfile)
 
   plPlatformProfile* pProfile = pCurator->GetAssetProfile(uiProfile);
 
-  // profiles saved before the package was added have no config of its type
+  // profiles saved before the package was added have no config of its type; a new one starts with the headphone
+  // defaults of the profile's platform
   if (pProfile->GetTypeConfig<plPlasmaAudioPlatformConfig>() == nullptr)
+  {
     pProfile->AddMissingConfigs();
+    if (plPlasmaAudioPlatformConfig* pNew = pProfile->GetTypeConfig<plPlasmaAudioPlatformConfig>())
+      pNew->SetPlatformDefaults(pProfile->GetTargetPlatform());
+  }
 
   return pProfile->GetTypeConfig<plPlasmaAudioPlatformConfig>();
 }
@@ -276,6 +285,8 @@ void plAudioPlatformsDlg::PushActiveConfig()
   SendCVar(pConnection, "PlasmaAudio.FollowDefaultDevice", pConfig->m_bFollowDefaultDevice);
   SendCVar(pConnection, "PlasmaAudio.SuspendPolicy", static_cast<plInt32>(pConfig->m_eSuspendPolicy.GetValue()));
   SendCVar(pConnection, "PlasmaAudio.SuspendFadeMs", pConfig->m_fSuspendFadeMs);
+  SendCVar(pConnection, "PlasmaAudio.HrtfQuality", static_cast<plInt32>(pConfig->m_eHrtfQuality.GetValue()));
+  SendCVar(pConnection, "PlasmaAudio.HrtfMaxVoices", static_cast<plInt32>(pConfig->m_uiHrtfMaxVoices));
   SendCVar(pConnection, "PlasmaAudio.Backend", pConfig->m_sBackend);
 }
 
@@ -434,4 +445,7 @@ void plAudioPlatformsDlg::RefreshView()
 
   if (const plPlasmaAudioPlatformConfig* pShown = GetConfig(m_uiShownProfile))
     m_pView->SetConfig(*pShown);
+
+  if (m_uiShownProfile < pCurator->GetNumAssetProfiles())
+    m_pView->SetShownPlatform(pCurator->GetAssetProfile(m_uiShownProfile)->GetTargetPlatform());
 }

@@ -671,13 +671,15 @@ void plPlasmaAudioEventInstance::UpdateSpatializer(Voice& ref_voice) const
   state.m_vEmitterForward = m_pEntity->m_LastTransform.m_vForward;
   state.m_vListenerPosition = m_vListenerPos;
   state.m_fSpread = m_pResource->GetDescriptor().m_fSpread;
+  state.m_fAudibility = m_fAudibility;
 
-  // the listener miniaudio would spatialize against: the closest one
+  // the listener miniaudio would spatialize against: the closest one. miniaudio's world up is Plasma's up negated
+  // (plMiniAudioSingleton::ApplyListenerSlot), so it is turned back here.
   const ma_uint32 uiListener = ma_engine_find_closest_listener(m_pEngine, m_vListenerPos.x, m_vListenerPos.y, m_vListenerPos.z);
   const ma_vec3f vForward = ma_engine_listener_get_direction(m_pEngine, uiListener);
   const ma_vec3f vUp = ma_engine_listener_get_world_up(m_pEngine, uiListener);
   state.m_vListenerForward.Set(vForward.x, vForward.y, vForward.z);
-  state.m_vListenerUp.Set(vUp.x, vUp.y, vUp.z);
+  state.m_vListenerUp.Set(-vUp.x, -vUp.y, -vUp.z);
 
   ref_voice.m_pSpatializer->UpdateVoice(ref_voice.m_pSpatializerNode, state);
 }
@@ -2326,6 +2328,9 @@ void plPlasmaAudioEventInstance::FillVoiceSnapshot(plUInt32 uiVoice, plAudioVoic
   out_entry.m_uiState = m_bStopping ? plAudioVoiceSnapshotEntry::Stopping : (voice.m_bVirtual ? plAudioVoiceSnapshotEntry::Virtual : plAudioVoiceSnapshotEntry::Real);
   out_entry.m_bVirtual = voice.m_bVirtual;
   out_entry.m_uiStopReason = m_bStopping ? m_StopReason : plAudioStopReason::None;
+
+  const plInt32 iTier = (voice.m_pSpatializer != nullptr && voice.m_pSpatializerNode != nullptr) ? voice.m_pSpatializer->GetVoiceTier(voice.m_pSpatializerNode) : -1;
+  out_entry.m_uiSpatializerTier = iTier >= 0 ? static_cast<plUInt8>(iTier) : plAudioVoiceSnapshotEntry::NoSpatializerTier;
   out_entry.m_uiCodec = plAudioVoiceSnapshotEntry::Embedded;
   out_entry.m_uiLoadMode = plAudioVoiceSnapshotEntry::Embedded;
   out_entry.m_fAudibility = m_fAudibility;

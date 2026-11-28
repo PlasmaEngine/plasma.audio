@@ -12,8 +12,9 @@ struct plEditorUiPointerEvent;
 ///
 /// One tab per asset profile. Output: backend, speakers, sample rate, period and whether the output follows the
 /// system's default device. Decoding: the Opus kernels this CPU uses and a decode benchmark. Suspend and resume: the
-/// policy and fade, and a button that simulates a suspend in the editor's engine process. The side shows what the
-/// engine process's output runs on and a log of its state changes.
+/// policy and fade, and a button that simulates a suspend in the editor's engine process. Headphones: the mode a game
+/// starts in until the player picks one, the HRTF quality, how many voices get the full HRTF and what that is
+/// estimated to cost. The side shows what the engine process's output runs on and a log of its state changes.
 ///
 /// The view only shows and asks; plAudioPlatformsDlg owns the profiles and talks to the engine process.
 class PL_EDITORPLUGINPLASMAAUDIO_DLL plEditorUiAudioPlatformsView : public plEditorUiContent
@@ -30,6 +31,9 @@ public:
 
   /// \brief The backends that can be chosen (the empty name, "the usual order", is added in front).
   void SetBackends(plArrayPtr<const plString> names);
+
+  /// \brief The target platform of the shown profile, for the HRTF cost estimate.
+  void SetShownPlatform(plStringView sPlatform);
 
   /// \brief What the engine process's output runs on, and its state.
   void SetOutput(plStringView sDevice, plStringView sState);
@@ -62,7 +66,8 @@ private:
   {
     None,
     Period,
-    Fade
+    Fade,
+    HrtfVoices
   };
 
   plRectFloat GetSliderRect(Slider slider) const;
@@ -82,6 +87,7 @@ private:
   plUInt32 m_uiActiveProfile = 0;
   plHybridArray<plString, 8> m_Backends;
   plPlasmaAudioPlatformConfig m_Config;
+  plString m_sPlatform;
 
   plString m_sDevice;
   plString m_sState;

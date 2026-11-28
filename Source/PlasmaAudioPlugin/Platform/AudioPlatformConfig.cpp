@@ -12,6 +12,14 @@ PL_BEGIN_STATIC_REFLECTED_ENUM(plAudioSuspendPolicy, 1)
   PL_ENUM_CONSTANTS(plAudioSuspendPolicy::Pause, plAudioSuspendPolicy::KeepPlaying, plAudioSuspendPolicy::StopAll)
 PL_END_STATIC_REFLECTED_ENUM;
 
+PL_BEGIN_STATIC_REFLECTED_ENUM(plAudioHeadphoneMode, 1)
+  PL_ENUM_CONSTANTS(plAudioHeadphoneMode::Auto, plAudioHeadphoneMode::Headphones, plAudioHeadphoneMode::Speakers)
+PL_END_STATIC_REFLECTED_ENUM;
+
+PL_BEGIN_STATIC_REFLECTED_ENUM(plAudioHrtfQuality, 1)
+  PL_ENUM_CONSTANTS(plAudioHrtfQuality::Low, plAudioHrtfQuality::High)
+PL_END_STATIC_REFLECTED_ENUM;
+
 PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plPlasmaAudioPlatformConfig, 1, plRTTIDefaultAllocator<plPlasmaAudioPlatformConfig>)
 {
   PL_BEGIN_PROPERTIES
@@ -23,6 +31,10 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plPlasmaAudioPlatformConfig, 1, plRTTIDefaultAll
     PL_MEMBER_PROPERTY("FollowDefaultDevice", m_bFollowDefaultDevice)->AddAttributes(new plDefaultValueAttribute(true)),
     PL_ENUM_MEMBER_PROPERTY("SuspendPolicy", plAudioSuspendPolicy, m_eSuspendPolicy),
     PL_MEMBER_PROPERTY("SuspendFade", m_fSuspendFadeMs)->AddAttributes(new plDefaultValueAttribute(80.0f), new plClampValueAttribute(0.0f, 2000.0f), new plSuffixAttribute(" ms")),
+    PL_ENUM_MEMBER_PROPERTY("HeadphoneMode", plAudioHeadphoneMode, m_eHeadphoneMode),
+    PL_MEMBER_PROPERTY("HrtfSet", m_sHrtfSet)->AddAttributes(new plFileBrowserAttribute("Select HRTF Set", "*.plAudioHrtf")),
+    PL_ENUM_MEMBER_PROPERTY("HrtfQuality", plAudioHrtfQuality, m_eHrtfQuality),
+    PL_MEMBER_PROPERTY("HrtfMaxVoices", m_uiHrtfMaxVoices)->AddAttributes(new plDefaultValueAttribute(32), new plClampValueAttribute(0, 256)),
   }
   PL_END_PROPERTIES;
 }
@@ -44,9 +56,44 @@ plUInt32 plAudioSpeakerLayout::GetChannelCount(Enum layout)
   }
 }
 
+const char* plAudioHeadphoneMode::GetName(Enum mode)
+{
+  switch (mode)
+  {
+    case Auto:
+      return "Auto";
+    case Headphones:
+      return "Headphones";
+    case Speakers:
+      return "Speakers";
+  }
+  return "?";
+}
+
+plUInt32 plAudioHrtfQuality::GetIrLength(Enum quality)
+{
+  return quality == Low ? 128 : 256;
+}
+
+void plPlasmaAudioPlatformConfig::SetPlatformDefaults(plStringView sTargetPlatform)
+{
+  if (sTargetPlatform.IsEqual_NoCase("Android"))
+  {
+    m_eHeadphoneMode = plAudioHeadphoneMode::Headphones;
+    m_eHrtfQuality = plAudioHrtfQuality::Low;
+    m_uiHrtfMaxVoices = 12;
+  }
+  else
+  {
+    m_eHeadphoneMode = plAudioHeadphoneMode::Auto;
+    m_eHrtfQuality = plAudioHrtfQuality::High;
+    m_uiHrtfMaxVoices = 32;
+  }
+}
+
 void plPlasmaAudioPlatformConfig::SaveRuntimeData(plChunkStreamWriter& inout_stream) const
 {
-  inout_stream.BeginChunk("plPlasmaAudioPlatformConfig", 1);
+  inout_stream.BeginChunk("plPlasmaAudioPlatformConfig", 2);
 
   inout_stream << m_sBackend;
   inout_stream << m_eSpeakers;
@@ -55,6 +102,12 @@ void plPlasmaAudioPlatformConfig::SaveRuntimeData(plChunkStreamWriter& inout_str
   inout_stream << m_bFollowDefaultDevice;
   inout_stream << m_eSuspendPolicy;
   inout_stream << m_fSuspendFadeMs;
+
+  // version 2
+  inout_stream << m_eHeadphoneMode;
+  inout_stream << m_sHrtfSet;
+  inout_stream << m_eHrtfQuality;
+  inout_stream << m_uiHrtfMaxVoices;
 
   inout_stream.EndChunk();
 }
@@ -72,6 +125,22 @@ void plPlasmaAudioPlatformConfig::LoadRuntimeData(plChunkStreamReader& inout_str
     inout_stream >> m_bFollowDefaultDevice;
     inout_stream >> m_eSuspendPolicy;
     inout_stream >> m_fSuspendFadeMs;
+
+    if (chunk.m_uiChunkVersion >= 2)
+    {
+      inout_stream >> m_eHeadphoneMode;
+      inout_stream >> m_sHrtfSet;
+      inout_stream >> m_eHrtfQuality;
+      inout_stream >> m_uiHrtfMaxVoices;
+    }
+    else
+    {
+#if PL_ENABLED(PL_PLATFORM_ANDROID)
+      SetPlatformDefaults("Android");
+#else
+      SetPlatformDefaults("");
+#endif
+    }
   }
 }
 

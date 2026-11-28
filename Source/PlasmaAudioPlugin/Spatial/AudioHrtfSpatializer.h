@@ -1,0 +1,95 @@
+#pragma once
+
+#include <Foundation/Threading/Mutex.h>
+#include <Foundation/Time/Time.h>
+#include <Foundation/Types/UniquePtr.h>
+#include <PlasmaAudioPlugin/Events/AudioSpatializer.h>
+#include <PlasmaAudioPlugin/Spatial/AudioHrtfNode.h>
+
+/// \brief Binaural rendering for headphones: every spatialized voice is placed with a head-related transfer function.
+///
+/// Prepare() takes the HRTF set (resampled to the engine's rate) and fills a pool of voice nodes, so starting a voice
+/// takes a node without allocating its buffers. Every update ranks the voices by the audibility the voice manager
+/// computed: the most audible GetMaxFullVoices() play at the Full tier, the rest at Lite; a spread of 360 degrees plays
+/// at Pan. A voice keeps its tier for at least MinTierTime of the engine's audio clock, so voices close in audibility
+/// do not flip back and forth.
+///
+/// The singleton creates one and activates it while the output runs in headphone mode (see PlasmaAudio.HeadphoneMode).
+class PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfSpatializer : public plAudioSpatializer
+{
+public:
+  static constexpr plUInt32 DefaultPoolSize = 64;
+  static constexpr float FullSpreadDegrees = 359.5f;
+  static inline const plTime MinTierTime = plTime::MakeFromMilliseconds(250);
+  static inline const plTime StaleTime = plTime::MakeFromMilliseconds(500); ///< voices without an update this long are not ranked
+
+  plAudioHrtfSpatializer();
+  ~plAudioHrtfSpatializer();
+
+  /// \brief Takes a copy of the set at uiSampleRate and prepares uiPoolSize nodes with uiChannels. uiIrLength is in taps
+  /// at the set's own rate (256 = all of the built-in set); at another rate the nodes use the same share of the
+  /// resampled responses. Must be called while no node of this spatializer exists.
+  plResult Prepare(const plAudioHrtfSet& set, plUInt32 uiSampleRate, plUInt32 uiChannels, plUInt32 uiIrLength, plUInt32 uiPoolSize = DefaultPoolSize);
+  bool IsPrepared() const { return m_Set.IsValid(); }
+
+  const plAudioHrtfSet& GetSet() const { return m_Set; }
+  plUInt32 GetIrLength() const { return m_uiIrLength; }
+
+  void SetMaxFullVoices(plUInt32 uiCount) { m_uiMaxFullVoices = uiCount; }
+  plUInt32 GetMaxFullVoices() const { return m_uiMaxFullVoices; }
+
+  /// \brief Plays every voice at this tier; -1 (the default) ranks them.
+  void SetForcedTier(plInt32 iTier) { m_iForcedTier = iTier; }
+
+  // plAudioSpatializer
+  virtual plStringView GetName() const override { return "HRTF"; }
+  virtual ma_node* CreateVoiceNode(ma_engine* pEngine) override;
+  virtual void DestroyVoiceNode(ma_node* pNode) override;
+  virtual void UpdateVoice(ma_node* pNode, const plAudioSpatialVoiceState& state) override;
+
+  /// \brief The plAudioHrtfTier a node plays at (as heard, after any crossfade), or -1 for a node of another
+  /// spatializer.
+  virtual plInt32 GetVoiceTier(const ma_node* pNode) const override;
+
+  struct Stats
+  {
+    plUInt32 m_uiVoices[3] = {}; ///< nodes in use per tier
+    plUInt32 m_uiPoolSize = 0;
+    double m_fCostMicroseconds = 0.0; ///< processing time of all nodes since the previous call
+  };
+
+  /// \brief Voice counts and the processing time since the previous call (which it resets).
+  Stats TakeStats();
+
+  /// \brief The listener-space direction (+x forward, +y right, +z up) and distance of an emitter.
+  static plVec3 ToListenerSpace(const plAudioSpatialVoiceState& state, float& out_fDistance);
+
+private:
+  struct Slot
+  {
+    plMaHrtfNode m_Node;
+    bool m_bInUse = false;
+    float m_fAudibility = 1.0f;
+    float m_fSpread = 0.0f;
+    plTime m_LastUpdate;
+    plTime m_TierSince;
+    plUInt8 m_uiTier = plAudioHrtfTier::Full;
+    bool m_bTierSet = false;
+    ma_allocation_callbacks m_Callbacks = {}; ///< the engine's, used to attach and detach the node
+    ma_engine* m_pEngine = nullptr;           ///< whose clock times the tier changes
+  };
+
+  Slot* FindSlot(const ma_node* pNode) const;
+  plUInt8 ChooseTier(const Slot& slot, plTime now) const;
+
+  mutable plMutex m_Mutex;
+  plAudioHrtfSet m_Set;
+  plUInt32 m_uiChannels = 2;
+  plUInt32 m_uiIrLength = 256;
+  plUInt32 m_uiMaxFullVoices = 32;
+  plInt32 m_iForcedTier = -1;
+  plDynamicArray<plUniquePtr<Slot>> m_Slots;
+  bool m_bWarnedPoolGrowth = false;
+
+  std::atomic<plUInt64> m_uiCostNanoseconds = 0;
+};

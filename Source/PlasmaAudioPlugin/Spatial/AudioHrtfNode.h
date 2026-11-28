@@ -1,0 +1,130 @@
+#pragma once
+
+#include <MiniAudio/miniaudio.h>
+#include <PlasmaAudioPlugin/Dsp/AudioFft.h>
+#include <PlasmaAudioPlugin/Dsp/AudioPartitionedConvolver.h>
+#include <PlasmaAudioPlugin/Spatial/AudioHrtfSet.h>
+
+#include <atomic>
+
+/// \brief How a voice is rendered for headphones.
+struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfTier
+{
+  using StorageType = plUInt8;
+
+  enum Enum : plUInt8
+  {
+    Full, ///< the blended HRIR pair of its direction plus the interaural delay: front, back and height can be heard
+    Lite, ///< the interaural delay plus a head-shadow filter on the far ear; left and right only, about a biquad's cost
+    Pan,  ///< equal-power stereo panning
+
+    Default = Full
+  };
+
+  static const char* GetName(Enum tier);
+};
+
+/// \brief The node a voice plays through while the HRTF spatializer is active: mono in (the voice is downmixed), the
+/// binaural pair out on channels 0 and 1.
+///
+/// The update thread writes the direction, distance, spread and tier through atomics; the device thread picks them up
+/// at the next chunk. All tiers share one latency (the convolver's block plus one frame for the delay interpolation),
+/// so a tier change crossfades over FadeFrames without a jump in time. Switching to Full feeds the convolver for two
+/// blocks before the fade starts, so the response has its history. A new direction for Full crossfades the old and the
+/// new responses over one block (plAudioPartitionedConvolver); the interaural delays follow at a limited rate.
+///
+/// The spread blends the point source into two decorrelated copies of the voice (allpass chains), heard everywhere at
+/// 360 degrees. Below 0.5 m the near ear gets louder and the far ear quieter.
+///
+/// Every buffer is allocated by plMiniAudioHrtf::PrepareNode(); processing does not allocate. The set must stay valid
+/// while the node is prepared.
+struct plMaHrtfNode
+{
+  static constexpr plUInt32 BlockSize = 128;
+  static constexpr plUInt32 FadeFrames = 128;
+  static constexpr plUInt32 WarmupFrames = 2 * BlockSize;
+  static constexpr plUInt32 NumDecorrelatorStages = 3;
+  static constexpr float DelaySlewFramesPerFrame = 0.02f; ///< how fast the interaural delays may move (2 % pitch)
+  static constexpr float DirectionThresholdCos = 0.99985f; ///< about 1 degree: smaller moves keep the response
+
+  ma_node_base m_Base; // must be first
+  plUInt32 m_uiChannels = 2;
+  plUInt32 m_uiSampleRate = 48000;
+  const plAudioHrtfSet* m_pSet = nullptr;
+  plUInt32 m_uiIrLength = 0;
+
+  // written by the update thread, read by the device thread at the start of a chunk
+  std::atomic<float> m_fDirectionX = 1.0f; ///< listener space: +x forward, +y right, +z up
+  std::atomic<float> m_fDirectionY = 0.0f;
+  std::atomic<float> m_fDirectionZ = 0.0f;
+  std::atomic<float> m_fDistance = 1.0f;
+  std::atomic<float> m_fSpread = 0.0f; ///< 0 = a point, 1 = everywhere (360 degrees)
+  std::atomic<plUInt8> m_uiRequestedTier = plAudioHrtfTier::Full;
+
+  // written by the device thread, read anywhere
+  std::atomic<plUInt8> m_uiActiveTier = plAudioHrtfTier::Full;
+  std::atomic<plUInt64>* m_pCostNanoseconds = nullptr; ///< processing time is added here when set
+
+  // device thread
+  struct DelayLine
+  {
+    plAudioFftBuffer m_Buffer;
+    plUInt32 m_uiMask = 0;
+    plUInt32 m_uiWrite = 0;
+  };
+
+  struct Allpass
+  {
+    plAudioFftBuffer m_Buffer;
+    plUInt32 m_uiIndex = 0;
+    float m_fGain = 0.5f;
+  };
+
+  plAudioPartitionedConvolver m_Convolver;
+  DelayLine m_MonoLine;   ///< the downmixed input, read by Lite, Pan and the spread
+  DelayLine m_EarLine[2]; ///< the convolver's left and right output, read at each ear's delay
+  Allpass m_Decorrelator[2][NumDecorrelatorStages];
+
+  plUInt32 m_uiLatency = BlockSize + 1;
+  plUInt32 m_uiActiveTier_DeviceThread = plAudioHrtfTier::Full;
+  plUInt32 m_uiFadeFromTier = plAudioHrtfTier::Full;
+  plUInt32 m_uiFadeLeft = 0;   ///< frames of the tier crossfade still to go
+  plUInt32 m_uiWarmFrames = 0; ///< frames the convolver has been fed since it was last idle
+  bool m_bConvolverRunning = false;
+  bool m_bResponseApplied = false;
+  bool m_bFirstChunk = true;
+  bool m_bAttached = false;
+  plVec3 m_vAppliedDirection = plVec3(1, 0, 0);
+
+  float m_fDelay[2] = {0.0f, 0.0f}; ///< the interaural delays, frames
+  float m_fEarGain[2] = {1.0f, 1.0f};
+  float m_fShadowCoeff[2] = {0.0f, 0.0f}; ///< Lite: one-pole low pass per ear (0 = open)
+  float m_fShadowState[2] = {0.0f, 0.0f};
+  float m_fLiteGain[2] = {1.0f, 1.0f};
+  float m_fPanGain[2] = {0.7071f, 0.7071f};
+  float m_fSpreadMix = 0.0f;
+
+  plAudioFftBuffer m_Scratch; ///< mono, convolver left and right, BlockSize each
+  plAudioFftBuffer m_Response; ///< blended left and right response, m_uiIrLength each
+};
+
+namespace plMiniAudioHrtf
+{
+  /// \brief Allocates the node's buffers for the set (at its sample rate), uiIrLength taps (at most the set's length)
+  /// and uiChannels in and out. Does not touch the graph; may be called again for another set after FreeNode().
+  PL_PLASMAAUDIOPLUGIN_DLL plResult PrepareNode(plMaHrtfNode* pNode, const plAudioHrtfSet* pSet, plUInt32 uiIrLength, plUInt32 uiChannels);
+  PL_PLASMAAUDIOPLUGIN_DLL void FreeNode(plMaHrtfNode* pNode);
+
+  /// \brief Puts a prepared node into the engine's graph (pCallbacks may be null) with its signal state cleared.
+  PL_PLASMAAUDIOPLUGIN_DLL plResult AttachNode(ma_engine* pEngine, plMaHrtfNode* pNode, const ma_allocation_callbacks* pCallbacks);
+
+  /// \brief Takes the node out of the graph. The buffers stay for the next AttachNode().
+  PL_PLASMAAUDIOPLUGIN_DLL void DetachNode(plMaHrtfNode* pNode, const ma_allocation_callbacks* pCallbacks);
+
+  /// \brief Clears all signal state, as if nothing had played through the node yet.
+  PL_PLASMAAUDIOPLUGIN_DLL void ResetNode(plMaHrtfNode* pNode);
+
+  /// \brief Processes uiFrames of interleaved input (pNode->m_uiChannels each) into the output. The node's process
+  /// callback calls this; tests call it directly on a prepared node.
+  PL_PLASMAAUDIOPLUGIN_DLL void ProcessNode(plMaHrtfNode* pNode, const float* pInput, float* pOutput, plUInt32 uiFrames);
+} // namespace plMiniAudioHrtf

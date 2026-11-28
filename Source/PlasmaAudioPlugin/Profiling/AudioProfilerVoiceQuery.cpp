@@ -58,6 +58,8 @@ namespace
         if (const int i = Compare(a.m_uiCodec, b.m_uiCodec); i != 0)
           return i;
         return Compare(a.m_uiLoadMode, b.m_uiLoadMode);
+      case SortKey::Spatial:
+        return Compare(a.m_uiSpatializerTier, b.m_uiSpatializerTier);
       default:
         return 0;
     }

@@ -19,6 +19,10 @@ public:
   void SetVolume(float fVolume);
   float GetVolume() const { return m_fMasterVolume; }
 
+  /// \brief Whether the editor's engine process renders for headphones (HRTF) whatever the profile says.
+  void SetAuditionWithHeadphones(bool bHeadphones);
+  bool GetAuditionWithHeadphones() const { return m_bAuditionWithHeadphones; }
+
   void SyncCVars();
 
   /// \brief The mixer the Audio Event window auditions through when the engine process has none loaded: the one set in
@@ -31,4 +35,5 @@ private:
   bool m_bMute = false;
   float m_fMasterVolume = 1.0f;
   plString m_sAuditionMixer; ///< asset GUID of an Audio Mixer
+  bool m_bAuditionWithHeadphones = false; ///< off: the active profile's headphone mode
 };

@@ -252,6 +252,10 @@ void plAudioProfilingSnapshot::Clear()
   m_fTime = 0.0;
   m_uiStreamUnderruns = 0;
   m_uiMemoryBudgetBytes = 0;
+  m_bHeadphoneOutput = false;
+  m_sHeadphoneMode.Clear();
+  m_fHrtfMicroseconds = 0.0f;
+  m_uiHrtfMaxFullVoices = 0;
 }
 
 void plAudioProfilingSnapshot::Write(plStreamWriter& inout_stream) const
@@ -364,6 +368,17 @@ void plAudioProfilingSnapshot::Write(plStreamWriter& inout_stream) const
   }
 
   WriteValue(inout_stream, m_uiEmbeddedSampleBytes);
+
+  // version 5: spatializer tiers, headphones
+  for (const plAudioVoiceSnapshotEntry& voice : m_Voices)
+  {
+    WriteValue(inout_stream, voice.m_uiSpatializerTier);
+  }
+
+  WriteValue(inout_stream, static_cast<plUInt8>(m_bHeadphoneOutput ? 1 : 0));
+  inout_stream.WriteString(m_sHeadphoneMode).AssertSuccess();
+  WriteValue(inout_stream, m_fHrtfMicroseconds);
+  WriteValue(inout_stream, m_uiHrtfMaxFullVoices);
 }
 
 plResult plAudioProfilingSnapshot::Read(plStreamReader& inout_stream)
@@ -530,7 +545,23 @@ plResult plAudioProfilingSnapshot::ReadSections(plStreamReader& inout_stream, pl
     PL_SUCCEED_OR_RETURN(ReadVoiceV4(inout_stream, ended.m_Voice));
   }
 
-  return ReadValue(inout_stream, m_uiEmbeddedSampleBytes);
+  PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, m_uiEmbeddedSampleBytes));
+
+  if (uiVersion < 5)
+    return PL_SUCCESS;
+
+  // spatializer tiers, headphones
+  for (plAudioVoiceSnapshotEntry& voice : m_Voices)
+  {
+    PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, voice.m_uiSpatializerTier));
+  }
+
+  plUInt8 uiHeadphones = 0;
+  PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, uiHeadphones));
+  m_bHeadphoneOutput = uiHeadphones != 0;
+  PL_SUCCEED_OR_RETURN(inout_stream.ReadString(m_sHeadphoneMode, MaxSnapshotStringBytes));
+  PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, m_fHrtfMicroseconds));
+  return ReadValue(inout_stream, m_uiHrtfMaxFullVoices);
 }
 
 PL_STATICLINK_FILE(PlasmaAudioPlugin, PlasmaAudioPlugin_Profiling_AudioProfilingSnapshot);

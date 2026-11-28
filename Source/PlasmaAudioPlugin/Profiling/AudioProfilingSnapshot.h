@@ -56,7 +56,10 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioVoiceSnapshotEntry
   /// \brief m_uiCodec and m_uiLoadMode of a voice that decodes a sample embedded in the event (no audio clip).
   static constexpr plUInt8 Embedded = 0xFF;
 
-  plUInt32 m_uiId = 0;         ///< instance serial << 8 | voice slot; stable while the voice plays
+  /// \brief m_uiSpatializerTier of a voice miniaudio pans, or one that is not spatialized.
+  static constexpr plUInt8 NoSpatializerTier = 0xFF;
+
+  plUInt32 m_uiId = 0;        ///< instance serial << 8 | voice slot; stable while the voice plays
   plString m_sEvent;           ///< resource description of the event (its file path) or, without one, the resource id
   plUInt64 m_uiEntityId = 0;   ///< audio system entity id; 0 without an entity
   plUInt8 m_uiState = Real;    ///< State
@@ -71,6 +74,7 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioVoiceSnapshotEntry
   plString m_sBus;             ///< name of the mixer bus the instance plays on
   plString m_sEntity;          ///< name the entity was registered with (its game object's name); empty without one
   bool m_bVirtual = false;     ///< the voice plays without a decoding chain, also while its instance is stopping
+  plUInt8 m_uiSpatializerTier = NoSpatializerTier; ///< plAudioHrtfTier::Enum while the HRTF spatializer places the voice
   plUInt8 m_uiStopReason = plAudioStopReason::None; ///< plAudioStopReason::Enum, set while stopping and once ended
 
   /// The instance's parameter values (at most MaxParameters), in the order of the event's parameters.
@@ -198,9 +202,10 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventLogSnapshotEntry
 /// Version 3 adds the capture section (time, stream underruns, memory budget) and the voices' entity names.
 /// Version 4 adds the voices' virtual flag, stop reason and parameters, the ended voices, and the embedded sample bytes;
 /// m_uiMemoryBytes of older data is raised by the embedded samples of its events so that it means the same.
+/// Version 5 adds the voices' spatializer tier and the headphone section; older data reads as speakers, no tiers.
 struct PL_PLASMAAUDIOPLUGIN_DLL plAudioProfilingSnapshot
 {
-  static constexpr plUInt8 kSnapshotVersion = 4;
+  static constexpr plUInt8 kSnapshotVersion = 5;
 
   /// \brief How long ended voices stay in m_Ended, in seconds.
   static constexpr double EndedWindow = 5.0;
@@ -253,6 +258,14 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioProfilingSnapshot
   double m_fTime = 0.0;                ///< when the snapshot was taken, on the event log's clock (seconds)
   plUInt64 m_uiStreamUnderruns = 0;    ///< stream underruns since the middleware started
   plUInt64 m_uiMemoryBudgetBytes = 0;  ///< total memory budget of the loaded banks, 0 without one
+  ///@}
+
+  /// \name Headphones
+  ///@{
+  bool m_bHeadphoneOutput = false;   ///< the output renders for headphones (HRTF)
+  plString m_sHeadphoneMode;         ///< what decided it, e.g. "Headphones (Auto: headset form factor)"
+  float m_fHrtfMicroseconds = 0.0f;  ///< processing time of the HRTF voices per 10 ms of audio, averaged since the last snapshot
+  plUInt32 m_uiHrtfMaxFullVoices = 0;
   ///@}
 
   void Clear();

@@ -15,9 +15,11 @@
 #include <PlasmaAudioPlugin/MiniAudioSingleton.h>
 #include <PlasmaAudioPlugin/Profiling/AudioDebugDraw.h>
 #include <PlasmaAudioPlugin/Resources/MiniAudioSoundResource.h>
+#include <PlasmaAudioPlugin/Spatial/AudioHrtfSpatializer.h>
 
 PL_IMPLEMENT_SINGLETON(plPlasmaAudioMiddleware);
 
+plCVarBool cvar_PlasmaAudioHrtfOrbitTest("PlasmaAudio.HrtfOrbitTest", false, plCVarFlags::Default, "Plays pink noise circling the listener, for listening to headphone mode against speakers");
 plCVarInt cvar_PlasmaAudioProfilerSnapshotHz("PlasmaAudio.ProfilerSnapshotHz", 0, plCVarFlags::Default, "Rate at which the audio thread captures a voice snapshot for the editor's Audio Profiler; 0 disables it");
 
 plPlasmaAudioEntityData::plPlasmaAudioEntityData(plAudioSystemDataID uiEntityId, bool bIsGlobal)
@@ -145,6 +147,7 @@ void plPlasmaAudioMiddleware::Update(plTime delta)
 
     UpdateSuspend(delta);
     m_pBackend->UpdateSound(delta);
+    m_OrbitTest.Update(m_pBackend->GetEngine(), cvar_PlasmaAudioHrtfOrbitTest, delta);
     PublishOutputStats();
 
     // an in-place rebuild of the mixer happens once the output has faded out
@@ -254,6 +257,20 @@ void plPlasmaAudioMiddleware::UpdateProfilingSnapshot()
   m_ProfilingSnapshot.m_fTime = m_EventManager.GetEventLog().GetTime();
   m_ProfilingSnapshot.m_uiStreamUnderruns = m_StreamService.GetTotalUnderruns();
   m_ProfilingSnapshot.m_uiMemoryBudgetBytes = m_MemoryBudget.m_uiTotalBytes;
+
+  // headphones: the HRTF cost since the previous snapshot, per 10 ms of audio
+  m_ProfilingSnapshot.m_bHeadphoneOutput = m_pBackend->IsHeadphoneOutput();
+  m_ProfilingSnapshot.m_sHeadphoneMode = m_pBackend->GetHeadphoneModeReason();
+  m_ProfilingSnapshot.m_fHrtfMicroseconds = 0.0f;
+  m_ProfilingSnapshot.m_uiHrtfMaxFullVoices = 0;
+  if (plAudioHrtfSpatializer* pHrtf = m_pBackend->GetHrtfSpatializer())
+  {
+    const plAudioHrtfSpatializer::Stats stats = pHrtf->TakeStats();
+    const double fPeriods = (tNow - m_LastHrtfStatsTime).GetSeconds() / 0.01;
+    m_ProfilingSnapshot.m_fHrtfMicroseconds = fPeriods > 0.0 && m_LastHrtfStatsTime.IsPositive() ? static_cast<float>(stats.m_fCostMicroseconds / fPeriods) : 0.0f;
+    m_ProfilingSnapshot.m_uiHrtfMaxFullVoices = pHrtf->GetMaxFullVoices();
+  }
+  m_LastHrtfStatsTime = tNow;
 
   FillBusSnapshot();
   FillMemorySnapshot();
@@ -441,6 +458,7 @@ plResult plPlasmaAudioMiddleware::Shutdown()
   m_Audition.StopAll(m_EventManager);
 
   m_EventManager.StopAll(true);
+  m_OrbitTest.Stop();
   DestroyAllPcmStreams();
   UnloadMixer().IgnoreResult();
 
@@ -482,6 +500,8 @@ void plPlasmaAudioMiddleware::RecoverDevice()
 
   // voices first (they feed the buses), then the bus graph, which also moves the stream nodes to the endpoint.
   // Stop the device first so every cursor belongs to the same frozen engine clock. The stream service outlives it.
+  // the listening test restarts on the new engine with the spatializer it brings (headphones or speakers)
+  m_OrbitTest.Stop();
   m_pBackend->BeginDeviceRecovery();
   m_EventManager.DetachForDeviceRecovery();
   UnloadMixer().IgnoreResult();

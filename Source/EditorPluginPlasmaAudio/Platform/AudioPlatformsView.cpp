@@ -35,6 +35,23 @@ namespace
   constexpr plUInt32 s_uiRowPolicy = 11;
   constexpr plUInt32 s_uiRowFade = 12;
   constexpr plUInt32 s_uiRowSimulate = 13;
+  constexpr plUInt32 s_uiRowHeadphones = 15;
+  constexpr plUInt32 s_uiRowHeadphoneMode = 16;
+  constexpr plUInt32 s_uiRowHrtfQuality = 17;
+  constexpr plUInt32 s_uiRowHrtfVoices = 18;
+  constexpr plUInt32 s_uiRowHrtfCost = 19;
+
+  constexpr float s_fMaxHrtfVoices = 64.0f;
+
+  // HRTF cost per Full voice and 10 ms period, as Hrtf/Cost measures it on a desktop CPU with every voice moving (a new
+  // response each period); a mobile CPU is assumed to take three times as long
+  constexpr float s_fHrtfMicrosecondsHigh = 8.5f;
+  constexpr float s_fHrtfMicrosecondsLow = 7.5f;
+  constexpr float s_fMobileFactor = 3.0f;
+  constexpr float s_fHrtfBudgetMicroseconds = 1500.0f;
+
+  constexpr const char* s_szHeadphoneModes[] = {"Auto (headphones when the OS reports them)", "Headphones (HRTF)", "Speakers"};
+  constexpr const char* s_szHrtfQualities[] = {"Low (128 taps)", "High (256 taps)"};
 
   constexpr const char* s_szSpeakers[] = {"Device", "Stereo", "5.1", "7.1"};
   constexpr plUInt32 s_uiRates[] = {0, 44100, 48000, 96000};
@@ -96,6 +113,20 @@ void plEditorUiAudioPlatformsView::SetConfig(const plPlasmaAudioPlatformConfig& 
   m_Config.m_bFollowDefaultDevice = config.m_bFollowDefaultDevice;
   m_Config.m_eSuspendPolicy = config.m_eSuspendPolicy;
   m_Config.m_fSuspendFadeMs = config.m_fSuspendFadeMs;
+  m_Config.m_eHeadphoneMode = config.m_eHeadphoneMode;
+  m_Config.m_sHrtfSet = config.m_sHrtfSet;
+  m_Config.m_eHrtfQuality = config.m_eHrtfQuality;
+  m_Config.m_uiHrtfMaxVoices = config.m_uiHrtfMaxVoices;
+  m_bDrawDirty = true;
+  RequestRedraw();
+}
+
+void plEditorUiAudioPlatformsView::SetShownPlatform(plStringView sPlatform)
+{
+  if (m_sPlatform == sPlatform)
+    return;
+
+  m_sPlatform = sPlatform;
   m_bDrawDirty = true;
   RequestRedraw();
 }
@@ -172,7 +203,7 @@ plRectFloat plEditorUiAudioPlatformsView::GetSliderRect(Slider slider) const
 {
   const float x = s_fPad + s_fLabelWidth;
   const float fWidth = plMath::Min(GetSideX() - x - s_fPad - 70.0f, s_fMaxControl);
-  const plUInt32 uiRow = slider == Slider::Period ? s_uiRowPeriod : s_uiRowFade;
+  const plUInt32 uiRow = slider == Slider::Period ? s_uiRowPeriod : (slider == Slider::Fade ? s_uiRowFade : s_uiRowHrtfVoices);
   return plRectFloat(x, GetRowY(uiRow) + 6.0f, plMath::Max(fWidth, 60.0f), plEditorUi::ControlHeight - 12.0f);
 }
 
@@ -226,6 +257,9 @@ void plEditorUiAudioPlatformsView::BuildDocument()
 
   plAudioEngineUi::HitButton(pRoot, plRectFloat(fControlX, GetRowY(s_uiRowPolicy), fControl, ControlHeight), "Pf.Policy", "What the output does while the application is suspended", pBoard);
   plAudioEngineUi::HitButton(pRoot, plRectFloat(fControlX, GetRowY(s_uiRowSimulate), plAudioEngineUi::TextButtonWidth("Simulate suspend", false), ControlHeight), "Pf.Suspend", "Suspends the editor's engine process for a moment and resumes it, as a platform does", pBoard);
+
+  plAudioEngineUi::HitButton(pRoot, plRectFloat(fControlX, GetRowY(s_uiRowHeadphoneMode), fControl, ControlHeight), "Pf.Headphones", "How a game starts out until the player picks a headphone mode (PlasmaAudio.HeadphoneMode)", pBoard);
+  plAudioEngineUi::HitButton(pRoot, plRectFloat(fControlX, GetRowY(s_uiRowHrtfQuality), 200.0f, ControlHeight), "Pf.HrtfQuality", "The length of the head-related responses: longer ones keep more detail, shorter ones cost less", pBoard);
 
   SetDocument(Finish(pRoot));
   m_bDrawDirty = true;
@@ -381,6 +415,48 @@ void plEditorUiAudioPlatformsView::DrawSettings()
   }
 
   plAudioEngineUi::TextButton(m_Writer, plRectFloat(fControlX, GetRowY(s_uiRowSimulate), plAudioEngineUi::TextButtonWidth("Simulate suspend", false), ControlHeight), "Simulate suspend", {}, !m_bSuspendRunning);
+
+  // headphones
+  section(s_uiRowHeadphones, "HEADPHONES");
+
+  label(s_uiRowHeadphoneMode, "Mode");
+  plAudioEngineUi::Dropdown(m_Writer, plRectFloat(fControlX, GetRowY(s_uiRowHeadphoneMode), fControl, ControlHeight), {}, s_szHeadphoneModes[plMath::Min<plUInt32>(m_Config.m_eHeadphoneMode.GetValue(), 2)]);
+
+  label(s_uiRowHrtfQuality, "3D quality");
+  plAudioEngineUi::Dropdown(m_Writer, plRectFloat(fControlX, GetRowY(s_uiRowHrtfQuality), 200.0f, ControlHeight), {}, s_szHrtfQualities[plMath::Min<plUInt32>(m_Config.m_eHrtfQuality.GetValue(), 1)]);
+
+  const float fVoices = m_DragSlider == Slider::HrtfVoices ? m_fDragValue : static_cast<float>(m_Config.m_uiHrtfMaxVoices);
+  label(s_uiRowHrtfVoices, "Full voices");
+  {
+    const plRectFloat rect = GetSliderRect(Slider::HrtfVoices);
+    plAudioEngineUi::Slider(m_Writer, rect, fVoices / s_fMaxHrtfVoices, true, m_DragSlider == Slider::HrtfVoices);
+
+    plStringBuilder sValue;
+    sValue.SetFormat("{}", plArgF(fVoices, 0));
+    m_Writer.Text(plRectFloat(rect.x + rect.width + 8.0f, GetRowY(s_uiRowHrtfVoices), 64.0f, ControlHeight), sValue, Muted(), FontSize - 2, plUiTextHAlign::Right, plUiTextVAlign::Center, true);
+  }
+
+  // the estimated cost of the Full voices against the 1.5 ms per 10 ms budget; amber from 60 %, red from 90 %
+  label(s_uiRowHrtfCost, "Est. cost");
+  {
+    const bool bMobile = m_sPlatform.IsEqual_NoCase("Android");
+    const float fPerVoice = (m_Config.m_eHrtfQuality == plAudioHrtfQuality::Low ? s_fHrtfMicrosecondsLow : s_fHrtfMicrosecondsHigh) * (bMobile ? s_fMobileFactor : 1.0f);
+    const float fCost = fVoices * fPerVoice;
+    const float fShare = fCost / s_fHrtfBudgetMicroseconds;
+    const plColorGammaUB color = fShare >= 0.9f ? Axis(0) : (fShare >= 0.6f ? Warning() : Accent());
+
+    const plRectFloat bar(fControlX, GetRowY(s_uiRowHrtfCost) + 8.0f, fControl - 160.0f, ControlHeight - 16.0f);
+    m_Writer.Rect(bar, Field(), 2.0f);
+    m_Writer.Rect(plRectFloat(bar.x, bar.y, bar.width * plMath::Clamp(fShare, 0.0f, 1.0f), bar.height), color, 2.0f);
+
+    plStringBuilder sValue;
+    sValue.SetFormat("{} us / 10 ms ({} %)", plArgF(fCost, 0), plArgF(fShare * 100.0f, 0));
+    m_Writer.Text(plRectFloat(bar.x + bar.width + 8.0f, GetRowY(s_uiRowHrtfCost), 152.0f, ControlHeight), sValue, color, FontSize - 2, plUiTextHAlign::Left, plUiTextVAlign::Center, true);
+
+    m_Writer.Text(plRectFloat(fControlX, GetRowY(s_uiRowHrtfCost + 1) - 4.0f, fControl, 14.0f),
+      bMobile ? "moving voices, measured on a desktop CPU and assumed 3x slower on a mobile one; budget 1.5 ms per 10 ms" : "moving voices, measured on a desktop CPU; budget 1.5 ms per 10 ms; further voices use the cheaper Lite tier",
+      Dim(), MinFontSize);
+  }
 }
 
 void plEditorUiAudioPlatformsView::DrawSide()
@@ -471,6 +547,18 @@ void plEditorUiAudioPlatformsView::ShowMenu(plStringView sAction)
     for (plUInt32 i = 0; i < PL_ARRAY_SIZE(s_szPolicies); ++i)
       menu.AddAction(s_szPolicies[i], i);
   }
+  else if (sAction == "Pf.Headphones")
+  {
+    uiRow = s_uiRowHeadphoneMode;
+    for (plUInt32 i = 0; i < PL_ARRAY_SIZE(s_szHeadphoneModes); ++i)
+      menu.AddAction(s_szHeadphoneModes[i], i);
+  }
+  else if (sAction == "Pf.HrtfQuality")
+  {
+    uiRow = s_uiRowHrtfQuality;
+    for (plUInt32 i = 0; i < PL_ARRAY_SIZE(s_szHrtfQualities); ++i)
+      menu.AddAction(s_szHrtfQualities[i], i);
+  }
   else
   {
     return;
@@ -487,6 +575,10 @@ void plEditorUiAudioPlatformsView::ShowMenu(plStringView sAction)
         m_Config.m_uiSampleRate = s_uiRates[plMath::Min<plUInt32>(uiId, PL_ARRAY_SIZE(s_uiRates) - 1)];
       else if (sChosen == "Pf.Policy")
         m_Config.m_eSuspendPolicy = static_cast<plAudioSuspendPolicy::Enum>(uiId);
+      else if (sChosen == "Pf.Headphones")
+        m_Config.m_eHeadphoneMode = static_cast<plAudioHeadphoneMode::Enum>(plMath::Min<plUInt32>(uiId, plAudioHeadphoneMode::Speakers));
+      else if (sChosen == "Pf.HrtfQuality")
+        m_Config.m_eHrtfQuality = static_cast<plAudioHrtfQuality::Enum>(plMath::Min<plUInt32>(uiId, plAudioHrtfQuality::High));
 
       Changed();
     });
@@ -530,6 +622,8 @@ void plEditorUiAudioPlatformsView::OnPointer(const plEditorUiPointerEvent& e)
   auto valueAt = [&](Slider slider, float x)
   {
     const float fFraction = plAudioEngineUi::SliderFractionAt(GetSliderRect(slider), x);
+    if (slider == Slider::HrtfVoices)
+      return plMath::Round(fFraction * s_fMaxHrtfVoices);
     return slider == Slider::Period ? plMath::Round(fFraction * s_fMaxPeriodMs) : plMath::Round(fFraction * s_fMaxFadeMs / 10.0f) * 10.0f;
   };
 
@@ -540,7 +634,7 @@ void plEditorUiAudioPlatformsView::OnPointer(const plEditorUiPointerEvent& e)
       if (e.m_Button != plEditorUiPointerEvent::Button::Left || !e.m_sElement.IsEmpty())
         return;
 
-      for (Slider slider : {Slider::Period, Slider::Fade})
+      for (Slider slider : {Slider::Period, Slider::Fade, Slider::HrtfVoices})
       {
         const plRectFloat rect = GetSliderRect(slider);
         if (plRectFloat(rect.x - 4.0f, rect.y - 4.0f, rect.width + 8.0f, rect.height + 8.0f).Contains(e.m_vPosition))
@@ -577,6 +671,8 @@ void plEditorUiAudioPlatformsView::OnPointer(const plEditorUiPointerEvent& e)
       // one change per drag, on release
       if (m_DragSlider == Slider::Period)
         m_Config.m_uiPeriodMs = static_cast<plUInt32>(m_fDragValue);
+      else if (m_DragSlider == Slider::HrtfVoices)
+        m_Config.m_uiHrtfMaxVoices = static_cast<plUInt32>(m_fDragValue);
       else
         m_Config.m_fSuspendFadeMs = m_fDragValue;
 
