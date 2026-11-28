@@ -2639,6 +2639,23 @@ void plPlasmaAudioEventInstance::FillVoiceSnapshot(plUInt32 uiVoice, plAudioVoic
   out_entry.m_fAge = static_cast<float>(m_Elapsed.GetSeconds());
   out_entry.m_sBus = sBus;
 
+  // a graph voice: its own output level and size, beside the parameters (the profiler shows them in the voice details)
+  if (voice.m_bGraphValid && voice.m_pGraph->GetDesc() != nullptr)
+  {
+    if (out_entry.m_Parameters.GetCount() < plAudioVoiceSnapshotEntry::MaxParameters)
+    {
+      plAudioVoiceParameterSnapshotEntry& parameter = out_entry.m_Parameters.ExpandAndGetRef();
+      parameter.m_sName = "Graph: output peak";
+      parameter.m_fValue = voice.m_bVirtual ? 0.0f : voice.m_pGraph->GetOutputPeak();
+    }
+    if (out_entry.m_Parameters.GetCount() < plAudioVoiceSnapshotEntry::MaxParameters)
+    {
+      plAudioVoiceParameterSnapshotEntry& parameter = out_entry.m_Parameters.ExpandAndGetRef();
+      parameter.m_sName = "Graph: ops";
+      parameter.m_fValue = static_cast<float>(voice.m_pGraph->GetDesc()->m_Ops.GetCount());
+    }
+  }
+
   // a virtual voice released its clip acquisition but keeps the handle; PointerOnly never blocks
   if (voice.m_pClip != nullptr)
   {

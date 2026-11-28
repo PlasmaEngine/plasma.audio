@@ -359,6 +359,119 @@ PL_CREATE_SIMPLE_TEST(AudioGraph, Deterministic)
   PL_TEST_BOOL(fPeak > 0.01f && fPeak < 4.0f);
 }
 
+PL_CREATE_SIMPLE_TEST(AudioGraph, RenderDoesNotAllocate)
+{
+  // every node that needs no clip, wired into one graph; rendering it (with live values on) allocates nothing
+  plAudioGraphBuildDesc graph;
+  graph.m_bOneShot = false;
+  plAudioGraphInputDesc& hit = graph.m_Inputs.ExpandAndGetRef();
+  hit.m_sName = "Hit";
+  hit.m_Type = plAudioGraphPinType::Trigger;
+
+  const plUInt32 uiIn = graph.AddNode("Graph Inputs");
+  const plUInt32 uiRepeat = graph.AddNode("Trigger Repeat");
+  const plUInt32 uiDelayT = graph.AddNode("Trigger Delay");
+  const plUInt32 uiRandomT = graph.AddNode("Trigger Random");
+  const plUInt32 uiCounter = graph.AddNode("Trigger Counter");
+  const plUInt32 uiAny = graph.AddNode("Trigger Any");
+  const plUInt32 uiRnd = graph.AddNode("Random Float");
+  const plUInt32 uiMap = graph.AddNode("Map Range");
+  const plUInt32 uiSmooth = graph.AddNode("Smooth");
+  const plUInt32 uiMulF = graph.AddNode("Multiply (Float)");
+  const plUInt32 uiAddF = graph.AddNode("Add (Float)");
+  const plUInt32 uiOsc = graph.AddNode("Oscillator");
+  const plUInt32 uiNoise = graph.AddNode("Noise");
+  const plUInt32 uiAd = graph.AddNode("AD Envelope");
+  const plUInt32 uiAdsr = graph.AddNode("ADSR Envelope");
+  const plUInt32 uiFilter = graph.AddNode("Filter");
+  const plUInt32 uiDelay = graph.AddNode("Delay");
+  const plUInt32 uiMix = graph.AddNode("Mixer");
+  const plUInt32 uiGain = graph.AddNode("Gain");
+  const plUInt32 uiMul = graph.AddNode("Multiply (Audio)");
+  const plUInt32 uiF2A = graph.AddNode("Float to Audio");
+  const plUInt32 uiPan = graph.AddNode("Pan");
+  const plUInt32 uiEvent = graph.AddNode("Graph Event");
+  const plUInt32 uiOut = graph.AddNode("Graph Outputs");
+  graph.m_bStereo = true;
+
+  graph.m_Nodes[uiRepeat].SetConstant("Period", 0.05f);
+  graph.Link(uiIn, "On Play", uiRepeat, "Start");
+  graph.Link(uiRepeat, "Out", uiDelayT, "In");
+  graph.Link(uiDelayT, "Out", uiRandomT, "In");
+  graph.Link(uiRandomT, "Out", uiCounter, "In");
+  graph.Link(uiCounter, "Out", uiAny, "In 1");
+  graph.Link(uiIn, "Hit", uiAny, "In 2");
+  graph.Link(uiAny, "Out", uiRnd, "Next");
+  graph.Link(uiRnd, "Value", uiMap, "Value");
+  graph.Link(uiMap, "Out", uiSmooth, "In");
+  graph.Link(uiSmooth, "Out", uiMulF, "A");
+  graph.Link(uiMulF, "Out", uiAddF, "A");
+  graph.Link(uiAddF, "Out", uiOsc, "Frequency");
+  graph.Link(uiRepeat, "Out", uiAd, "Trigger");
+  graph.Link(uiRepeat, "Out", uiAdsr, "Attack");
+  graph.Link(uiAd, "On Done", uiAdsr, "Release");
+  graph.Link(uiOsc, "Audio", uiMix, "In 1");
+  graph.Link(uiNoise, "Audio", uiMix, "In 2");
+  graph.Link(uiAd, "Envelope", uiMix, "Gain 2");
+  graph.Link(uiMix, "Out", uiFilter, "In");
+  graph.Link(uiFilter, "Out", uiDelay, "In");
+  graph.Link(uiDelay, "Out", uiGain, "In");
+  graph.Link(uiGain, "Out", uiMul, "A");
+  graph.Link(uiAdsr, "Envelope", uiMul, "B");
+  graph.Link(uiMul, "Out", uiPan, "In");
+  graph.Link(uiAd, "Envelope", uiF2A, "In");
+  graph.Link(uiCounter, "Out", uiEvent, "In");
+  graph.Link(uiPan, "Left", uiOut, "Out");
+  graph.Link(uiPan, "Right", uiOut, "Out R");
+  graph.m_Nodes[uiMap].SetConstant("Out Min", 100.0f);
+  graph.m_Nodes[uiMap].SetConstant("Out Max", 800.0f);
+
+  plAudioGraphDesc desc;
+  if (CompileGraph(graph, desc).Failed())
+    return;
+
+  plAudioGraphInstance instance;
+  PL_TEST_RESULT(instance.Init(desc, {}, nullptr, Rate, 7));
+  instance.EnableProbes(true);
+
+  plDynamicArray<float> buffer;
+  buffer.SetCount(2 * 480);
+
+  // warm up, then measure
+  instance.Render(buffer.GetData(), 480);
+  const plUInt64 uiDefaultBefore = plFoundation::GetDefaultAllocator()->GetStats().m_uiNumAllocations;
+  const plUInt64 uiAlignedBefore = plFoundation::GetAlignedAllocator()->GetStats().m_uiNumAllocations;
+
+  float fPeak = 0.0f;
+  bool bFinite = true;
+  for (plUInt32 i = 0; i < 200; ++i)
+  {
+    instance.Render(buffer.GetData(), 480);
+    if (i == 50)
+      instance.FireTrigger(desc.FindInput("Hit"), instance.GetRenderedFrames() + 100);
+    for (float f : buffer)
+    {
+      fPeak = plMath::Max(fPeak, plMath::Abs(f));
+      bFinite &= plMath::IsFinite(f);
+    }
+  }
+
+  const plUInt64 uiAligned = plFoundation::GetAlignedAllocator()->GetStats().m_uiNumAllocations - uiAlignedBefore;
+  const plUInt64 uiDefault = plFoundation::GetDefaultAllocator()->GetStats().m_uiNumAllocations - uiDefaultBefore;
+  Report(plFmt("RenderDoesNotAllocate: {} ops, peak {}, aligned allocations {}, default allocations {} (background threads count there too)", desc.m_Ops.GetCount(), fPeak, uiAligned, uiDefault));
+
+  PL_TEST_BOOL(bFinite);
+  PL_TEST_BOOL(fPeak > 0.001f);
+  PL_TEST_INT(uiAligned, 0);
+  PL_TEST_BOOL(uiDefault < 50); // the render itself makes none; the bound only allows for other threads
+
+  plAudioGraphInstance::Output output;
+  plUInt32 uiEvents = 0;
+  while (instance.PopOutput(output))
+    uiEvents += output.m_Kind == plAudioGraphInstance::Output::Kind::Event ? 1 : 0;
+  PL_TEST_BOOL(uiEvents > 0);
+}
+
 PL_CREATE_SIMPLE_TEST(AudioGraph, InputsAndProbes)
 {
   // Float input "Level" (0..1) -> Float to Audio -> Out; probes show the live value
