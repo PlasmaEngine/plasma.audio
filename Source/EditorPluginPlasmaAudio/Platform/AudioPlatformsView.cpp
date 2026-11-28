@@ -454,7 +454,7 @@ void plEditorUiAudioPlatformsView::DrawSettings()
     m_Writer.Text(plRectFloat(bar.x + bar.width + 8.0f, GetRowY(s_uiRowHrtfCost), 152.0f, ControlHeight), sValue, color, FontSize - 2, plUiTextHAlign::Left, plUiTextVAlign::Center, true);
 
     m_Writer.Text(plRectFloat(fControlX, GetRowY(s_uiRowHrtfCost + 1) - 4.0f, fControl, 14.0f),
-      bMobile ? "moving voices, measured on a desktop CPU and assumed 3x slower on a mobile one; budget 1.5 ms per 10 ms" : "moving voices, measured on a desktop CPU; budget 1.5 ms per 10 ms; further voices use the cheaper Lite tier",
+      bMobile ? "desktop measurement x3 for a mobile CPU; budget 1.5 ms per 10 ms" : "measured on a desktop CPU; budget 1.5 ms per 10 ms; other voices use Lite",
       Dim(), MinFontSize);
   }
 }
@@ -474,9 +474,28 @@ void plEditorUiAudioPlatformsView::DrawSide()
   m_Writer.Text(plRectFloat(fSideX + s_fPad, y, fWidth, 16.0f), "ENGINE PROCESS OUTPUT", Muted(), MinFontSize, plUiTextHAlign::Left, plUiTextVAlign::Center, true);
   y += 22.0f;
 
-  // the device description, one part per line
-  plHybridArray<plStringView, 8> parts;
-  plStringView(m_sDevice).Split(false, parts, " \xC2\xB7 ");
+  // the device description, one part per line; the headphone part ("Headphones (Auto: headset form factor), HRTF") is
+  // long, so its reason in brackets and what follows a comma get lines of their own
+  plHybridArray<plStringView, 8> sections;
+  plStringView(m_sDevice).Split(false, sections, " \xC2\xB7 ");
+
+  plHybridArray<plString, 12> parts;
+  for (plStringView sSection : sections)
+  {
+    const char* szBracket = sSection.FindSubString(" (");
+    if (szBracket == nullptr || !sSection.StartsWith("Headphones") && !sSection.StartsWith("Speakers"))
+    {
+      parts.PushBack(sSection);
+      continue;
+    }
+
+    parts.PushBack(plStringView(sSection.GetStartPointer(), szBracket));
+    plHybridArray<plStringView, 4> rest;
+    plStringView(szBracket + 1, sSection.GetEndPointer()).Split(false, rest, ", ");
+    for (plStringView sRest : rest)
+      parts.PushBack(sRest);
+  }
+
   if (parts.IsEmpty())
     parts.PushBack("no engine process");
 

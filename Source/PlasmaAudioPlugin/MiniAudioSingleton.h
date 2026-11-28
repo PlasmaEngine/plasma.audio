@@ -269,9 +269,10 @@ private:
   plUniquePtr<plAudioHrtfSpatializer> m_pHrtf;
   plUniquePtr<plAudioHrtfSet> m_pHrtfSet;
   plString m_sLoadedHrtfSet; ///< the path m_pHrtfSet was loaded for ("" = built-in)
+  bool m_bHrtfSetMissing = false; ///< headphones were resolved but no set loaded; UpdateSound retries
+  plTime m_LastHrtfSetRetry;
   const plAudioHrtfSet* m_pPreparedHrtfSet = nullptr; ///< the set m_pHrtf was prepared from, with the rate, channels and length
   plUInt32 m_uiPreparedHrtfKey[3] = {};
-  plAudioHeadphoneMode::Enum m_eProfileHeadphoneMode = plAudioHeadphoneMode::Auto;
   plString m_sProfileHrtfSet;
   bool m_bHeadphonesResolved = false; ///< what ResolveHeadphoneMode decided for the device being opened
   bool m_bHrtfActive = false;

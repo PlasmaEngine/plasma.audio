@@ -122,6 +122,7 @@ A typical audio tab offers **Headphone mode** (Auto, Headphones, Speakers), show
 | Cvar | Default | Description |
 | --- | --- | --- |
 | `PlasmaAudio.HeadphoneMode` | -1 | See [Choosing the mode](#choosing-the-mode). Saved. |
+| `PlasmaAudio.ProfileHeadphoneMode` | 0 | The profile's mode (0 Auto, 1 Headphones, 2 Speakers), used while `PlasmaAudio.HeadphoneMode` is -1. Set from the profile at startup and by the Audio Platforms page, so a change there applies to the editor at once. Not saved. |
 | `PlasmaAudio.HrtfSet` | (empty) | A `.plAudioHrtf` file; empty = the profile's set, else the built-in one. Saved. |
 | `PlasmaAudio.HrtfQuality` | 1 | 0 = Low, 1 = High. Set from the profile at startup. |
 | `PlasmaAudio.HrtfMaxVoices` | 32 | Voices at the Full tier. Set from the profile at startup; changes apply at once. |

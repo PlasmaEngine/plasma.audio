@@ -129,7 +129,8 @@ void plAudioPlatformsDlg::BuildBody(plUiElement* pBody, const plVec2& vSize)
 
 plVec2 plAudioPlatformsDlg::GetPreferredSize() const
 {
-  return plVec2(940.0f, 560.0f);
+  // tall enough for every group down to the headphones' cost estimate
+  return plVec2(940.0f, 740.0f);
 }
 
 plEditorEngineProcessConnection* plAudioPlatformsDlg::GetLiveConnection()
@@ -285,7 +286,8 @@ void plAudioPlatformsDlg::PushActiveConfig()
   SendCVar(pConnection, "PlasmaAudio.FollowDefaultDevice", pConfig->m_bFollowDefaultDevice);
   SendCVar(pConnection, "PlasmaAudio.SuspendPolicy", static_cast<plInt32>(pConfig->m_eSuspendPolicy.GetValue()));
   SendCVar(pConnection, "PlasmaAudio.SuspendFadeMs", pConfig->m_fSuspendFadeMs);
-  SendCVar(pConnection, "PlasmaAudio.HrtfQuality", static_cast<plInt32>(pConfig->m_eHrtfQuality.GetValue()));
+  SendCVar(pConnection, "PlasmaAudio.ProfileHeadphoneMode", static_cast<plInt32>(pConfig->m_eHeadphoneMode.GetValue()));
+  SendCVar(pConnection, "PlasmaAudio.HrtfQuality",static_cast<plInt32>(pConfig->m_eHrtfQuality.GetValue()));
   SendCVar(pConnection, "PlasmaAudio.HrtfMaxVoices", static_cast<plInt32>(pConfig->m_uiHrtfMaxVoices));
   SendCVar(pConnection, "PlasmaAudio.Backend", pConfig->m_sBackend);
 }
