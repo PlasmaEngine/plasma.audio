@@ -240,17 +240,18 @@ namespace
 
       if (s.m_uiPos + 1 >= s.m_uiCount)
       {
-        // the clip ran out: the last frame plays, then the player is done
+        // the clip ran out: its last frame plays, and On Finished fires on the frame after it (a graph that ends
+        // with it keeps every frame of the clip)
         if (s.m_uiPos < s.m_uiCount)
         {
           pLeft[f] = s.m_Buf[s.m_uiPos * 2];
           pRight[f] = s.m_Buf[s.m_uiPos * 2 + 1];
+          ++s.m_uiPos;
+          continue;
         }
-        else
-        {
-          pLeft[f] = 0.0f;
-          pRight[f] = 0.0f;
-        }
+
+        pLeft[f] = 0.0f;
+        pRight[f] = 0.0f;
         s.m_bPlaying = false;
         finished.Add(f);
         continue;

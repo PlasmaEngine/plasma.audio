@@ -1,6 +1,7 @@
 #include <PlasmaAudioTest/PlasmaAudioTestPCH.h>
 
-#include <PlasmaAudioPlugin/Graph/AudioGraphInstance.h>
+#include <Core/ResourceManager/ResourceManager.h>
+#include <PlasmaAudioPlugin/Graph/AudioGraphResource.h>
 
 PL_CREATE_SIMPLE_TEST_GROUP(AudioGraph);
 
@@ -470,6 +471,77 @@ PL_CREATE_SIMPLE_TEST(AudioGraph, RenderDoesNotAllocate)
   while (instance.PopOutput(output))
     uiEvents += output.m_Kind == plAudioGraphInstance::Output::Kind::Event ? 1 : 0;
   PL_TEST_BOOL(uiEvents > 0);
+}
+
+PL_CREATE_SIMPLE_TEST(AudioGraph, ClipPlayer)
+{
+  // a clip of 4800 frames of 0.5 (16 bit PCM at 48 kHz, mono)
+  {
+    plAudioClipResourceDescriptor clip;
+    clip.m_Header.m_uiFrames = 4800;
+    clip.m_Header.m_uiSampleRate = Rate;
+    clip.m_Header.m_uiChannels = 1;
+    clip.m_Pcm.SetCount(4800);
+    for (plInt16& sample : clip.m_Pcm)
+      sample = 16384;
+    plResourceManager::CreateResource<plAudioClipResource>("PlasmaAudioTest:GraphClip", std::move(clip));
+  }
+
+  // On Play -> Clip Player -> Out, its On Finished ends the graph
+  auto run = [&](plStringView sId, float fPitch, bool bLoop, plUInt32 uiFrames, plDynamicArray<float>& out_samples, plUInt32& out_uiLooped, plDynamicArray<plUInt32>& out_problems)
+  {
+    plAudioGraphBuildDesc graph;
+    graph.m_bOneShot = true;
+    const plUInt32 uiIn = graph.AddNode("Graph Inputs");
+    const plUInt32 uiPlayer = graph.AddNode("Clip Player", "player");
+    const plUInt32 uiOut = graph.AddNode("Graph Outputs");
+    graph.m_Nodes[uiPlayer].SetConstant("Clip", plString("PlasmaAudioTest:GraphClip"));
+    graph.m_Nodes[uiPlayer].SetConstant("Pitch", fPitch);
+    graph.m_Nodes[uiPlayer].SetConstant("Loop", bLoop ? 1.0 : 0.0);
+    graph.Link(uiIn, "On Play", uiPlayer, "Play");
+    graph.Link(uiPlayer, "Audio", uiOut, "Out");
+    graph.Link(uiPlayer, "On Finished", uiOut, "On Finished");
+
+    plAudioGraphResourceDescriptor rd;
+    if (CompileGraph(graph, rd.m_Desc).Failed())
+      return;
+    plAudioGraphResourceHandle hGraph = plResourceManager::CreateResource<plAudioGraphResource>(sId, std::move(rd));
+    plResourceLock<plAudioGraphResource> pGraph(hGraph, plResourceAcquireMode::BlockTillLoaded);
+
+    plAudioGraphInstance instance;
+    PL_TEST_RESULT(instance.Init(pGraph->GetDesc(), pGraph->GetClips(), nullptr, Rate, 3));
+    instance.EnableProbes(true);
+    RenderAll(instance, uiFrames, out_samples);
+
+    plDynamicArray<float> probes;
+    instance.ReadProbes(probes);
+    out_uiLooped = static_cast<plUInt32>(probes[pGraph->GetDesc().m_Ops[0].m_uiProbeOffset + 3]); // On Looped count
+    instance.ReadProblems(out_problems);
+  };
+
+  plDynamicArray<float> samples;
+  plDynamicArray<plUInt32> problems;
+  plUInt32 uiLooped = 0;
+
+  // plays the clip once, at its level, and ends with it
+  run("PlasmaAudioTest:GraphClipOnce", 0.0f, false, Rate, samples, uiLooped, problems);
+  Report(plFmt("ClipPlayer: once -> {} frames, sample 100 = {}", samples.GetCount(), samples.GetCount() > 100 ? samples[100] : 0.0f));
+  PL_TEST_INT(samples.GetCount(), 4800);
+  if (samples.GetCount() > 100)
+    PL_TEST_FLOAT(samples[100], 0.5f, 0.001f);
+  PL_TEST_INT(problems.IsEmpty() ? 0 : problems[0], 0);
+
+  // an octave up plays twice as fast
+  run("PlasmaAudioTest:GraphClipOctave", 12.0f, false, Rate, samples, uiLooped, problems);
+  Report(plFmt("ClipPlayer: +12 st -> {} frames", samples.GetCount()));
+  PL_TEST_BOOL(samples.GetCount() >= 2398 && samples.GetCount() <= 2402);
+
+  // looping: plays on, and On Looped fires per pass
+  run("PlasmaAudioTest:GraphClipLoop", 0.0f, true, 20000, samples, uiLooped, problems);
+  Report(plFmt("ClipPlayer: loop -> {} frames, {} loops", samples.GetCount(), uiLooped));
+  PL_TEST_INT(samples.GetCount(), 20000);
+  PL_TEST_INT(uiLooped, 4);
+  PL_TEST_FLOAT(samples[19000], 0.5f, 0.001f);
 }
 
 PL_CREATE_SIMPLE_TEST(AudioGraph, InputsAndProbes)
