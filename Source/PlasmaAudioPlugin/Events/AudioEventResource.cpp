@@ -19,7 +19,7 @@
 // version 8: attenuation curve, cone, spread, occlusion settings
 // version 9: seek speeds, automation targets' settings, nested events, markers, sustain points
 // version 10: music
-static constexpr plTypeVersion kAudioEventDescVersion = 10;
+static constexpr plTypeVersion kAudioEventDescVersion = 11;
 
 PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventResource, 1, plRTTIDefaultAllocator<plAudioEventResource>)
 PL_END_DYNAMIC_REFLECTED_TYPE;
@@ -263,6 +263,13 @@ plResult plAudioEventDesc::Save(plStreamWriter& inout_stream) const
 
   m_Music.Save(inout_stream);
 
+  // v11: graph entries
+  for (const auto& instrument : m_Instruments)
+  {
+    for (const auto& entry : instrument.m_Playlist)
+      inout_stream << entry.m_sGraph;
+  }
+
   return PL_SUCCESS;
 }
 
@@ -391,6 +398,15 @@ plResult plAudioEventDesc::Load(plStreamReader& inout_stream)
 
   if (uiVersion >= 10)
     m_Music.Load(inout_stream);
+
+  if (uiVersion >= 11)
+  {
+    for (auto& instrument : m_Instruments)
+    {
+      for (auto& entry : instrument.m_Playlist)
+        inout_stream >> entry.m_sGraph;
+    }
+  }
 
   return PL_SUCCESS;
 }
@@ -659,9 +675,24 @@ plAudioEventResourceHandle plAudioEventResource::GetNestedEvent(plUInt32 uiInstr
   return m_NestedEvents[uiIndex];
 }
 
+plAudioGraphResourceHandle plAudioEventResource::GetGraph(plUInt32 uiInstrument, plUInt32 uiEntry) const
+{
+  if (uiInstrument >= m_InstrumentClipOffsets.GetCount())
+    return {};
+
+  const plUInt32 uiIndex = m_InstrumentClipOffsets[uiInstrument] + uiEntry;
+  const plUInt32 uiEnd = (uiInstrument + 1 < m_InstrumentClipOffsets.GetCount()) ? m_InstrumentClipOffsets[uiInstrument + 1] : m_Graphs.GetCount();
+
+  if (uiIndex >= uiEnd)
+    return {};
+
+  return m_Graphs[uiIndex];
+}
+
 void plAudioEventResource::SetupClips()
 {
   m_Clips.Clear();
+  m_Graphs.Clear();
   m_NestedEvents.Clear();
   m_InstrumentClipOffsets.Clear();
   m_SampleLengths.Clear();
@@ -671,7 +702,7 @@ void plAudioEventResource::SetupClips()
   {
     for (const auto& entry : instrument.m_Playlist)
     {
-      bAnyReference |= !entry.m_sClip.IsEmpty() || !entry.m_sEvent.IsEmpty();
+      bAnyReference |= !entry.m_sClip.IsEmpty() || !entry.m_sEvent.IsEmpty() || !entry.m_sGraph.IsEmpty();
     }
   }
 
@@ -689,6 +720,15 @@ void plAudioEventResource::SetupClips()
     {
       plAudioClipResourceHandle& hClip = m_Clips.ExpandAndGetRef();
       plAudioEventResourceHandle& hEvent = m_NestedEvents.ExpandAndGetRef();
+      plAudioGraphResourceHandle& hGraph = m_Graphs.ExpandAndGetRef();
+
+      // a graph takes precedence over a nested event and a clip; it loads its own clips
+      if (!entry.m_sGraph.IsEmpty())
+      {
+        hGraph = plResourceManager::LoadResource<plAudioGraphResource>(entry.m_sGraph);
+        plResourceManager::PreloadResource(hGraph);
+        continue;
+      }
 
       // a nested event takes precedence over a clip; a handle of the event to itself would keep it loaded forever
       if (!entry.m_sEvent.IsEmpty())
@@ -721,6 +761,8 @@ plResourceLoadDesc plAudioEventResource::UnloadData(Unload WhatToUnload)
   m_SampleData.Compact();
   m_Clips.Clear();
   m_Clips.Compact();
+  m_Graphs.Clear();
+  m_Graphs.Compact();
   m_NestedEvents.Clear();
   m_NestedEvents.Compact();
   m_InstrumentClipOffsets.Clear();

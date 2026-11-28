@@ -11,6 +11,7 @@
 #include <Foundation/Time/Time.h>
 #include <Foundation/Tracks/Curve1D.h>
 #include <PlasmaAudioPlugin/Clips/AudioClipResource.h>
+#include <PlasmaAudioPlugin/Graph/AudioGraphResource.h>
 #include <PlasmaAudioPlugin/Music/AudioMusicDesc.h>
 
 using plAudioEventResourceHandle = plTypedResourceHandle<class plAudioEventResource>;
@@ -103,6 +104,12 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventPlaylistEntryDesc
   /// \brief Resource id of a plAudioEventResource this entry plays as a nested event, on the same entity. It gets the
   /// parent's parameter values by name, and stops with the parent. Empty = not nested.
   plString m_sEvent;
+
+  /// \brief Resource id of a plAudioGraphResource this entry plays. The graph's Float, Int and Bool inputs follow the
+  /// event parameters of the same name (and, without one, the global parameter of that name); setting an event
+  /// parameter named like one of its trigger inputs fires that trigger. Empty = not a graph. Takes precedence over
+  /// m_sEvent and m_sClip.
+  plString m_sGraph;
 
   void Save(plStreamWriter& inout_stream) const;
   void Load(plStreamReader& inout_stream, plTypeVersion uiVersion);
@@ -341,6 +348,10 @@ public:
   /// does not play an event.
   plAudioEventResourceHandle GetNestedEvent(plUInt32 uiInstrument, plUInt32 uiEntry) const;
 
+  /// \brief The Audio Graph of playlist entry uiEntry of instrument uiInstrument; an invalid handle when the entry does
+  /// not play a graph.
+  plAudioGraphResourceHandle GetGraph(plUInt32 uiInstrument, plUInt32 uiEntry) const;
+
   /// \brief Replaces out_events with an entry per loaded event resource (name and embedded sample bytes). Any thread.
   ///
   /// Events are listed from their own registry of loaded events, not through the resource manager: an event enters it
@@ -378,6 +389,7 @@ private:
   /// \brief One handle per playlist entry of every instrument, instrument major; invalid for entries without a clip.
   plDynamicArray<plAudioClipResourceHandle> m_Clips;
   plDynamicArray<plAudioEventResourceHandle> m_NestedEvents; ///< like m_Clips; invalid for entries without an event
+  plDynamicArray<plAudioGraphResourceHandle> m_Graphs;       ///< like m_Clips; invalid for entries without a graph
   plDynamicArray<plUInt32> m_InstrumentClipOffsets;          ///< index into m_Clips of the first entry of each instrument
 
   struct SampleLength

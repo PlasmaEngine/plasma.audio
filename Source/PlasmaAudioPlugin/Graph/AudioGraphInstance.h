@@ -137,6 +137,9 @@ public:
   /// \brief Peak of the graph's output over the last block.
   PL_NODISCARD float GetOutputPeak() const;
 
+  /// \brief Whether a clip player of the instance reads that clip.
+  PL_NODISCARD bool UsesClip(const plAudioClipResource* pClip) const { return m_AcquiredClips.Contains(const_cast<plAudioClipResource*>(pClip)); }
+
   ///@}
 
   /// \brief Device thread: renders uiFrames frames of interleaved float (GetChannels() per frame). Returns the frames

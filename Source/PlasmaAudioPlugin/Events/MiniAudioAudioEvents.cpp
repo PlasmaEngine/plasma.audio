@@ -246,6 +246,8 @@ void plPlasmaAudioEventInstance::Reset()
   m_uiReleasedSustains = 0;
   m_fMarkerPosition = 0.0;
   m_uiClipSourcesAssigned = 0;
+  m_uiGraphInstancesAssigned = 0;
+  m_bGraphProbes = false;
 
   m_pEntity = nullptr;
   m_pEventData = nullptr;
@@ -879,6 +881,198 @@ plResult plPlasmaAudioEventInstance::InitClipSource(Voice& voice, const plAudioC
   return PL_SUCCESS;
 }
 
+plResult plPlasmaAudioEventInstance::InitGraphSource(Voice& voice, const plAudioGraphResourceHandle& hGraph, bool& out_bNotLoaded)
+{
+  out_bNotLoaded = false;
+
+  // a suspended graph continues: only its data source is set up again
+  if (!voice.m_bGraphValid)
+  {
+    plAudioGraphResource* pGraph = plResourceManager::BeginAcquireResource(hGraph, plResourceAcquireMode::PointerOnly);
+    const plResourceState state = pGraph->GetLoadingState();
+
+    if (state != plResourceState::Loaded || !pGraph->AreClipsReady())
+    {
+      plResourceManager::EndAcquireResource(pGraph);
+      out_bNotLoaded = state != plResourceState::LoadedResourceMissing;
+      return PL_FAILURE;
+    }
+
+    if (voice.m_pGraph == nullptr)
+    {
+      if (m_uiGraphInstancesAssigned == m_GraphInstances.GetCount())
+      {
+        m_GraphInstances.PushBack(PL_DEFAULT_NEW(plAudioGraphInstance));
+      }
+
+      voice.m_pGraph = m_GraphInstances[m_uiGraphInstancesAssigned++].Borrow();
+    }
+
+    // streamed clips need a stream per voice; graphs play resident clips (a streamed one reports a problem)
+    const plUInt64 uiSeed = plHashingUtils::xxHash64(&m_uiGraphSeed, sizeof(m_uiGraphSeed), reinterpret_cast<plUInt64>(this));
+    ++m_uiGraphSeed;
+
+    if (voice.m_pGraph->Init(pGraph->GetDesc(), pGraph->GetClips(), nullptr, m_uiSampleRate, uiSeed).Failed())
+    {
+      plResourceManager::EndAcquireResource(pGraph);
+      return PL_FAILURE;
+    }
+
+    voice.m_pGraph->EnableProbes(m_bGraphProbes);
+    voice.m_hGraph = hGraph;
+    voice.m_pGraphResource = pGraph;
+    voice.m_bGraphValid = true;
+
+    // the inputs follow the event parameter of the same name, else the global parameter of that name
+    const plAudioGraphDesc& graphDesc = pGraph->GetDesc();
+    const auto& eventDesc = m_pResource->GetDescriptor();
+    voice.m_GraphParameters.SetCount(graphDesc.m_Inputs.GetCount());
+    voice.m_GraphGlobalHashes.SetCount(graphDesc.m_Inputs.GetCount());
+    voice.m_GraphSent.SetCount(graphDesc.m_Inputs.GetCount());
+    for (plUInt32 i = 0; i < graphDesc.m_Inputs.GetCount(); ++i)
+    {
+      voice.m_GraphParameters[i] = eventDesc.FindParameterByName(graphDesc.m_Inputs[i].m_sName);
+      voice.m_GraphGlobalHashes[i] = plHashingUtils::StringHash(graphDesc.m_Inputs[i].m_sName.GetView());
+      voice.m_GraphSent[i] = plMath::NaN<float>();
+    }
+
+    UpdateGraphVoice(voice);
+  }
+
+  if (!voice.m_bGraphSourceValid)
+  {
+    if (voice.m_GraphSource.Init(voice.m_pGraph, m_uiSampleRate) != MA_SUCCESS)
+      return PL_FAILURE;
+    voice.m_bGraphSourceValid = true;
+  }
+
+  voice.m_pInner = reinterpret_cast<ma_data_source*>(&voice.m_GraphSource);
+  voice.m_uiSourceSampleRate = m_uiSampleRate;
+  voice.m_uiLengthSourceFrames = 0;
+  voice.m_bNativeLoop = false;
+  voice.m_bLoopPoints = false;
+  return PL_SUCCESS;
+}
+
+void plPlasmaAudioEventInstance::ReleaseGraph(Voice& voice)
+{
+  if (voice.m_bGraphSourceValid)
+  {
+    voice.m_GraphSource.Uninit();
+    voice.m_bGraphSourceValid = false;
+  }
+
+  if (voice.m_bGraphValid)
+  {
+    voice.m_pGraph->Deinit();
+    plResourceManager::EndAcquireResource(voice.m_pGraphResource);
+    voice.m_pGraphResource = nullptr;
+    voice.m_bGraphValid = false;
+  }
+
+  voice.m_hGraph.Invalidate();
+  voice.m_GraphParameters.Clear();
+  voice.m_GraphGlobalHashes.Clear();
+  voice.m_GraphSent.Clear();
+}
+
+plUInt64 plPlasmaAudioEventInstance::GraphFrameAt(const Voice& voice, ma_uint64 uiEngineFrame) const
+{
+  return (uiEngineFrame > voice.m_uiGraphOriginFrame) ? uiEngineFrame - voice.m_uiGraphOriginFrame : 0;
+}
+
+void plPlasmaAudioEventInstance::UpdateGraphVoice(Voice& voice)
+{
+  if (!voice.m_bGraphValid || voice.m_pGraph->GetDesc() == nullptr)
+    return;
+
+  const plAudioGraphDesc& graphDesc = *voice.m_pGraph->GetDesc();
+  for (plUInt32 i = 0; i < graphDesc.m_Inputs.GetCount() && i < voice.m_GraphSent.GetCount(); ++i)
+  {
+    if (graphDesc.m_Inputs[i].m_Type == plAudioGraphPinType::Trigger)
+      continue;
+
+    float fValue = 0.0f;
+    const plUInt32 uiParam = voice.m_GraphParameters[i];
+    if (uiParam != plInvalidIndex && uiParam < m_ParameterValues.GetCount())
+      fValue = m_ParameterValues[uiParam];
+    else if (m_pGlobalParameters == nullptr || !m_pGlobalParameters->TryGetValue(voice.m_GraphGlobalHashes[i], fValue))
+      continue; // the graph's default stays
+
+    if (fValue != voice.m_GraphSent[i] && voice.m_pGraph->SetInput(i, fValue))
+      voice.m_GraphSent[i] = fValue;
+  }
+
+  // the graph's events reach the game object like timeline markers
+  plAudioGraphInstance::Output output;
+  while (voice.m_pGraph->PopOutput(output))
+  {
+    if (output.m_Kind != plAudioGraphInstance::Output::Kind::Event || output.m_uiIndex >= graphDesc.m_EventNames.GetCount())
+      continue;
+
+    const plString& sName = graphDesc.m_EventNames[output.m_uiIndex];
+    if (m_pEventData != nullptr)
+      m_pEventData->m_PassedMarkers.PushBack(sName);
+    Log(plAudioLogEventType::Marker, sName);
+  }
+}
+
+bool plPlasmaAudioEventInstance::FireGraphTrigger(plStringView sName)
+{
+  if (m_pEngine == nullptr)
+    return false;
+
+  // like every scheduled change, the trigger plays one look-ahead span from now, on its exact frame
+  const ma_uint64 uiAt = ma_engine_get_time_in_pcm_frames(m_pEngine) + plPlasmaAudioEventManager::GetLookAheadFrames(m_pEngine);
+  bool bAny = false;
+
+  for (Voice& voice : m_Voices)
+  {
+    if (!voice.m_bActive || !voice.m_bGraphValid || voice.m_pGraph->GetDesc() == nullptr)
+      continue;
+
+    const plUInt32 uiInput = voice.m_pGraph->GetDesc()->FindInput(sName);
+    if (uiInput == plInvalidIndex || voice.m_pGraph->GetDesc()->m_Inputs[uiInput].m_Type != plAudioGraphPinType::Trigger)
+      continue;
+
+    bAny = true;
+    voice.m_pGraph->FireTrigger(uiInput, GraphFrameAt(voice, uiAt));
+  }
+
+  return bAny;
+}
+
+void plPlasmaAudioEventInstance::OnGraphUnloading(const plAudioGraphResource* pGraph)
+{
+  for (plUInt32 uiVoice = 0; uiVoice < m_Voices.GetCount(); ++uiVoice)
+  {
+    Voice& voice = m_Voices[uiVoice];
+    if (!voice.m_bActive || !voice.m_bGraphValid || voice.m_pGraphResource != pGraph)
+      continue;
+
+    RecordEndedVoice(uiVoice, plAudioStopReason::Unloaded);
+    StopVoice(voice);
+    m_Instruments[voice.m_uiInstrument].m_bDone = true;
+  }
+}
+
+bool plPlasmaAudioEventInstance::ReadGraphProbes(plDynamicArray<float>& out_values, plDynamicArray<plUInt32>& out_problems, float& out_fPeak, const plAudioGraphDesc*& out_pDesc) const
+{
+  for (const Voice& voice : m_Voices)
+  {
+    if (!voice.m_bActive || !voice.m_bGraphValid)
+      continue;
+
+    voice.m_pGraph->ReadProbes(out_values);
+    voice.m_pGraph->ReadProblems(out_problems);
+    out_fPeak = voice.m_bVirtual ? 0.0f : voice.m_pGraph->GetOutputPeak();
+    out_pDesc = voice.m_pGraph->GetDesc();
+    return true;
+  }
+
+  return false;
+}
+
 float plPlasmaAudioEventInstance::GetOcclusionCutoff() const
 {
   const float fOcclusion = (m_pEntity != nullptr) ? plMath::Clamp(m_pEntity->m_fCurrentOcclusion, 0.0f, 1.0f) : 0.0f;
@@ -917,10 +1111,43 @@ void plPlasmaAudioEventInstance::StartVoice(plUInt32 uiInstrument, plUInt32 uiSl
 
   const plAudioClipResourceHandle& hClip = (uiEntry != plInvalidIndex) ? m_pResource->GetClip(uiInstrument, uiEntry) : plAudioClipResourceHandle();
   const plUInt16 uiSample = (uiEntry != plInvalidIndex) ? instrumentDesc.m_Playlist[uiEntry].m_uiSample : plAudioEventSilenceSample;
+  const plAudioGraphResourceHandle hGraph = (uiEntry != plInvalidIndex) ? m_pResource->GetGraph(uiInstrument, uiEntry) : plAudioGraphResourceHandle();
 
-  bool bSilence = !hClip.IsValid() && (uiSample == plAudioEventSilenceSample || uiSample >= m_pResource->GetNumSamples());
+  bool bSilence = !hGraph.IsValid() && !hClip.IsValid() && (uiSample == plAudioEventSilenceSample || uiSample >= m_pResource->GetNumSamples());
 
-  if (hClip.IsValid())
+  if (hGraph.IsValid())
+  {
+    // PointerOnly never blocks the audio thread; the event resource preloads its graphs, and they their clips
+    plAudioGraphResource* pGraph = plResourceManager::BeginAcquireResource(hGraph, plResourceAcquireMode::PointerOnly);
+    const plResourceState graphState = pGraph->GetLoadingState();
+    const bool bClipsReady = graphState == plResourceState::Loaded && pGraph->AreClipsReady();
+    plResourceManager::EndAcquireResource(pGraph);
+
+    if (graphState == plResourceState::LoadedResourceMissing)
+    {
+      bSilence = true;
+
+      if (!state.m_bClipMissingLogged)
+      {
+        state.m_bClipMissingLogged = true;
+        Log(plAudioLogEventType::ClipMissing, hGraph.GetResourceID());
+      }
+    }
+    else if (!bClipsReady)
+    {
+      if (!state.m_bLoadWaitLogged)
+      {
+        state.m_bLoadWaitLogged = true;
+        Log(plAudioLogEventType::ClipLoadWait, hGraph.GetResourceID());
+      }
+
+      // the graph or one of its clips is still loading: try again one look-ahead span later
+      state.m_uiNextTriggerFrame = uiStartFrame + plPlasmaAudioEventManager::GetLookAheadFrames(m_pEngine);
+      state.m_bPendingTrigger = true;
+      return;
+    }
+  }
+  else if (hClip.IsValid())
   {
     // PointerOnly never blocks the audio thread; the event resource preloads its clips
     plAudioClipResource* pClip = plResourceManager::BeginAcquireResource(hClip, plResourceAcquireMode::PointerOnly);
@@ -1021,7 +1248,22 @@ void plPlasmaAudioEventInstance::StartVoice(plUInt32 uiInstrument, plUInt32 uiSl
     }
 
     // a virtual voice: length, sample rate and loop points come from the clip header or the probed embedded sample
-    if (hClip.IsValid())
+    if (hGraph.IsValid())
+    {
+      // a graph cannot run without being rendered: a one-shot graph that is not admitted does not play at all, a
+      // looping one waits (suspended, not started yet) until the voice manager makes it real
+      if (!instrumentDesc.m_bLoop || bBeforeStart)
+      {
+        state.m_bDone = true;
+        return;
+      }
+
+      voice.m_uiLengthSourceFrames = 0;
+      voice.m_uiSourceSampleRate = m_uiSampleRate;
+      voice.m_bNativeLoop = false;
+      voice.m_bLoopPoints = false;
+    }
+    else if (hClip.IsValid())
     {
       plAudioClipResource* pClip = plResourceManager::BeginAcquireResource(hClip, plResourceAcquireMode::PointerOnly);
       voice.m_uiLengthSourceFrames = pClip->GetFrames();
@@ -1165,8 +1407,22 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
   const auto& desc = m_pResource->GetDescriptor();
   const auto& instrumentDesc = desc.m_Instruments[voice.m_uiInstrument];
   const plAudioClipResourceHandle& hClip = m_pResource->GetClip(voice.m_uiInstrument, voice.m_uiEntry);
+  const plAudioGraphResourceHandle hGraph = m_pResource->GetGraph(voice.m_uiInstrument, voice.m_uiEntry);
+  const bool bGraph = hGraph.IsValid();
 
-  if (hClip.IsValid())
+  if (bGraph)
+  {
+    const bool bResume = voice.m_bGraphValid;
+    bool bNotLoaded = false;
+    if (InitGraphSource(voice, hGraph, bNotLoaded).Failed())
+      return bNotLoaded ? BuildResult::NotLoaded : BuildResult::ClipFailed;
+
+    // graph frame 0 plays at the data start frame; a resumed graph continues with the frame it stopped at
+    const plUInt64 uiRendered = voice.m_pGraph->GetRenderedFrames();
+    voice.m_uiGraphOriginFrame = (bResume && uiDataStartFrame > uiRendered) ? uiDataStartFrame - uiRendered : uiDataStartFrame;
+    uiSourceCursor = 0;
+  }
+  else if (hClip.IsValid())
   {
     bool bNotLoaded = false;
     if (InitClipSource(voice, hClip, bNotLoaded).Failed())
@@ -1189,7 +1445,8 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
     }
   }
 
-  if (bFreshStart)
+  // a graph loops by itself (or not); it cannot be looped by seeking
+  if (bFreshStart && !bGraph)
   {
     DecideNativeLoop(voice, voice.m_bClipSourceValid ? voice.m_pClip : nullptr);
   }
@@ -1205,7 +1462,7 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
   }
 
   // a music voice that starts at a later position of its data starts there
-  if (bFreshStart && voice.m_uiOffsetFrames > 0 && voice.m_uiSourceSampleRate > 0)
+  if (bFreshStart && !bGraph && voice.m_uiOffsetFrames > 0 && voice.m_uiSourceSampleRate > 0)
   {
     const double fSourcePerEngine = static_cast<double>(voice.m_fBasePitch * m_fCurrentPitchMultiplier) * voice.m_uiSourceSampleRate / m_uiSampleRate;
     uiSourceCursor = static_cast<ma_uint64>(static_cast<double>(voice.m_uiOffsetFrames) * fSourcePerEngine + 0.5);
@@ -1443,6 +1700,19 @@ void plPlasmaAudioEventInstance::VirtualizeVoice(plUInt32 uiVoice)
     return;
   }
 
+  // A graph has no timeline to resume on: a one-shot graph voice ends, a looping one is suspended (its instance keeps
+  // its state and nothing renders it until it is real again).
+  if (voice.m_bGraphValid && !m_pResource->GetDescriptor().m_Instruments[voice.m_uiInstrument].m_bLoop)
+  {
+    Log(plAudioLogEventType::Killed, "virtualised graph");
+    RecordEndedVoice(uiVoice, plAudioStopReason::KilledVirtualised);
+    InstrumentState& state = m_Instruments[voice.m_uiInstrument];
+    StopVoice(voice);
+    state.m_bPendingTrigger = false;
+    state.m_bDone = true;
+    return;
+  }
+
   const ma_uint64 uiNow = ma_engine_get_time_in_pcm_frames(m_pEngine);
   const ma_uint64 uiFadeFrames = ToFrames(VirtualFadeDuration);
 
@@ -1549,6 +1819,12 @@ bool plPlasmaAudioEventInstance::RealizeVoice(plUInt32 uiVoice)
     ReleaseVoiceChain(voice);
   }
 
+  // a restarted graph starts with a new instance; otherwise the suspended one continues
+  if (bRestart && voice.m_bGraphValid)
+  {
+    ReleaseGraph(voice);
+  }
+
   // A restarted voice fades in like a new voice; a voice resumed in the middle of its data fades in from the resume
   // frame, where the data source's lead silence ends. Both fades start where the data begins (see plMaVoiceDataSource).
   ma_uint64 uiFadeFrames = 0;
@@ -1623,6 +1899,7 @@ void plPlasmaAudioEventInstance::StopVoice(Voice& voice)
   }
 
   ReleaseVoiceChain(voice);
+  ReleaseGraph(voice);
 
   voice.m_bActive = false;
   voice.m_bVirtual = false;
@@ -1694,6 +1971,13 @@ void plPlasmaAudioEventInstance::ReleaseVoiceChain(Voice& voice)
     voice.m_bClipSourceValid = false;
   }
 
+  // the graph instance itself stays (suspended) until StopVoice
+  if (voice.m_bGraphSourceValid)
+  {
+    voice.m_GraphSource.Uninit();
+    voice.m_bGraphSourceValid = false;
+  }
+
   voice.m_pInner = nullptr;
 }
 
@@ -1711,7 +1995,8 @@ void plPlasmaAudioEventInstance::OnClipUnloading(const plAudioClipResource* pCli
       Voice& voice = GetVoice(i, uiSlot);
 
       // a virtual voice holds only the clip handle
-      const bool bReadsClip = (voice.m_bClipSourceValid && voice.m_pClip == pClip) || (voice.m_bActive && voice.m_bVirtual && voice.m_hClip == pClip);
+      const bool bReadsClip = (voice.m_bClipSourceValid && voice.m_pClip == pClip) || (voice.m_bActive && voice.m_bVirtual && voice.m_hClip == pClip) ||
+                              (voice.m_bGraphValid && voice.m_pGraph->UsesClip(pClip));
       if (!bReadsClip)
         continue;
 
@@ -1855,7 +2140,12 @@ void plPlasmaAudioEventInstance::Stop(bool bImmediate, plAudioStopReason::Enum r
     }
     else
     {
-      ma_data_source_set_looping(voice.m_pInner, false);
+      // a graph hears On Stop with the next block it renders, so a release can start under the fade
+      if (voice.m_bGraphValid)
+        voice.m_pGraph->FireStop(GraphFrameAt(voice, uiNow));
+      else
+        ma_data_source_set_looping(voice.m_pInner, false);
+
       ma_sound_stop_with_fade_in_milliseconds(&voice.m_Sound, static_cast<ma_uint64>(fadeOut.GetMilliseconds()));
     }
   }
@@ -1877,7 +2167,11 @@ void plPlasmaAudioEventInstance::SetParameter(plStringView sName, float fValue)
   const plUInt32 uiParam = desc.FindParameterByName(sName);
 
   if (uiParam == plInvalidIndex || uiParam >= m_ParameterValues.GetCount())
+  {
+    // no parameter of that name: a graph trigger input of that name fires (any value)
+    FireGraphTrigger(sName);
     return;
+  }
 
   SetParameterTarget(uiParam, fValue);
   m_ParameterLocal[uiParam] = true;
@@ -1962,7 +2256,7 @@ plTime plPlasmaAudioEventInstance::GetTimelineLength() const
         }
         plResourceManager::EndAcquireResource(pClip);
       }
-      else if (instrumentDesc.m_Playlist[uiEntry].m_sEvent.IsEmpty())
+      else if (instrumentDesc.m_Playlist[uiEntry].m_sEvent.IsEmpty() && instrumentDesc.m_Playlist[uiEntry].m_sGraph.IsEmpty())
       {
         m_pResource->GetSampleLength(instrumentDesc.m_Playlist[uiEntry].m_uiSample, uiFrames, uiSampleRate);
       }
@@ -2559,6 +2853,9 @@ bool plPlasmaAudioEventInstance::Update(plTime delta, plArrayPtr<const plVec3> l
       {
         bAnyActive = true;
 
+        // graph inputs follow the parameters; graph events reach the game
+        UpdateGraphVoice(voice);
+
         // follow the entity
         if (m_pEntity != nullptr && !m_pEntity->m_bGlobalEntity)
         {
@@ -3037,8 +3334,9 @@ void plPlasmaAudioEventManager::OnResourceEvent(const plResourceEvent& e)
 
   const plRTTI* pType = e.m_pResource->GetDynamicRTTI();
   const bool bClip = pType->IsDerivedFrom<plAudioClipResource>();
+  const bool bGraph = pType->IsDerivedFrom<plAudioGraphResource>();
 
-  if (!bClip && !pType->IsDerivedFrom<plAudioEventResource>())
+  if (!bClip && !bGraph && !pType->IsDerivedFrom<plAudioEventResource>())
     return;
 
   // The resource manager holds its own mutex while it broadcasts; that mutex is always taken before this one (see the
@@ -3047,7 +3345,11 @@ void plPlasmaAudioEventManager::OnResourceEvent(const plResourceEvent& e)
 
   for (auto& pInstance : m_Instances)
   {
-    if (bClip)
+    if (bGraph)
+    {
+      pInstance->OnGraphUnloading(static_cast<const plAudioGraphResource*>(e.m_pResource));
+    }
+    else if (bClip)
     {
       pInstance->OnClipUnloading(static_cast<const plAudioClipResource*>(e.m_pResource));
     }
