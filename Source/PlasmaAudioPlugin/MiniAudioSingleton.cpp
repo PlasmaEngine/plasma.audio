@@ -42,6 +42,7 @@ plCVarInt cvar_PlasmaAudioProfileHeadphoneMode("PlasmaAudio.ProfileHeadphoneMode
 plCVarString cvar_PlasmaAudioHrtfSet("PlasmaAudio.HrtfSet", "", plCVarFlags::Save, "HRTF set for headphone mode: an HRTF Set asset's GUID or a .plAudioHrtf file; empty = the platform profile's, else the built-in set");
 plCVarInt cvar_PlasmaAudioHrtfQuality("PlasmaAudio.HrtfQuality", 1, plCVarFlags::Default, "HRTF quality: 0 = Low (128 taps), 1 = High (256 taps)");
 plCVarInt cvar_PlasmaAudioHrtfMaxVoices("PlasmaAudio.HrtfMaxVoices", 32, plCVarFlags::Default, "Voices rendered with the full HRTF; the less audible ones use the Lite tier");
+plCVarBool cvar_PlasmaAudioHeadphoneLimiter("PlasmaAudio.HeadphoneLimiter", true, plCVarFlags::Default, "In headphone mode a safety limiter keeps the output under -1 dBFS");
 plCVarInt cvar_PlasmaAudioHrtfHeadModel("PlasmaAudio.HrtfHeadModel", 0, plCVarFlags::Default, "0 = a measured HRTF set (PlasmaAudio.HrtfSet, else the built-in one), 1 = the parametric spherical head");
 plCVarFloat cvar_PlasmaAudioHrtfHeadRadius("PlasmaAudio.HrtfHeadRadius", 8.75f, plCVarFlags::Default, "Radius of the parametric head in cm (6 to 11)");
 plCVarInt cvar_PlasmaAudioHrtfForceTier("PlasmaAudio.HrtfForceTier", -1, plCVarFlags::Default, "-1 = rank voices by audibility, 0 = every voice Full, 1 = Lite, 2 = Pan");
@@ -185,6 +186,11 @@ void plMiniAudioSingleton::Startup()
 
   ApplyPlatformConfig();
 
+  // the output starts silent and fades in over PlasmaAudio.SuspendFadeMs, so the first sounds do not start at full level
+  m_fSwitchGain = 0.0f;
+  m_bSwitchFadingOut = false;
+  m_bSwitchFadingIn = true;
+
   if (InitContext().Failed())
     return;
 
@@ -314,6 +320,10 @@ void plMiniAudioSingleton::TimedDataCallback(ma_device* pDevice, void* pOutput, 
   // the engine mixes in f32; the peak falls off like the bus meters'
   if (pDevice->playback.format == ma_format_f32)
   {
+    // headphones: nothing reaches the ears above the safety limiter's ceiling
+    if (pThis->m_bSafetyLimiterOn.load(std::memory_order_relaxed))
+      pThis->m_SafetyLimiter.Process(static_cast<float*>(pOutput), uiFrameCount, pDevice->playback.channels);
+
     const float* pSamples = static_cast<const float*>(pOutput);
     const ma_uint32 uiSamples = uiFrameCount * pDevice->playback.channels;
 
@@ -513,6 +523,7 @@ void plMiniAudioSingleton::ApplyHeadphoneMode()
   const bool bOursOrNone = pActive == nullptr || pActive == m_pHrtf.Borrow();
 
   m_bHrtfActive = false;
+  m_bSafetyLimiterOn.store(false, std::memory_order_relaxed);
   if (m_pHrtf == nullptr || !bOursOrNone)
     return;
 
@@ -549,6 +560,7 @@ void plMiniAudioSingleton::ApplyHeadphoneMode()
   m_pHrtf->SetForcedTier(cvar_PlasmaAudioHrtfForceTier);
   plAudioSpatializer::SetActive(m_pHrtf.Borrow());
   m_bHrtfActive = true;
+  m_bSafetyLimiterOn.store(cvar_PlasmaAudioHeadphoneLimiter.GetValue(), std::memory_order_relaxed);
 
   // which head the output renders with, for the output description ("..., parametric head, HRTF")
   plStringBuilder sReason = m_sHeadphoneReason;
@@ -828,6 +840,7 @@ plResult plMiniAudioSingleton::InitEngine()
     ma_device* pDevice = ma_engine_get_device(&m_pData->m_Engine);
     m_OriginalDataCallback = pDevice->onData;
     pDevice->onData = &plMiniAudioSingleton::TimedDataCallback;
+    m_SafetyLimiter.Prepare(pDevice->sampleRate);
     ma_engine_set_volume(&m_pData->m_Engine, GetOutputGain());
 
     if (!m_bDeviceRecovery && !cvar_MiniAudioPause && !m_bSuspendStopped && ma_engine_start(&m_pData->m_Engine) != MA_SUCCESS)

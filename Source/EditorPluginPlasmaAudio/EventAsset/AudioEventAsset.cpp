@@ -35,7 +35,8 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventInstrument, 1, plRTTIDefaultAllocato
     PL_MEMBER_PROPERTY("SwitchState", m_sSwitchState)->AddAttributes(new plDynamicStringEnumAttribute("AudioSystem.SwitchState")),
     PL_MEMBER_PROPERTY("MinRetriggerDelay", m_fMinRetriggerDelay)->AddAttributes(new plClampValueAttribute(0.0f, 300.0f), new plSuffixAttribute(" sec")),
     PL_MEMBER_PROPERTY("MaxRetriggerDelay", m_fMaxRetriggerDelay)->AddAttributes(new plClampValueAttribute(0.0f, 300.0f), new plSuffixAttribute(" sec")),
-    PL_MEMBER_PROPERTY("Volume", m_fVolumeDb)->AddAttributes(new plClampValueAttribute(-60.0f, 12.0f), new plSuffixAttribute(" dB")),
+    // new instruments start at a safe -12 dB (0.25), so a new sound never plays at full level the first time
+    PL_MEMBER_PROPERTY("Volume", m_fVolumeDb)->AddAttributes(new plDefaultValueAttribute(-12.0f), new plClampValueAttribute(-60.0f, 12.0f), new plSuffixAttribute(" dB")),
     PL_MEMBER_PROPERTY("VolumeRandomization", m_fVolumeRandDb)->AddAttributes(new plClampValueAttribute(0.0f, 24.0f), new plSuffixAttribute(" dB")),
     PL_MEMBER_PROPERTY("Pitch", m_fPitchSemitones)->AddAttributes(new plClampValueAttribute(-24.0f, 24.0f), new plSuffixAttribute(" st")),
     PL_MEMBER_PROPERTY("PitchRandomization", m_fPitchRandSemitones)->AddAttributes(new plClampValueAttribute(0.0f, 24.0f), new plSuffixAttribute(" st")),
@@ -120,7 +121,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetProperties, 1, plRTTIDefaultAll
     PL_MEMBER_PROPERTY("Priority", m_uiPriority)->AddAttributes(new plDefaultValueAttribute(128), new plClampValueAttribute(0, 255)),
     PL_ENUM_MEMBER_PROPERTY("VirtualMode", plAudioEventVirtualMode, m_eVirtualMode),
     PL_MEMBER_PROPERTY("Cooldown", m_fCooldown)->AddAttributes(new plGroupAttribute("Lifetime"), new plClampValueAttribute(0.0f, 60.0f), new plSuffixAttribute(" sec")),
-    PL_MEMBER_PROPERTY("FadeIn", m_fFadeIn)->AddAttributes(new plClampValueAttribute(0.0f, 60.0f), new plSuffixAttribute(" sec")),
+    PL_MEMBER_PROPERTY("FadeIn", m_fFadeIn)->AddAttributes(new plDefaultValueAttribute(0.05f), new plClampValueAttribute(0.0f, 60.0f), new plSuffixAttribute(" sec")),
     PL_MEMBER_PROPERTY("StopFadeOut", m_fStopFadeOut)->AddAttributes(new plDefaultValueAttribute(0.1f), new plClampValueAttribute(0.0f, 60.0f), new plSuffixAttribute(" sec")),
     PL_MEMBER_PROPERTY("LoopRegion", m_bLoopRegion),
     PL_MEMBER_PROPERTY("LoopStart", m_fLoopStart)->AddAttributes(new plClampValueAttribute(0.0f, 600.0f), new plSuffixAttribute(" sec")),

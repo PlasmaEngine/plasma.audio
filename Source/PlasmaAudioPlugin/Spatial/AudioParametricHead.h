@@ -9,8 +9,8 @@ class plAudioHrtfSet;
 ///
 /// The model (Brown and Duda's structural model, simplified):
 /// - each ear sits on a rigid sphere, 100 degrees from the front, so a little behind the middle;
-/// - the head shadow of each ear is a one-pole, one-zero filter whose high-frequency gain falls from +6 dB facing the
-///   ear to -20 dB at 150 degrees from it;
+/// - the head shadow of each ear is a one-pole, one-zero filter whose high-frequency gain falls from +3.5 dB facing the
+///   ear (the model's +6 dB, capped) to -20 dB at 150 degrees from it;
 /// - each ear's delay is the path around the sphere (Woodworth): 0.66 ms between the ears of a 8.75 cm head at the
 ///   side. The head shadow filter adds a little low-frequency delay at the far ear, so below 1.5 kHz the ears hear
 ///   about 0.7 ms, between Woodworth's value and the low-frequency limit of a sphere (3 a / c, 0.77 ms);

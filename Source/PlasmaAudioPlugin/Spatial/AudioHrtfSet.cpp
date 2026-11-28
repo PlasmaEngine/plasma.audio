@@ -78,6 +78,7 @@ void plAudioHrtfSet::Clear()
   m_uiSampleRate = 0;
   m_uiIrLength = 0;
   m_fMaxDelay = 0.0f;
+  m_fLoudnessGain = 1.0f;
   m_Directions.Clear();
   m_DelaysLeft.Clear();
   m_DelaysRight.Clear();
@@ -236,6 +237,16 @@ plResult plAudioHrtfSet::Create(plStringView sName, plStringView sSource, plUInt
 
 plResult plAudioHrtfSet::BuildIndex()
 {
+  // loudness: the responses' energy, averaged over the directions and both ears, against equal-power panning's 0.5
+  {
+    double fEnergy = 0.0;
+    for (float f : m_Irs)
+      fEnergy += static_cast<double>(f) * f;
+
+    const double fPerEar = m_Directions.IsEmpty() ? 0.5 : fEnergy / (2.0 * m_Directions.GetCount());
+    m_fLoudnessGain = fPerEar > 1e-12 ? static_cast<float>(plMath::Clamp(std::sqrt(0.5 / fPerEar), 0.25, 2.0)) : 1.0f;
+  }
+
   const plUInt32 uiFaces = m_Faces.GetCount() / 3;
 
   // barycentric solve per face, and its bounding cap on the sphere
@@ -474,6 +485,10 @@ void plAudioHrtfSet::MakeResampled(plUInt32 uiSampleRate, plAudioHrtfSet& out_se
   }
 
   out_set.Create(m_sName, m_sSource, uiSampleRate, uiNewLength, m_Directions, delaysLeft, delaysRight, m_Faces, irs).IgnoreResult();
+
+  // the energy of the resampled responses depends on the new rate (white noise spreads over another band); the set
+  // is as loud as before, so it keeps the gain measured at its own rate
+  out_set.m_fLoudnessGain = m_fLoudnessGain;
 }
 
 plUInt64 plAudioHrtfSet::GetMemoryUsage() const

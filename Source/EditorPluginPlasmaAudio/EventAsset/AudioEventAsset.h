@@ -35,7 +35,7 @@ public:
   plString m_sSwitchState;   // optional "Group/State" filter, e.g. "Surface/Grass"
   float m_fMinRetriggerDelay = 0.0f; // seconds, loop/scatterer gap
   float m_fMaxRetriggerDelay = 0.0f;
-  float m_fVolumeDb = 0.0f;
+  float m_fVolumeDb = -12.0f; ///< new instruments start at a safe level
   float m_fVolumeRandDb = 0.0f;
   float m_fPitchSemitones = 0.0f;
   float m_fPitchRandSemitones = 0.0f;
@@ -143,7 +143,7 @@ public:
 
   // lifetime
   float m_fCooldown = 0.0f;    // seconds
-  float m_fFadeIn = 0.0f;      // seconds
+  float m_fFadeIn = 0.05f;     // seconds; new events fade in, so they never start with a click at full level
   float m_fStopFadeOut = 0.1f; // seconds
   bool m_bLoopRegion = false;
   float m_fLoopStart = 0.0f; // seconds

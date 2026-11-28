@@ -13,7 +13,9 @@
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfNode.h>
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfSpatializer.h>
 #include <PlasmaAudioPlugin/Spatial/AudioOrbitTest.h>
+#include <PlasmaAudioPlugin/Spatial/AudioHrtfBaker.h>
 #include <PlasmaAudioPlugin/Spatial/AudioParametricHead.h>
+#include <PlasmaAudioPlugin/Spatial/AudioSafetyLimiter.h>
 #include <PlasmaAudioTest/Harness/OfflineAudio.h>
 #include <PlasmaAudioTest/Spatial/HrtfTestUtils.h>
 
@@ -886,6 +888,135 @@ PL_CREATE_SIMPLE_TEST(Hrtf, NearField)
   PL_TEST_BOOL(fIld[1] > fIld[0] + 1.0);
   PL_TEST_BOOL(fIld[2] > fIld[0] + 9.0);
   PL_TEST_BOOL(fFarTilt[2] < fFarTilt[0] - 6.0);
+}
+
+PL_CREATE_SIMPLE_TEST(Hrtf, Loudness)
+{
+  // Headphone mode must not be louder than speakers: every tier as loud as equal-power panning over the sphere, the
+  // near field shaping the ears without adding energy, new voices fading in, and the safety limiter's ceiling held.
+  auto EnergyDb = [](const plDynamicArray<float>& left, const plDynamicArray<float>& right, plUInt32 uiBegin)
+  {
+    double fSum = 0.0;
+    for (plUInt32 i = uiBegin; i < left.GetCount(); ++i)
+      fSum += left[i] * left[i] + right[i] * right[i];
+    return 10.0 * std::log10(plMath::Max(fSum / (left.GetCount() - uiBegin), 1e-20));
+  };
+
+  plDynamicArray<float> white, left, right;
+  MakeWhiteNoise(white, s_uiRate / 2, 41);
+  for (float& f : white)
+    f *= 0.125f; // about -18 dBFS RMS
+  const plUInt32 uiBegin = 2400;
+
+  plDynamicArray<plVec3> directions;
+  plAudioHrtfBaker::MakeEvenDirections(1, directions); // 42 directions
+
+  for (plUInt32 uiSet = 0; uiSet < 2; ++uiSet)
+  {
+    plAudioHrtfSet set;
+    const bool bLoaded = uiSet == 0 ? plHrtfTestUtils::LoadBuiltInSet(set).Succeeded() : plAudioParametricHead::MakeSet(plAudioParametricHead::AverageRadius, s_uiRate, set).Succeeded();
+    if (!PL_TEST_BOOL(bLoaded))
+      continue;
+
+    NodeRig rig;
+    if (!PL_TEST_BOOL(rig.Prepare(set)))
+      continue;
+
+    double fAverage[3] = {};
+    double fLoudest[3] = {-1000.0, -1000.0, -1000.0};
+    for (plUInt32 uiTier = 0; uiTier < 3; ++uiTier)
+    {
+      rig.SetTier(static_cast<plAudioHrtfTier::Enum>(uiTier));
+      double fLinear = 0.0;
+      for (const plVec3& vDirection : directions)
+      {
+        rig.Render(white, vDirection, left, right);
+        const double fDb = EnergyDb(left, right, uiBegin);
+        fLinear += std::pow(10.0, fDb / 10.0) / directions.GetCount();
+        fLoudest[uiTier] = plMath::Max(fLoudest[uiTier], fDb);
+      }
+      fAverage[uiTier] = 10.0 * std::log10(fLinear);
+    }
+    rig.SetTier(plAudioHrtfTier::Full);
+
+    const double fPan = fAverage[plAudioHrtfTier::Pan];
+    HrtfReport("Hrtf/Loudness: %s (gain %+.1f dB): Full %+.1f, Lite %+.1f, Pan %+.1f dB over 42 directions; loudest direction Full %+.1f, Lite %+.1f dB", set.GetName().GetData(),
+      20.0 * std::log10(set.GetLoudnessGain()), fAverage[0], fAverage[1], fPan, fLoudest[0], fLoudest[1]);
+
+    // Lite may come out a little quieter on white noise: its far-ear shadow takes treble the equal-power gains do not
+    // count; never louder
+    PL_TEST_BOOL(plMath::Abs(fAverage[plAudioHrtfTier::Full] - fPan) <= 1.0);
+    PL_TEST_BOOL(fAverage[plAudioHrtfTier::Lite] - fPan <= 0.5 && fAverage[plAudioHrtfTier::Lite] - fPan >= -2.5);
+    PL_TEST_BOOL(fLoudest[plAudioHrtfTier::Full] - fPan <= 4.0); // no direction jumps out
+    PL_TEST_BOOL(fLoudest[plAudioHrtfTier::Lite] - fPan <= 1.5);
+
+    // the near field keeps the energy of a far source
+    if (uiSet == 0)
+    {
+      rig.Render(white, Direction(90.0f), left, right, 0.0f, 2.0f);
+      const double fFar = EnergyDb(left, right, uiBegin);
+      rig.Render(white, Direction(90.0f), left, right, 0.0f, plMaHrtfNode::NearFieldClosest);
+      const double fNear = EnergyDb(left, right, uiBegin);
+      HrtfReport("Hrtf/Loudness: from the side at 2 m %+.1f dB, at %.2f m %+.1f dB", fFar, plMaHrtfNode::NearFieldClosest, fNear);
+      PL_TEST_BOOL(fNear - fFar <= 0.5 && fNear - fFar >= -3.0); // shaped, never louder
+    }
+
+    // a new voice fades in: a steady tone starts quietly after the node's latency
+    if (uiSet == 0)
+    {
+      plDynamicArray<float> tone;
+      MakeSine(tone, 4800, 1000.0f, 0.25f);
+      rig.Render(tone, Direction(30.0f), left, right);
+
+      const plUInt32 uiStart = rig.m_Node.m_uiLatency + 8;
+      float fFirst = 0.0f, fLater = 0.0f;
+      for (plUInt32 i = uiStart; i < uiStart + 96; ++i)
+        fFirst = plMath::Max(fFirst, plMath::Max(plMath::Abs(left[i]), plMath::Abs(right[i])));
+      for (plUInt32 i = 2400; i < 4800; ++i)
+        fLater = plMath::Max(fLater, plMath::Max(plMath::Abs(left[i]), plMath::Abs(right[i])));
+      HrtfReport("Hrtf/Loudness: start fade: first 2 ms peak %.3f, later %.3f", fFirst, fLater);
+      PL_TEST_BOOL(fFirst < 0.5f * fLater);
+    }
+  }
+
+  // the safety limiter: a mix far over full scale (peaks +8 dBFS) never leaves above -1 dBFS; a normal level is left
+  // alone
+  {
+    plAudioSafetyLimiter limiter;
+    limiter.Prepare(s_uiRate);
+
+    plDynamicArray<float> stereo;
+    for (plUInt32 i = 0; i < white.GetCount(); ++i)
+    {
+      stereo.PushBack(white[i] * 64.0f); // white peaks at 0.0375 here
+      stereo.PushBack(white[(i + 7) % white.GetCount()] * 64.0f);
+    }
+
+    float fInputPeak = 0.0f;
+    for (float f : stereo)
+      fInputPeak = plMath::Max(fInputPeak, plMath::Abs(f));
+
+    limiter.Process(stereo.GetData(), stereo.GetCount() / 2, 2);
+
+    float fOutputPeak = 0.0f;
+    for (float f : stereo)
+      fOutputPeak = plMath::Max(fOutputPeak, plMath::Abs(f));
+
+    HrtfReport("Hrtf/Loudness: limiter: input peak %+.1f dBFS, output peak %+.2f dBFS, %llu frames reduced", 20.0 * std::log10(fInputPeak), 20.0 * std::log10(fOutputPeak), limiter.GetLimitedFrames());
+    PL_TEST_BOOL(fInputPeak > 1.0f);
+    PL_TEST_BOOL(fOutputPeak <= std::pow(10.0f, plAudioSafetyLimiter::DefaultCeilingDb / 20.0f) + 1e-5f);
+
+    plAudioSafetyLimiter quiet;
+    quiet.Prepare(s_uiRate);
+    plDynamicArray<float> normal;
+    for (float f : white)
+    {
+      normal.PushBack(f);
+      normal.PushBack(f);
+    }
+    quiet.Process(normal.GetData(), normal.GetCount() / 2, 2);
+    PL_TEST_INT(quiet.GetLimitedFrames(), 0);
+  }
 }
 
 PL_CREATE_SIMPLE_TEST(Hrtf, BackendParametricHead)

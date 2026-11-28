@@ -37,8 +37,12 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfTier
 /// 360 degrees.
 ///
 /// Near field: closer than NearFieldDistance a source is no longer "far" for the head, and the measured (far-field)
-/// responses no longer hold. The near ear gets louder and the far ear quieter (up to +6 and -9 dB at 0.15 m, from the
-/// side), and the far ear a low pass that closes with the distance, the stronger head shadow of a close source.
+/// responses no longer hold. The far ear gets quieter (up to 15 dB at 0.15 m, from the side) and a low pass that closes
+/// with the distance, the stronger head shadow of a close source. The near ear keeps its level: the near field never
+/// makes a voice louder.
+///
+/// Level: the Full tier applies the set's loudness gain and Lite and Pan are equal power, so every tier is as loud as
+/// miniaudio's panning, and a new voice fades in over StartFadeSeconds.
 ///
 /// Every buffer is allocated by plMiniAudioHrtf::PrepareNode(); processing does not allocate. The set must stay valid
 /// while the node is prepared.
@@ -52,6 +56,7 @@ struct plMaHrtfNode
   static constexpr float DirectionThresholdCos = 0.99985f; ///< about 1 degree: smaller moves keep the response
   static constexpr float NearFieldDistance = 1.0f;          ///< m: the near-field cues start here
   static constexpr float NearFieldClosest = 0.15f;          ///< m: and are full here
+  static constexpr float StartFadeSeconds = 0.01f;          ///< a new voice fades in over this long
 
   ma_node_base m_Base; // must be first
   plUInt32 m_uiChannels = 2;
@@ -102,6 +107,9 @@ struct plMaHrtfNode
   bool m_bAttached = false;
   plVec3 m_vAppliedDirection = plVec3(1, 0, 0);
 
+  float m_fFullGain = 1.0f;          ///< the set's loudness gain (plAudioHrtfSet::GetLoudnessGain), for the Full tier
+  plUInt32 m_uiStartFadeFrames = 480; ///< StartFadeSeconds at the set's rate
+  plUInt32 m_uiStartFadeLeft = 0;     ///< frames of the start fade-in still to go
   float m_fDelay[2] = {0.0f, 0.0f}; ///< the interaural delays, frames
   float m_fEarGain[2] = {1.0f, 1.0f};
   float m_fShadowCoeff[2] = {0.0f, 0.0f}; ///< Lite: one-pole low pass per ear (0 = open)

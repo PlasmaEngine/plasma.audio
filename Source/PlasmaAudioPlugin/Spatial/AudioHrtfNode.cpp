@@ -112,8 +112,10 @@ namespace
     const float fBehind = plMath::Max(0.0f, -vDirection.x);
 
     // Near field, from NearFieldDistance to NearFieldClosest, growing with the inverse distance as the level
-    // difference of a close source does: the near ear up to +6 dB, the far ear down to -9 dB, from the side, and the
-    // far ear's low pass closing from 20 kHz to 2 kHz.
+    // difference of a close source does: from the side up to 15 dB more between the ears (the shape of a near ear at
+    // +6 dB and a far ear at -9 dB), and the far ear's low pass closing from 20 kHz to 2 kHz. Only the far ear is
+    // turned down, never the near one up: the near field shapes the difference between the ears, the distance curve
+    // alone makes a close source louder.
     const float fNear = plMath::Clamp((1.0f / plMath::Max(fDistance, 0.01f) - 1.0f / plMaHrtfNode::NearFieldDistance) /
                                         (1.0f / plMaHrtfNode::NearFieldClosest - 1.0f / plMaHrtfNode::NearFieldDistance),
       0.0f, 1.0f);
@@ -125,6 +127,11 @@ namespace
       const float fCutoff = plMath::Lerp(20000.0f, 2000.0f, fNear * fFarSide[e]);
       out_t.m_fNearCoeff[e] = fNear * fFarSide[e] > 0.0f ? std::exp(-2.0f * plMath::Pi<float>() * plMath::Min(fCutoff, 0.45f * p->m_uiSampleRate) / p->m_uiSampleRate) : 0.0f;
     }
+    {
+      const float fNorm = 1.0f / (1.0f + fNear * plMath::Max(fLeft, fRight)); // the nearer ear back to 1
+      out_t.m_fEarGain[0] *= fNorm;
+      out_t.m_fEarGain[1] *= fNorm;
+    }
 
     // Lite: the head shadows the far ear (a low pass down to 1.8 kHz and up to -5 dB), a little more from behind
     const float fShadow[2] = {fRight, fLeft};
@@ -133,6 +140,13 @@ namespace
       const float fCutoff = plMath::Lerp(18000.0f, 1800.0f, fShadow[e]) * (1.0f - 0.35f * fBehind);
       out_t.m_fShadowCoeff[e] = std::exp(-2.0f * plMath::Pi<float>() * plMath::Min(fCutoff, 0.45f * p->m_uiSampleRate) / p->m_uiSampleRate);
       out_t.m_fLiteGain[e] = 1.0f - 0.45f * fShadow[e];
+    }
+    {
+      // equal power, like Pan: the ears together as loud as a panned voice from every direction
+      const float fEnergy = out_t.m_fLiteGain[0] * out_t.m_fLiteGain[0] + out_t.m_fLiteGain[1] * out_t.m_fLiteGain[1];
+      const float fNorm = 1.0f / std::sqrt(plMath::Max(fEnergy, 1e-6f));
+      out_t.m_fLiteGain[0] *= fNorm;
+      out_t.m_fLiteGain[1] *= fNorm;
     }
 
     // Pan: equal power across the lateral axis
@@ -274,7 +288,7 @@ namespace
         float fFull = 0.0f, fLite = 0.0f, fPan = 0.0f;
 
         if (bNeedFull)
-          fFull = fEarGain * ReadLine(p->m_EarLine[e], 1.0f + p->m_fDelay[e]);
+          fFull = p->m_fFullGain * fEarGain * ReadLine(p->m_EarLine[e], 1.0f + p->m_fDelay[e]);
 
         if (bNeedLite)
         {
@@ -311,6 +325,15 @@ namespace
 
       if (p->m_uiFadeLeft > 0)
         --p->m_uiFadeLeft;
+
+      // a new voice fades in, so nothing starts at full level with a click
+      if (p->m_uiStartFadeLeft > 0)
+      {
+        const float fStart = 1.0f - static_cast<float>(p->m_uiStartFadeLeft) / p->m_uiStartFadeFrames;
+        fOut[0] *= fStart;
+        fOut[1] *= fStart;
+        --p->m_uiStartFadeLeft;
+      }
 
       float* pFrame = pOutput + i * uiChannels;
       if (uiChannels == 1)
@@ -363,6 +386,8 @@ plResult plMiniAudioHrtf::PrepareNode(plMaHrtfNode* pNode, const plAudioHrtfSet*
   pNode->m_uiChannels = uiChannels;
   pNode->m_uiIrLength = plMath::Clamp(uiIrLength, 1u, pSet->GetIrLength());
   pNode->m_uiLatency = plMaHrtfNode::BlockSize + 1;
+  pNode->m_fFullGain = pSet->GetLoudnessGain();
+  pNode->m_uiStartFadeFrames = plMath::Max(1u, static_cast<plUInt32>(plMaHrtfNode::StartFadeSeconds * pNode->m_uiSampleRate));
 
   if (pNode->m_Convolver.Configure(plMaHrtfNode::BlockSize, pNode->m_uiIrLength, 2).Failed())
     return PL_FAILURE;
@@ -459,6 +484,7 @@ void plMiniAudioHrtf::ResetNode(plMaHrtfNode* pNode)
   pNode->m_fShadowState[0] = pNode->m_fShadowState[1] = 0.0f;
   pNode->m_fNearState[0] = pNode->m_fNearState[1] = 0.0f;
   pNode->m_fNearCoeff[0] = pNode->m_fNearCoeff[1] = 0.0f;
+  pNode->m_uiStartFadeLeft = pNode->m_uiStartFadeFrames;
 
   pNode->m_fDirectionX.store(1.0f, std::memory_order_relaxed);
   pNode->m_fDirectionY.store(0.0f, std::memory_order_relaxed);

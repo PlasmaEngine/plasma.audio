@@ -64,10 +64,13 @@ plVec3 plAudioParametricHead::GetEarDirection(plUInt32 uiEar)
 
 float plAudioParametricHead::GetShadowGain(float fAngle)
 {
-  // Brown and Duda: alpha(theta) = (1 + alpha_min / 2) + (1 - alpha_min / 2) cos(theta / theta_min * pi)
+  // Brown and Duda: alpha(theta) = (1 + alpha_min / 2) + (1 - alpha_min / 2) cos(theta / theta_min * pi), with the boost
+  // facing the ear capped at +3.5 dB (the model's +6 dB makes the near ear jump out against panning)
   constexpr float fAlphaMin = 0.1f;
+  constexpr float fAlphaMax = 1.5f;
   const float fThetaMin = plAngle::MakeFromDegree(150.0f).GetRadian();
-  return (1.0f + 0.5f * fAlphaMin) + (1.0f - 0.5f * fAlphaMin) * std::cos(plMath::Min(fAngle, plMath::Pi<float>()) / fThetaMin * plMath::Pi<float>());
+  const float fAlpha = (1.0f + 0.5f * fAlphaMin) + (1.0f - 0.5f * fAlphaMin) * std::cos(plMath::Min(fAngle, plMath::Pi<float>()) / fThetaMin * plMath::Pi<float>());
+  return plMath::Min(fAlpha, fAlphaMax);
 }
 
 void plAudioParametricHead::GetEarDelays(const plVec3& vDirection, float fRadius, float& out_fLeft, float& out_fRight)

@@ -39,6 +39,16 @@ Closer than a metre a source is in the head's near field, where measured (far-fi
 ear gets louder and the far ear quieter and darker as the source comes closer, up to +6 and -9 dB from the side at
 15 cm. A whisper at the ear sounds at the ear.
 
+### Level
+
+Headphone mode is never louder than speakers:
+
+- **Same level as panning.** Every tier plays as loud as miniaudio's panning, averaged over all directions: the Full tier applies the set's loudness gain (measured from its responses, so imported sets match too), and Lite and Pan are equal power. Switching between headphones and speakers does not jump in level.
+- **Near field shapes, never boosts.** Close sources change the difference between the ears; only the distance curve makes them louder.
+- **Fades.** The output fades in when it starts (`PlasmaAudio.SuspendFadeMs`), and every new HRTF voice fades in over 10 ms.
+- **Safety limiter.** While headphone mode renders, a limiter keeps the output under -1 dBFS, so a pile of loud voices never reaches the ears at full scale. In a balanced mix it never acts. `PlasmaAudio.HeadphoneLimiter` turns it off.
+- **Safe defaults for new events.** A new Audio Event's instrument starts at -12 dB (0.25), and the event fades in over 50 ms. Raise them once the level is right. Existing events keep their settings.
+
 ### The head: measured or parametric
 
 The **Head** of the platform profile picks what the responses come from:
@@ -192,6 +202,7 @@ A typical audio tab offers **Headphone mode** (Auto, Headphones, Speakers), show
 | `PlasmaAudio.HrtfSet` | (empty) | An HRTF Set asset GUID or a `.plAudioHrtf` file; empty = the profile's set, else the built-in one. Saved. |
 | `PlasmaAudio.HrtfQuality` | 1 | 0 = Low, 1 = High. Set from the profile at startup. |
 | `PlasmaAudio.HrtfMaxVoices` | 32 | Voices at the Full tier. Set from the profile at startup; changes apply at once. |
+| `PlasmaAudio.HeadphoneLimiter` | true | The safety limiter at -1 dBFS while headphone mode renders. |
 | `PlasmaAudio.HrtfHeadModel` | 0 | 0 = Measured, 1 = Parametric. Set from the profile at startup. |
 | `PlasmaAudio.HrtfHeadRadius` | 8.75 | The parametric head's radius in cm. Set from the profile at startup. |
 | `PlasmaAudio.HrtfForceTier` | -1 | -1 ranks voices; 0, 1 or 2 renders every voice at Full, Lite or Pan. For A/B listening and profiling. |

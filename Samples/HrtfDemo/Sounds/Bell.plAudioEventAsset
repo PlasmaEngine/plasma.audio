@@ -63,7 +63,7 @@ o
 		VarArray %Automations{}
 		f %Cooldown{0}
 		f %DopplerFactor{0}
-		f %FadeIn{0}
+		f %FadeIn{0xCDCC4C3D}
 		VarArray %Instruments
 		{
 			Uuid{u4{2933019532777954216,5325072062782539412}}
@@ -105,7 +105,7 @@ o
 		s %PlaylistMode{"plAudioEventPlaylistMode::Random"}
 		f %StartDelay{0}
 		s %SwitchState{""}
-		f %Volume{0}
+		f %Volume{0x000040C1}
 		f %VolumeRandomization{0}
 	}
 }

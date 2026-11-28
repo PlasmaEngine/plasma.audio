@@ -9,6 +9,7 @@
 #include <PlasmaAudioPlugin/Mixer/MiniAudioDspNodes.h>
 #include <PlasmaAudioPlugin/Platform/AudioPlatformConfig.h>
 #include <PlasmaAudioPlugin/PlasmaAudioPluginDLL.h>
+#include <PlasmaAudioPlugin/Spatial/AudioSafetyLimiter.h>
 
 #include <atomic>
 
@@ -297,6 +298,8 @@ private:
   std::atomic<float> m_fDspLoad = 0.0f;
   std::atomic<float> m_fLastMixMicroseconds = 0.0f;
   std::atomic<float> m_fOutputPeak = 0.0f;
+  std::atomic<bool> m_bSafetyLimiterOn = false; ///< headphone mode renders; read by the device thread
+  plAudioSafetyLimiter m_SafetyLimiter;          ///< device thread; prepared before the device starts
 
   /// the engine's device data callback, called by TimedDataCallback; set before the device starts
   ma_device_data_proc m_OriginalDataCallback = nullptr;

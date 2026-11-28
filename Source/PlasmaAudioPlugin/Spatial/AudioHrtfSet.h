@@ -70,6 +70,11 @@ public:
   /// \brief The largest delay of any direction and ear, in frames.
   float GetMaxDelay() const { return m_fMaxDelay; }
 
+  /// \brief The gain that makes the set as loud as equal-power panning: its responses, averaged over every direction and
+  /// both ears, carry this much less (or more) energy than panning's 0.5 per ear. The HRTF node applies it, so switching
+  /// between headphones and speakers does not jump in level, whatever set is loaded. Within 0.25 to 2 (-12 to +6 dB).
+  float GetLoudnessGain() const { return m_fLoudnessGain; }
+
   /// \brief Bytes used by the responses, directions, faces and index.
   plUInt64 GetMemoryUsage() const;
 
@@ -84,6 +89,7 @@ private:
   plUInt32 m_uiSampleRate = 0;
   plUInt32 m_uiIrLength = 0;
   float m_fMaxDelay = 0.0f;
+  float m_fLoudnessGain = 1.0f;
 
   plDynamicArray<plVec3> m_Directions;
   plDynamicArray<float> m_DelaysLeft;
