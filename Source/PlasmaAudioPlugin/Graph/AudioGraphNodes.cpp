@@ -3,6 +3,8 @@
 #include <PlasmaAudioPlugin/Clips/AudioClipVoiceSource.h>
 #include <PlasmaAudioPlugin/Graph/AudioGraphInstance.h>
 
+#include <cmath>
+
 // The node types of the Audio Graph. Every node processes one block of plAudioGraphBlockFrames frames: audio pins are
 // buffers, value pins one value per block, trigger pins the frame offsets they fire at. Nodes never allocate; their
 // per-voice state lives in the instance memory (m_GetStateSize / State<T>()).
@@ -1193,6 +1195,568 @@ namespace
   }
 
   // ---------------------------------------------------------------------------------------------
+  // Modulation
+  // ---------------------------------------------------------------------------------------------
+
+  const Pin s_LfoIn[] = {
+    {"Rate", T::Float, 1.0f, nullptr, false, "Cycles per second."},
+    {"Shape", T::Int, 0.0f, "Sine|Triangle|Saw|Square|Random", false, "Random holds a new random value each cycle."},
+    {"Depth", T::Float, 1.0f, nullptr, false, "The value swings this far around Offset."},
+    {"Offset", T::Float, 0.0f},
+    {"Phase Reset", T::Trigger},
+  };
+  const Pin s_LfoOut[] = {
+    {"Value", T::Float, 0.0f, nullptr, false, "Offset + Depth x wave, at the end of the block."},
+    {"Audio", T::Audio, 0.0f, nullptr, false, "The same, per frame (for audio-rate modulation)."},
+  };
+
+  struct LfoState
+  {
+    double m_fPhase = 0.0;
+    float m_fRandom = 0.0f;
+  };
+
+  void LfoProcess(plAudioGraphOpContext& ctx)
+  {
+    LfoState& s = ctx.State<LfoState>();
+    float* pOut = ctx.AudioOut(1);
+    const double fInc = plMath::Max(static_cast<double>(ctx.FloatIn(0)), 0.0) / static_cast<double>(ctx.m_uiSampleRate);
+    const plInt32 iShape = ctx.IntIn(1);
+    const float fDepth = ctx.FloatIn(2);
+    const float fOffset = ctx.FloatIn(3);
+    const plAudioGraphTriggers& reset = ctx.TriggersIn(4);
+
+    plUInt32 uiReset = 0;
+    float fValue = 0.0f;
+    for (plUInt32 f = 0; f < ctx.m_uiFrames; ++f)
+    {
+      while (uiReset < reset.m_uiCount && reset.m_Frames[uiReset] == f)
+      {
+        s.m_fPhase = 0.0;
+        ++uiReset;
+      }
+
+      const double t = s.m_fPhase;
+      float fWave = 0.0f;
+      switch (iShape)
+      {
+        case 1:
+          fWave = static_cast<float>(1.0 - 4.0 * plMath::Abs(t - 0.5));
+          break;
+        case 2:
+          fWave = static_cast<float>(2.0 * t - 1.0);
+          break;
+        case 3:
+          fWave = (t < 0.5) ? 1.0f : -1.0f;
+          break;
+        case 4:
+          fWave = s.m_fRandom;
+          break;
+        default:
+          fWave = plMath::Sin(plAngle::MakeFromRadian(static_cast<float>(2.0 * t) * Pi));
+          break;
+      }
+
+      fValue = fOffset + fDepth * fWave;
+      pOut[f] = fValue;
+
+      s.m_fPhase += fInc;
+      if (s.m_fPhase >= 1.0)
+      {
+        s.m_fPhase -= plMath::Floor(s.m_fPhase);
+        s.m_fRandom = ctx.Rng().FloatMinMax(-1.0f, 1.0f);
+      }
+    }
+
+    ctx.SetOut(0, fValue);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Dynamics
+  // ---------------------------------------------------------------------------------------------
+
+  float LinearToDb(float f) { return (f > 1e-6f) ? 20.0f * plMath::Log10(f) : -120.0f; }
+
+  /// One-pole coefficient for a time constant in seconds.
+  float TimeCoefficient(float fSeconds, float fRate) { return (fSeconds <= 0.0f) ? 0.0f : plMath::Exp(-1.0f / (fSeconds * fRate)); }
+
+  const Pin s_CompressorIn[] = {
+    {"In", T::Audio},
+    {"Key", T::Audio, 0.0f, nullptr, false, "Optional: the level of this signal drives the gain (ducking). Without a wire, In does."},
+    {"Threshold", T::Float, -18.0f, nullptr, false, "dB."},
+    {"Ratio", T::Float, 4.0f, nullptr, false, "4 turns 4 dB over the threshold into 1 dB."},
+    {"Attack", T::Float, 0.005f, nullptr, false, "Seconds."},
+    {"Release", T::Float, 0.1f, nullptr, false, "Seconds."},
+    {"Makeup", T::Float, 0.0f, nullptr, false, "dB added after the compression."},
+  };
+  const Pin s_DynamicsOut[] = {
+    {"Out", T::Audio},
+    {"Gain Reduction", T::Float, 0.0f, nullptr, false, "dB, 0 or negative."},
+  };
+
+  struct DynamicsState
+  {
+    float m_fEnvelope = 0.0f;
+    float m_fMinGainDb = 0.0f;
+  };
+
+  void CompressorProcess(plAudioGraphOpContext& ctx)
+  {
+    DynamicsState& s = ctx.State<DynamicsState>();
+    const float* pIn = ctx.AudioIn(0);
+    const float* pKey = (ctx.m_pOp->m_Inputs[1] != 0) ? ctx.AudioIn(1) : pIn;
+    float* pOut = ctx.AudioOut(0);
+
+    const float fRate = static_cast<float>(ctx.m_uiSampleRate);
+    const float fThreshold = ctx.FloatIn(2);
+    const float fSlope = 1.0f - 1.0f / plMath::Max(ctx.FloatIn(3), 1.0f);
+    const float fAttack = TimeCoefficient(ctx.FloatIn(4), fRate);
+    const float fRelease = TimeCoefficient(ctx.FloatIn(5), fRate);
+    const float fMakeup = DbToLinear(ctx.FloatIn(6));
+
+    float fMinGainDb = 0.0f;
+    for (plUInt32 f = 0; f < ctx.m_uiFrames; ++f)
+    {
+      const float fLevel = plMath::Abs(pKey[f]);
+      const float fCoeff = (fLevel > s.m_fEnvelope) ? fAttack : fRelease;
+      s.m_fEnvelope = fLevel + fCoeff * (s.m_fEnvelope - fLevel);
+
+      const float fOver = LinearToDb(s.m_fEnvelope) - fThreshold;
+      const float fGainDb = (fOver > 0.0f) ? -fOver * fSlope : 0.0f;
+      fMinGainDb = plMath::Min(fMinGainDb, fGainDb);
+      pOut[f] = pIn[f] * DbToLinear(fGainDb) * fMakeup;
+    }
+
+    ctx.SetOut(1, fMinGainDb);
+  }
+
+  const Pin s_LimiterIn[] = {
+    {"In", T::Audio},
+    {"Ceiling", T::Float, -1.0f, nullptr, false, "dB the output never goes over."},
+    {"Release", T::Float, 0.05f, nullptr, false, "Seconds the gain takes to come back."},
+  };
+
+  void LimiterProcess(plAudioGraphOpContext& ctx)
+  {
+    DynamicsState& s = ctx.State<DynamicsState>();
+    const float* pIn = ctx.AudioIn(0);
+    float* pOut = ctx.AudioOut(0);
+    const float fCeiling = DbToLinear(ctx.FloatIn(1));
+    const float fRelease = TimeCoefficient(ctx.FloatIn(2), static_cast<float>(ctx.m_uiSampleRate));
+
+    float fMinGain = 1.0f;
+    for (plUInt32 f = 0; f < ctx.m_uiFrames; ++f)
+    {
+      // instant attack, smooth release: the envelope follows peaks at once and falls slowly
+      const float fLevel = plMath::Abs(pIn[f]);
+      s.m_fEnvelope = plMath::Max(fLevel, s.m_fEnvelope * fRelease);
+      const float fGain = (s.m_fEnvelope > fCeiling) ? fCeiling / s.m_fEnvelope : 1.0f;
+      fMinGain = plMath::Min(fMinGain, fGain);
+      pOut[f] = pIn[f] * fGain;
+    }
+
+    ctx.SetOut(1, LinearToDb(fMinGain));
+  }
+
+  const Pin s_FollowerIn[] = {
+    {"In", T::Audio},
+    {"Attack", T::Float, 0.01f, nullptr, false, "Seconds."},
+    {"Release", T::Float, 0.15f, nullptr, false, "Seconds."},
+  };
+  const Pin s_FollowerOut[] = {
+    {"Level", T::Float, 0.0f, nullptr, false, "Linear, 0..1 for a full-scale signal."},
+    {"Level dB", T::Float},
+  };
+
+  void FollowerProcess(plAudioGraphOpContext& ctx)
+  {
+    DynamicsState& s = ctx.State<DynamicsState>();
+    const float* pIn = ctx.AudioIn(0);
+    const float fRate = static_cast<float>(ctx.m_uiSampleRate);
+    const float fAttack = TimeCoefficient(ctx.FloatIn(1), fRate);
+    const float fRelease = TimeCoefficient(ctx.FloatIn(2), fRate);
+
+    for (plUInt32 f = 0; f < ctx.m_uiFrames; ++f)
+    {
+      const float fLevel = plMath::Abs(pIn[f]);
+      const float fCoeff = (fLevel > s.m_fEnvelope) ? fAttack : fRelease;
+      s.m_fEnvelope = fLevel + fCoeff * (s.m_fEnvelope - fLevel);
+    }
+
+    ctx.SetOut(0, s.m_fEnvelope);
+    ctx.SetOut(1, LinearToDb(s.m_fEnvelope));
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Effects (more)
+  // ---------------------------------------------------------------------------------------------
+
+  const Pin s_DistortionIn[] = {
+    {"In", T::Audio},
+    {"Mode", T::Int, 0.0f, "Soft Clip|Hard Clip|Fold", false},
+    {"Drive", T::Float, 12.0f, nullptr, false, "dB of gain into the shaper."},
+    {"Mix", T::Float, 1.0f, nullptr, false, "0 = dry, 1 = distorted."},
+    {"Output", T::Float, 0.0f, nullptr, false, "dB after the shaper."},
+  };
+
+  void DistortionProcess(plAudioGraphOpContext& ctx)
+  {
+    RampState& s = ctx.State<RampState>();
+    const float* pIn = ctx.AudioIn(0);
+    float* pOut = ctx.AudioOut(0);
+    const plInt32 iMode = ctx.IntIn(1);
+    const float fMix = plMath::Clamp(ctx.FloatIn(3), 0.0f, 1.0f);
+    const float fOutput = DbToLinear(ctx.FloatIn(4));
+
+    float fDrive, fStep;
+    s.m_Ramp.Begin(DbToLinear(ctx.FloatIn(2)), ctx.m_uiFrames, fDrive, fStep);
+
+    for (plUInt32 f = 0; f < ctx.m_uiFrames; ++f, fDrive += fStep)
+    {
+      const float x = pIn[f] * fDrive;
+      float y = 0.0f;
+      switch (iMode)
+      {
+        case 1:
+          y = plMath::Clamp(x, -1.0f, 1.0f);
+          break;
+        case 2:
+        {
+          // folds back into -1..1 like a triangle
+          float t = (x + 1.0f) * 0.25f;
+          t -= plMath::Floor(t);
+          y = 1.0f - 4.0f * plMath::Abs(t - 0.5f);
+          break;
+        }
+        default:
+          y = static_cast<float>(std::tanh(static_cast<double>(x)));
+          break;
+      }
+      pOut[f] = (pIn[f] * (1.0f - fMix) + y * fMix) * fOutput;
+    }
+  }
+
+  const Pin s_ChorusIn[] = {
+    {"In", T::Audio},
+    {"Rate", T::Float, 0.8f, nullptr, false, "Hz of the delay sweep."},
+    {"Depth", T::Float, 3.0f, nullptr, false, "Milliseconds the delay sweeps by."},
+    {"Delay", T::Float, 15.0f, nullptr, false, "Milliseconds of the centre delay."},
+    {"Mix", T::Float, 0.5f},
+  };
+
+  constexpr float ChorusMaxSeconds = 0.06f;
+
+  struct ChorusState
+  {
+    plUInt32 m_uiSize = 0;
+    plUInt32 m_uiWrite = 0;
+    double m_fPhase = 0.0;
+    float* Buffer() { return reinterpret_cast<float*>(this + 1); }
+  };
+
+  plUInt32 ChorusStateSize(const float*, plUInt32 uiSampleRate)
+  {
+    return sizeof(ChorusState) + (static_cast<plUInt32>(ChorusMaxSeconds * static_cast<float>(uiSampleRate)) + 4) * sizeof(float);
+  }
+
+  void ChorusInit(plAudioGraphOpContext& ctx)
+  {
+    ChorusState& s = ctx.State<ChorusState>();
+    s.m_uiSize = static_cast<plUInt32>(ChorusMaxSeconds * static_cast<float>(ctx.m_uiSampleRate)) + 4;
+  }
+
+  void ChorusProcess(plAudioGraphOpContext& ctx)
+  {
+    ChorusState& s = ctx.State<ChorusState>();
+    float* pBuf = s.Buffer();
+    const float* pIn = ctx.AudioIn(0);
+    float* pOut = ctx.AudioOut(0);
+    const float fRate = static_cast<float>(ctx.m_uiSampleRate);
+    const double fInc = plMath::Max(static_cast<double>(ctx.FloatIn(1)), 0.0) / static_cast<double>(fRate);
+    const float fDepth = plMath::Max(ctx.FloatIn(2), 0.0f) * 0.001f * fRate;
+    const float fCentre = plMath::Max(ctx.FloatIn(3), 0.5f) * 0.001f * fRate;
+    const float fMix = plMath::Clamp(ctx.FloatIn(4), 0.0f, 1.0f);
+    const float fMax = static_cast<float>(s.m_uiSize - 2);
+
+    for (plUInt32 f = 0; f < ctx.m_uiFrames; ++f)
+    {
+      pBuf[s.m_uiWrite] = pIn[f];
+
+      const float fDelay = plMath::Clamp(fCentre + fDepth * plMath::Sin(plAngle::MakeFromRadian(static_cast<float>(2.0 * s.m_fPhase) * Pi)), 1.0f, fMax);
+      float fRead = static_cast<float>(s.m_uiWrite) - fDelay;
+      if (fRead < 0.0f)
+        fRead += static_cast<float>(s.m_uiSize);
+      const plUInt32 i0 = static_cast<plUInt32>(fRead) % s.m_uiSize;
+      const plUInt32 i1 = (i0 + 1) % s.m_uiSize;
+      const float fT = fRead - plMath::Floor(fRead);
+      const float fWet = pBuf[i0] + (pBuf[i1] - pBuf[i0]) * fT;
+
+      s.m_uiWrite = (s.m_uiWrite + 1) % s.m_uiSize;
+      s.m_fPhase += fInc;
+      s.m_fPhase -= plMath::Floor(s.m_fPhase);
+      pOut[f] = pIn[f] * (1.0f - fMix) + fWet * fMix;
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Mix and routing (more)
+  // ---------------------------------------------------------------------------------------------
+
+  const Pin s_CrossfadeIn[] = {
+    {"A", T::Audio},
+    {"B", T::Audio},
+    {"Mix", T::Float, 0.0f, nullptr, false, "0 = A, 1 = B (equal power between)."},
+  };
+
+  void CrossfadeProcess(plAudioGraphOpContext& ctx)
+  {
+    RampState& s = ctx.State<RampState>();
+    const float* pA = ctx.AudioIn(0);
+    const float* pB = ctx.AudioIn(1);
+    float* pOut = ctx.AudioOut(0);
+    const float fAngle = plMath::Clamp(ctx.FloatIn(2), 0.0f, 1.0f) * Pi * 0.5f;
+
+    float fGa, fGaStep, fGb, fGbStep;
+    s.m_Ramp.Begin(plMath::Cos(plAngle::MakeFromRadian(fAngle)), ctx.m_uiFrames, fGa, fGaStep);
+    s.m_Ramp2.Begin(plMath::Sin(plAngle::MakeFromRadian(fAngle)), ctx.m_uiFrames, fGb, fGbStep);
+    for (plUInt32 f = 0; f < ctx.m_uiFrames; ++f, fGa += fGaStep, fGb += fGbStep)
+      pOut[f] = pA[f] * fGa + pB[f] * fGb;
+  }
+
+  const Pin s_SwitchAudioIn[] = {
+    {"Index", T::Int, 0.0f},
+    {"In 0", T::Audio},
+    {"In 1", T::Audio},
+    {"In 2", T::Audio},
+    {"In 3", T::Audio},
+  };
+
+  void SwitchAudioProcess(plAudioGraphOpContext& ctx)
+  {
+    const plInt32 iIndex = plMath::Clamp(ctx.IntIn(0), 0, 3);
+    plMemoryUtils::Copy(ctx.AudioOut(0), ctx.AudioIn(1 + iIndex), ctx.m_uiFrames);
+  }
+
+  const Pin s_SelectFloatIn[] = {
+    {"Index", T::Int, 0.0f},
+    {"Value 0", T::Float, 0.0f},
+    {"Value 1", T::Float, 0.0f},
+    {"Value 2", T::Float, 0.0f},
+    {"Value 3", T::Float, 0.0f},
+  };
+
+  void SelectFloatProcess(plAudioGraphOpContext& ctx) { ctx.SetOut(0, ctx.FloatIn(1 + plMath::Clamp(ctx.IntIn(0), 0, 3))); }
+
+  // ---------------------------------------------------------------------------------------------
+  // Triggers (more)
+  // ---------------------------------------------------------------------------------------------
+
+  const Pin s_SequenceIn[] = {
+    {"Next", T::Trigger},
+    {"Reset", T::Trigger, 0.0f, nullptr, false, "The next trigger goes to Out 1 again."},
+    {"Count", T::Int, 4.0f, nullptr, false, "How many outputs take turns (1..4)."},
+    {"Loop", T::Bool, 1.0f, nullptr, false, "Off: after the last output, the sequence stops until Reset."},
+  };
+  const Pin s_SequenceOut[] = {{"Out 1", T::Trigger}, {"Out 2", T::Trigger}, {"Out 3", T::Trigger}, {"Out 4", T::Trigger}};
+
+  struct SequenceState
+  {
+    plInt32 m_iNext = 0;
+  };
+
+  void SequenceProcess(plAudioGraphOpContext& ctx)
+  {
+    SequenceState& s = ctx.State<SequenceState>();
+    const plAudioGraphTriggers& next = ctx.TriggersIn(0);
+    const plAudioGraphTriggers& reset = ctx.TriggersIn(1);
+    const plInt32 iCount = plMath::Clamp(ctx.IntIn(2), 1, 4);
+    const bool bLoop = ctx.BoolIn(3);
+
+    plUInt32 n = 0, r = 0;
+    while (n < next.m_uiCount || r < reset.m_uiCount)
+    {
+      if (r < reset.m_uiCount && (n >= next.m_uiCount || reset.m_Frames[r] <= next.m_Frames[n]))
+      {
+        s.m_iNext = 0;
+        ++r;
+        continue;
+      }
+
+      if (s.m_iNext < iCount)
+        ctx.TriggersOut(s.m_iNext).Add(next.m_Frames[n]);
+
+      ++s.m_iNext;
+      if (s.m_iNext >= iCount && bLoop)
+        s.m_iNext = 0;
+      ++n;
+    }
+  }
+
+  const Pin s_OnceIn[] = {{"In", T::Trigger}, {"Reset", T::Trigger}};
+
+  struct OnceState
+  {
+    bool m_bFired = false;
+  };
+
+  void OnceProcess(plAudioGraphOpContext& ctx)
+  {
+    OnceState& s = ctx.State<OnceState>();
+    const plAudioGraphTriggers& in = ctx.TriggersIn(0);
+    const plAudioGraphTriggers& reset = ctx.TriggersIn(1);
+
+    plUInt32 i = 0, r = 0;
+    while (i < in.m_uiCount || r < reset.m_uiCount)
+    {
+      if (r < reset.m_uiCount && (i >= in.m_uiCount || reset.m_Frames[r] <= in.m_Frames[i]))
+      {
+        s.m_bFired = false;
+        ++r;
+        continue;
+      }
+      if (!s.m_bFired)
+      {
+        ctx.TriggersOut(0).Add(in.m_Frames[i]);
+        s.m_bFired = true;
+      }
+      ++i;
+    }
+  }
+
+  const Pin s_ThresholdIn[] = {
+    {"Value", T::Float, 0.0f},
+    {"Threshold", T::Float, 0.5f},
+  };
+  const Pin s_ThresholdOut[] = {
+    {"Rising", T::Trigger, 0.0f, nullptr, false, "Value went above the threshold."},
+    {"Falling", T::Trigger, 0.0f, nullptr, false, "Value went back to or below it."},
+    {"Above", T::Bool},
+  };
+
+  struct ThresholdState
+  {
+    bool m_bKnown = false;
+    bool m_bAbove = false;
+  };
+
+  void ThresholdProcess(plAudioGraphOpContext& ctx)
+  {
+    ThresholdState& s = ctx.State<ThresholdState>();
+    const bool bAbove = ctx.FloatIn(0) > ctx.FloatIn(1);
+
+    // the first block only learns the side: a value that starts above fires nothing
+    if (s.m_bKnown && bAbove != s.m_bAbove)
+      ctx.TriggersOut(bAbove ? 0 : 1).Add(0);
+
+    s.m_bKnown = true;
+    s.m_bAbove = bAbove;
+    ctx.SetOut(2, bAbove ? 1.0f : 0.0f);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Maths (more)
+  // ---------------------------------------------------------------------------------------------
+
+  const Pin s_ClampIn[] = {{"Value", T::Float, 0.0f}, {"Min", T::Float, 0.0f}, {"Max", T::Float, 1.0f}};
+  void ClampProcess(plAudioGraphOpContext& ctx) { ctx.SetOut(0, plMath::Clamp(ctx.FloatIn(0), plMath::Min(ctx.FloatIn(1), ctx.FloatIn(2)), plMath::Max(ctx.FloatIn(1), ctx.FloatIn(2)))); }
+
+  const Pin s_LerpIn[] = {{"A", T::Float, 0.0f}, {"B", T::Float, 1.0f}, {"T", T::Float, 0.5f, nullptr, false, "0 = A, 1 = B."}};
+  void LerpProcess(plAudioGraphOpContext& ctx) { ctx.SetOut(0, plMath::Lerp(ctx.FloatIn(0), ctx.FloatIn(1), ctx.FloatIn(2))); }
+
+  const Pin s_CompareIn[] = {
+    {"A", T::Float, 0.0f},
+    {"B", T::Float, 0.0f},
+    {"Op", T::Int, 0.0f, "Greater|Less|Equal|Not Equal|Greater or Equal|Less or Equal", false},
+  };
+  const Pin s_BoolOut[] = {{"Result", T::Bool}};
+
+  void CompareProcess(plAudioGraphOpContext& ctx)
+  {
+    const float a = ctx.FloatIn(0);
+    const float b = ctx.FloatIn(1);
+    bool bResult = false;
+    switch (ctx.IntIn(2))
+    {
+      case 1:
+        bResult = a < b;
+        break;
+      case 2:
+        bResult = plMath::IsEqual(a, b, 1e-5f);
+        break;
+      case 3:
+        bResult = !plMath::IsEqual(a, b, 1e-5f);
+        break;
+      case 4:
+        bResult = a >= b;
+        break;
+      case 5:
+        bResult = a <= b;
+        break;
+      default:
+        bResult = a > b;
+        break;
+    }
+    ctx.SetOut(0, bResult ? 1.0f : 0.0f);
+  }
+
+  const Pin s_CurveIn[] = {
+    {"Value", T::Float, 0.0f},
+    {"X1", T::Float, 0.0f},
+    {"Y1", T::Float, 0.0f},
+    {"X2", T::Float, 0.33f},
+    {"Y2", T::Float, 0.1f},
+    {"X3", T::Float, 0.66f},
+    {"Y3", T::Float, 0.4f},
+    {"X4", T::Float, 1.0f},
+    {"Y4", T::Float, 1.0f},
+  };
+
+  void CurveProcess(plAudioGraphOpContext& ctx)
+  {
+    // four points, sorted by x; straight lines between them, flat outside
+    float xs[4], ys[4];
+    for (plUInt32 i = 0; i < 4; ++i)
+    {
+      xs[i] = ctx.FloatIn(1 + 2 * i);
+      ys[i] = ctx.FloatIn(2 + 2 * i);
+    }
+    for (plUInt32 i = 1; i < 4; ++i)
+    {
+      for (plUInt32 j = i; j > 0 && xs[j - 1] > xs[j]; --j)
+      {
+        plMath::Swap(xs[j - 1], xs[j]);
+        plMath::Swap(ys[j - 1], ys[j]);
+      }
+    }
+
+    const float x = ctx.FloatIn(0);
+    float y = ys[0];
+    if (x >= xs[3])
+      y = ys[3];
+    else
+    {
+      for (plUInt32 i = 0; i < 3; ++i)
+      {
+        if (x >= xs[i] && x < xs[i + 1])
+        {
+          const float fSpan = xs[i + 1] - xs[i];
+          y = (fSpan > 1e-6f) ? plMath::Lerp(ys[i], ys[i + 1], (x - xs[i]) / fSpan) : ys[i + 1];
+          break;
+        }
+      }
+    }
+    ctx.SetOut(0, y);
+  }
+
+  const Pin s_DbIn[] = {{"dB", T::Float, 0.0f}};
+  const Pin s_LinearOut[] = {{"Linear", T::Float}};
+  void DbToLinearProcess(plAudioGraphOpContext& ctx) { ctx.SetOut(0, DbToLinear(ctx.FloatIn(0))); }
+
+  const Pin s_SemitonesIn[] = {{"Semitones", T::Float, 0.0f}};
+  const Pin s_RatioOut[] = {{"Ratio", T::Float}};
+  void SemitonesProcess(plAudioGraphOpContext& ctx) { ctx.SetOut(0, plMath::Pow(2.0f, ctx.FloatIn(0) / 12.0f)); }
+
+  // ---------------------------------------------------------------------------------------------
   // registry
   // ---------------------------------------------------------------------------------------------
 
@@ -1293,6 +1857,54 @@ namespace
         Pins(s_TrigAnyIn), Pins(s_TrigOut), 0.01f, nullptr, nullptr, TrigAnyProcess),
       MakeType("Trigger Counter", "Triggers", "count every nth divide", "Fires on every Count-th trigger.",
         Pins(s_CounterIn), Pins(s_CounterOut), 0.02f, StateSize<CounterState>, nullptr, CounterProcess),
+
+      // modulation
+      MakeType("LFO", "Modulation", "low frequency oscillator wobble vibrato tremolo sweep modulate", "A slow wave that moves a value: sine, triangle, saw, square or random steps.",
+        Pins(s_LfoIn), Pins(s_LfoOut), 0.3f, StateSize<LfoState>, nullptr, LfoProcess),
+
+      // dynamics
+      MakeType("Compressor", "Dynamics", "dynamics squash duck sidechain level", "Turns loud parts down above a threshold; a Key input ducks under another sound.",
+        Pins(s_CompressorIn), Pins(s_DynamicsOut), 0.6f, StateSize<DynamicsState>, nullptr, CompressorProcess),
+      MakeType("Limiter", "Dynamics", "ceiling clip protect peak loudness", "Keeps the peaks under a ceiling.",
+        Pins(s_LimiterIn), Pins(s_DynamicsOut), 0.4f, StateSize<DynamicsState>, nullptr, LimiterProcess),
+      MakeType("Envelope Follower", "Dynamics", "level meter amplitude audio to float sidechain", "The level of a sound as a value, to drive other values with.",
+        Pins(s_FollowerIn), Pins(s_FollowerOut), 0.3f, StateSize<DynamicsState>, nullptr, FollowerProcess),
+
+      // effects
+      MakeType("Distortion", "Effects", "overdrive saturate clip fold crunch", "Drives the sound into soft clipping, hard clipping or folding.",
+        Pins(s_DistortionIn), Pins(s_OutAudio), 0.4f, StateSize<RampState>, nullptr, DistortionProcess),
+      MakeType("Chorus", "Effects", "thicken detune flanger modulated delay", "Thickens a sound with a slowly swept short delay.",
+        Pins(s_ChorusIn), Pins(s_OutAudio), 0.7f, ChorusStateSize, ChorusInit, ChorusProcess),
+
+      // mix and routing
+      MakeType("Crossfade", "Mix", "blend fade a b morph", "Fades between two sounds with equal power.",
+        Pins(s_CrossfadeIn), Pins(s_OutAudio), 0.15f, StateSize<RampState>, nullptr, CrossfadeProcess),
+      MakeType("Switch (Audio)", "Mix", "choose select route index", "Passes one of four sounds, chosen by an index.",
+        Pins(s_SwitchAudioIn), Pins(s_OutAudio), 0.05f, nullptr, nullptr, SwitchAudioProcess),
+      MakeType("Select (Float)", "Maths", "choose switch pick value by index", "Picks one of four values by an index.",
+        Pins(s_SelectFloatIn), Pins(s_OutFloat), 0.01f, nullptr, nullptr, SelectFloatProcess),
+
+      // triggers
+      MakeType("Trigger Sequence", "Triggers", "step order cycle round robin", "Sends each trigger to the next of up to four outputs.",
+        Pins(s_SequenceIn), Pins(s_SequenceOut), 0.02f, StateSize<SequenceState>, nullptr, SequenceProcess),
+      MakeType("Trigger Once", "Triggers", "first only latch gate", "Passes the first trigger, then nothing until Reset.",
+        Pins(s_OnceIn), Pins(s_TrigOut), 0.01f, StateSize<OnceState>, nullptr, OnceProcess),
+      MakeType("Threshold Trigger", "Triggers", "crossing edge detect float to trigger bool", "Fires when a value goes above or falls back below a threshold.",
+        Pins(s_ThresholdIn), Pins(s_ThresholdOut), 0.01f, StateSize<ThresholdState>, nullptr, ThresholdProcess),
+
+      // maths
+      MakeType("Clamp", "Maths", "limit range min max", "Keeps a value between Min and Max.",
+        Pins(s_ClampIn), Pins(s_OutFloat), 0.01f, nullptr, nullptr, ClampProcess),
+      MakeType("Lerp", "Maths", "blend mix interpolate", "Blends between A and B by T.",
+        Pins(s_LerpIn), Pins(s_OutFloat), 0.01f, nullptr, nullptr, LerpProcess),
+      MakeType("Compare", "Maths", "greater less equal condition if", "Compares two values; the result is a Bool.",
+        Pins(s_CompareIn), Pins(s_BoolOut), 0.01f, nullptr, nullptr, CompareProcess),
+      MakeType("Curve Map", "Maths", "curve shape response remap points", "Shapes a value with four points and straight lines between them.",
+        Pins(s_CurveIn), Pins(s_OutFloat), 0.02f, nullptr, nullptr, CurveProcess),
+      MakeType("dB to Linear", "Maths", "decibel gain volume convert", "Turns decibels into a linear gain.",
+        Pins(s_DbIn), Pins(s_LinearOut), 0.01f, nullptr, nullptr, DbToLinearProcess),
+      MakeType("Semitones to Ratio", "Maths", "pitch ratio convert", "Turns semitones into a playback-rate ratio (12 = 2).",
+        Pins(s_SemitonesIn), Pins(s_RatioOut), 0.01f, nullptr, nullptr, SemitonesProcess),
     };
 
     out_uiCount = PL_ARRAY_SIZE(s_Types);

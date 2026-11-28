@@ -379,8 +379,21 @@ plResult plPlasmaAudioEventInstance::Start(const plAudioEventResourceHandle& hEv
   m_AutomationValues.SetCount(desc.m_Automations.GetCount());
   m_fAutomationCutoff = 22000.0f;
 
-  // an instance starts at the global values; only later changes seek
+  // an instance starts at the global values, and at the values the game set on its entity before it started (an RTPC
+  // component sets its value when it initializes, which is usually before the event plays); only later changes seek
   ApplyGlobalParameters();
+  if (m_pEntity != nullptr)
+  {
+    for (const plPlasmaAudioEntityData::ParameterValue& value : m_pEntity->m_Parameters)
+    {
+      const plUInt32 uiParam = desc.FindParameterByName(value.m_sName);
+      if (uiParam < m_ParameterTargets.GetCount())
+      {
+        SetParameterTarget(uiParam, value.m_fValue);
+        m_ParameterLocal[uiParam] = true;
+      }
+    }
+  }
   m_ParameterValues = m_ParameterTargets;
 
   // the first voices start with the distance gain they will have
@@ -4099,6 +4112,11 @@ void plPlasmaAudioEventManager::SetEventParameter(const plPlasmaAudioEntityData*
 {
   PL_LOCK(m_Mutex);
 
+  // the entity remembers the value for the events that start on it later (the middleware owns the entity; the manager
+  // only reads and writes it under its mutex)
+  if (pEntity != nullptr)
+    const_cast<plPlasmaAudioEntityData*>(pEntity)->SetParameter(sParamName, fValue);
+
   for (auto& pInstance : m_Instances)
   {
     if (pInstance->m_pEntity == pEntity)
@@ -4111,6 +4129,9 @@ void plPlasmaAudioEventManager::SetEventParameter(const plPlasmaAudioEntityData*
 void plPlasmaAudioEventManager::ResetEventParameter(const plPlasmaAudioEntityData* pEntity, plStringView sParamName)
 {
   PL_LOCK(m_Mutex);
+
+  if (pEntity != nullptr)
+    const_cast<plPlasmaAudioEntityData*>(pEntity)->ResetParameter(sParamName);
 
   for (auto& pInstance : m_Instances)
   {
