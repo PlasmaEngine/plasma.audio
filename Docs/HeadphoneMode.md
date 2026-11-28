@@ -113,6 +113,9 @@ A typical audio tab offers **Headphone mode** (Auto, Headphones, Speakers), show
 - **Listening test**: set `PlasmaAudio.HrtfOrbitTest` to true in the console. Pink noise circles your head at 2 m,
   once every `PlasmaAudio.HrtfOrbitSeconds`, rising and falling by 30°. Switch `PlasmaAudio.HeadphoneMode` between 1 and
   2 while it plays to compare HRTF with panning.
+- **Demo scene**: the `Samples/HrtfDemo` project in the package repository places seven sounds in front, behind,
+  left, right, above, below and circling the listener. Each sound has a visible marker and a label with its tier.
+  Press H while the game runs to switch between HRTF and panning. Its readme lists what to listen for.
 - **Audio Profiler**: the **3D** column shows each voice's tier (Full, Lite or Pan; "-" for voices that are panned or
   2D). The status row's **HRTF** item shows the HRTF cost per 10 ms of audio and how many voices are at Full against
   the limit.
