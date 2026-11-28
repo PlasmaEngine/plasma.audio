@@ -595,6 +595,17 @@ private:
   /// \brief The cone gain for the closest listener; 1 without a cone.
   float ComputeConeGain() const;
 
+  /// \brief The Doppler pitch for the closest listener from the emitter's and the listener's velocities and the
+  /// event's Doppler factor, within [DopplerPitchMin, DopplerPitchMax]; 1 without Doppler.
+  float ComputeDopplerTarget() const;
+
+  /// \brief Moves m_fDopplerPitch toward ComputeDopplerTarget() with the time constant DopplerSmoothing.
+  void UpdateDoppler(plTime delta);
+
+  /// \brief The pitch a voice plays at: the instrument's, the modulation's and, for a real voice, the Doppler shift.
+  /// A virtual voice is not shifted.
+  float GetVoicePitch(const Voice& voice) const { return voice.m_fBasePitch * m_fCurrentPitchMultiplier * (voice.m_bVirtual ? 1.0f : m_fDopplerPitch); }
+
   /// \brief Hands the voice's placement to its spatializer node, if it has one.
   void UpdateSpatializer(Voice& ref_voice) const;
 
@@ -644,8 +655,15 @@ private:
   float m_fCurrentVolumeMultiplier = 1.0f;
   float m_fCurrentSpatialGain = 1.0f; ///< ComputeSpatialGain of the last update
   float m_fCurrentPitchMultiplier = 1.0f;
+  float m_fDopplerPitch = 1.0f; ///< the smoothed Doppler shift of the real voices (UpdateDoppler)
   float m_fAudibility = 1.0f;
   float m_fDistance = 0.0f;                   ///< entity to listener distance at the last audibility computation
+
+public:
+  static constexpr float SpeedOfSound = 343.3f;  ///< m/s
+  static constexpr float DopplerPitchMin = 0.5f; ///< an octave down at most
+  static constexpr float DopplerPitchMax = 2.0f; ///< an octave up at most
+  static constexpr float DopplerSmoothing = 0.05f; ///< s: time constant toward the current Doppler pitch
   plUInt32 m_uiBus = 0;                       ///< mixer bus index of the event's output bus
 };
 

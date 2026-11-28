@@ -17,7 +17,7 @@ While the output renders for headphones:
 - The output runs at two channels.
 - Every voice of an event with **Spatialize** on plays through an HRTF node instead of miniaudio's panning. The node
   mixes the voice to mono, delays each ear by the interaural delay of its direction, and filters it with the blended
-  responses of the three measured directions around it. Distance, occlusion and Doppler work as before. A sound cone is the same on headphones and speakers: outside the outer angle the event is quieter by the cone's **Outer Volume** and, when **Cone Outer Low Pass** is below 22 kHz, duller through that low pass.
+  responses of the three measured directions around it. Distance and occlusion work as before. The Doppler shift (the event's **Doppler Factor**) is the same on headphones and speakers: it is capped at an octave up or down, follows a change of speed over about 50 ms instead of jumping, and is not applied to virtual voices. A sound cone is the same on headphones and speakers: outside the outer angle the event is quieter by the cone's **Outer Volume** and, when **Cone Outer Low Pass** is below 22 kHz, duller through that low pass.
 - 2D events (and the editor's auditions without a distance) are not affected.
 
 Each voice renders at one of three tiers:

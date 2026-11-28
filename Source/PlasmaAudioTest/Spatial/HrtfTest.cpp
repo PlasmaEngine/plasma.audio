@@ -785,6 +785,110 @@ PL_CREATE_SIMPLE_TEST(Hrtf, PannedVoices)
   PL_TEST_BOOL(fLoudestHrtf - fPannedDb <= 4.0);
 }
 
+PL_CREATE_SIMPLE_TEST(Hrtf, Doppler)
+{
+  // The Doppler shift is the event's own, the same panned and through the HRTF (miniaudio's only reached panned
+  // voices): a source approaching at a tenth of the speed of sound plays 1/0.9 higher, the shift is capped at an octave
+  // and follows a change of speed smoothly.
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+
+  plAudioTestUtils::CreateEventResource("PlasmaAudioTest:Doppler", [] {
+    plDynamicArray<float> tone;
+    MakeSine(tone, 48000, 1000.0f, 0.25f);
+    plAudioEventResourceDescriptor res = plAudioTestUtils::MakeSingleInstrumentEvent(tone);
+    res.m_Desc.m_uiMaxInstances = 0;
+    res.m_Desc.m_eStealing = plAudioEventStealingMode::None;
+    res.m_Desc.m_bSpatialize = true;
+    res.m_Desc.m_fMinDistance = 100.0f;
+    res.m_Desc.m_fMaxDistance = 1000.0f;
+    res.m_Desc.m_fDopplerFactor = 1.0f;
+    res.m_Desc.m_Instruments[0].m_bLoop = true;
+    return res;
+  }());
+
+  plAudioHrtfSpatializer spatializer;
+  if (!PL_TEST_RESULT(spatializer.Prepare(set, plOfflineAudioEngine::SampleRate, plOfflineAudioEngine::Channels, 256, 8)))
+    return;
+
+  // the frequency of the left ear from its rising zero crossings
+  auto Frequency = [](const plDynamicArray<float>& samples, plUInt32 uiBegin, plUInt32 uiEnd)
+  {
+    plUInt32 uiFirst = plInvalidIndex, uiLast = 0, uiCrossings = 0;
+    for (plUInt32 i = uiBegin + 1; i < uiEnd; ++i)
+    {
+      if (samples[i - 1] < 0.0f && samples[i] >= 0.0f)
+      {
+        if (uiFirst == plInvalidIndex)
+          uiFirst = i;
+        else
+          ++uiCrossings;
+        uiLast = i;
+      }
+    }
+    return (uiCrossings > 0) ? static_cast<double>(uiCrossings) * plOfflineAudioEngine::SampleRate / (uiLast - uiFirst) : 0.0;
+  };
+
+  const double fApproach = plPlasmaAudioEventInstance::SpeedOfSound / (plPlasmaAudioEventInstance::SpeedOfSound * 0.9);
+
+  for (plUInt32 uiPath = 0; uiPath < 2; ++uiPath)
+  {
+    plAudioSpatializer::SetActive(uiPath == 0 ? &spatializer : nullptr);
+    PL_SCOPE_EXIT(plAudioSpatializer::SetActive(nullptr));
+
+    // speed toward the listener for the first 20 blocks and for the rest
+    auto Run = [&](float fSpeedBefore, float fSpeedAfter, plDynamicArray<float>& out_left)
+    {
+      plOfflineAudioEngine engine;
+      if (!PL_TEST_BOOL(engine.IsValid()))
+        return;
+      ma_engine_listener_set_direction(engine.GetEngine(), 0, 1.0f, 0.0f, 0.0f);
+      ma_engine_listener_set_world_up(engine.GetEngine(), 0, 0.0f, 0.0f, -1.0f);
+
+      plPlasmaAudioEventManager manager;
+      plPlasmaAudioEntityData entity(500);
+      entity.m_LastTransform.m_vPosition = plVec3(20.0f, 0.0f, 0.0f);
+      entity.m_LastTransform.m_vForward = plVec3(-1.0f, 0.0f, 0.0f);
+      entity.m_LastTransform.m_vVelocity = plVec3(-fSpeedBefore, 0.0f, 0.0f);
+      plPlasmaAudioEventData event;
+      PL_TEST_RESULT(manager.ActivateEvent("PlasmaAudioTest:Doppler", &entity, &event, engine.GetBusGraph(), engine.GetEngine()));
+
+      plDynamicArray<float> right;
+      engine.RenderBlocksStereo(20, &manager, out_left, right);
+      entity.m_LastTransform.m_vVelocity = plVec3(-fSpeedAfter, 0.0f, 0.0f);
+      engine.RenderBlocksStereo(40, &manager, out_left, right);
+
+      manager.StopAll(true);
+      engine.RenderBlocks(4, &manager, nullptr);
+    };
+
+    constexpr plUInt32 uiBlock = plOfflineAudioEngine::BlockFrames;
+    const float fTenth = 0.1f * plPlasmaAudioEventInstance::SpeedOfSound;
+
+    plDynamicArray<float> still, moving, capped, change;
+    Run(0.0f, 0.0f, still);
+    Run(fTenth, fTenth, moving);
+    Run(300.0f, 300.0f, capped);
+    Run(0.0f, fTenth, change);
+
+    const double fStill = Frequency(still, 10 * uiBlock, 60 * uiBlock);
+    const double fMoving = Frequency(moving, 10 * uiBlock, 60 * uiBlock);
+    const double fCapped = Frequency(capped, 10 * uiBlock, 60 * uiBlock);
+    const double fJustAfter = Frequency(change, 20 * uiBlock, 24 * uiBlock); // the first 40 ms after the change
+    const double fSettled = Frequency(change, 40 * uiBlock, 60 * uiBlock);
+
+    HrtfReport("Hrtf/Doppler: %s: still %.1f Hz, approaching at 0.1 c %.1f Hz (expected %.1f), at 300 m/s %.1f Hz (cap 2000), after a change: first 40 ms %.1f Hz, settled %.1f Hz", uiPath == 0 ? "HRTF" : "panned",
+      fStill, fMoving, 1000.0 * fApproach, fCapped, fJustAfter, fSettled);
+
+    PL_TEST_FLOAT(static_cast<float>(fStill), 1000.0f, 2.0f);
+    PL_TEST_FLOAT(static_cast<float>(fMoving / fStill), static_cast<float>(fApproach), 0.003f);
+    PL_TEST_FLOAT(static_cast<float>(fCapped / fStill), plPlasmaAudioEventInstance::DopplerPitchMax, 0.005f);
+    PL_TEST_BOOL(fJustAfter > fStill + 5.0 && fJustAfter < fSettled - 10.0); // on its way, not a jump
+    PL_TEST_FLOAT(static_cast<float>(fSettled / fStill), static_cast<float>(fApproach), 0.003f);
+  }
+}
+
 PL_CREATE_SIMPLE_TEST(Hrtf, ModeSwitchKeepsPlaying)
 {
   // a switch between headphones and speakers goes through device recovery: the voices are detached, the spatializer is

@@ -289,6 +289,7 @@ void plPlasmaAudioEventInstance::Reset()
   m_fCurrentVolumeMultiplier = 1.0f;
   m_fCurrentSpatialGain = 1.0f;
   m_fCurrentPitchMultiplier = 1.0f;
+  m_fDopplerPitch = 1.0f;
   m_fAudibility = 1.0f;
   m_fDistance = 0.0f;
   m_uiBus = 0;
@@ -381,8 +382,9 @@ plResult plPlasmaAudioEventInstance::Start(const plAudioEventResourceHandle& hEv
   ApplyGlobalParameters();
   m_ParameterValues = m_ParameterTargets;
 
-  // the first voices start with the distance gain they will have
+  // the first voices start with the distance gain and the Doppler shift they will have
   m_fCurrentSpatialGain = ComputeSpatialGain();
+  m_fDopplerPitch = ComputeDopplerTarget();
 
   // voices are never relocated after this point: miniaudio nodes reference them by address
   m_Voices.SetCount(desc.m_Instruments.GetCount() * VoiceSlotsPerInstrument);
@@ -527,7 +529,7 @@ ma_uint64 plPlasmaAudioEventInstance::RollRetriggerGap(const plAudioEventInstrum
 
 double plPlasmaAudioEventInstance::GetSourceFramesPerEngineFrame(const Voice& voice) const
 {
-  const double fPitch = plMath::Max(static_cast<double>(voice.m_fBasePitch * m_fCurrentPitchMultiplier), 0.01);
+  const double fPitch = plMath::Max(static_cast<double>(GetVoicePitch(voice)), 0.01);
   return fPitch * static_cast<double>(voice.m_uiSourceSampleRate) / static_cast<double>(m_uiSampleRate);
 }
 
@@ -585,7 +587,7 @@ ma_uint64 plPlasmaAudioEventInstance::EstimateVoiceDataEndFrame(const Voice& voi
   // Unchanged pitch: exact frame arithmetic from the start frame, delayed by the silence a starved stream played (the
   // stream resumes where it stopped). Otherwise the cursor the device thread published, at the current pitch.
   const double fStarved = static_cast<double>(static_cast<plInt64>(voice.m_Source.m_iStarvedFrames));
-  if (voice.m_fBasePitch * m_fCurrentPitchMultiplier == voice.m_fStartPitch)
+  if (GetVoicePitch(voice) == voice.m_fStartPitch)
     return EndFrom(voice.m_uiStartFrame, fLength + fStarved);
 
   const double fCursor = static_cast<double>(static_cast<plInt64>(voice.m_Source.m_iPublishedCursor));
@@ -709,6 +711,44 @@ float plPlasmaAudioEventInstance::ComputeConeGain() const
     return 1.0f;
 
   return m_pResource->GetDescriptor().GetConeGain(ComputeConeAngle());
+}
+
+float plPlasmaAudioEventInstance::ComputeDopplerTarget() const
+{
+  if (m_pResource == nullptr || m_pEntity == nullptr || m_pEntity->m_bGlobalEntity)
+    return 1.0f;
+
+  const auto& desc = m_pResource->GetDescriptor();
+  const float fFactor = desc.m_fDopplerFactor;
+  if (!desc.m_bSpatialize || fFactor <= 0.0f)
+    return 1.0f;
+
+  plVec3 vToListener = m_vListenerPos - m_pEntity->m_LastTransform.m_vPosition;
+  if (vToListener.NormalizeIfNotZero(plVec3::MakeZero()).Failed())
+    return 1.0f;
+
+  plVec3 vListenerVelocity = plVec3::MakeZero();
+  if (m_pEngine != nullptr)
+  {
+    const ma_uint32 uiListener = ma_engine_find_closest_listener(m_pEngine, m_vListenerPos.x, m_vListenerPos.y, m_vListenerPos.z);
+    const ma_vec3f v = ma_engine_listener_get_velocity(m_pEngine, uiListener);
+    vListenerVelocity.Set(v.x, v.y, v.z);
+  }
+
+  // speeds along the line between them, positive toward the other; a source or listener at the speed of sound would
+  // divide by zero, the cap keeps the result in range anyway
+  const float fSourceToward = fFactor * m_pEntity->m_LastTransform.m_vVelocity.Dot(vToListener);
+  const float fListenerToward = -fFactor * vListenerVelocity.Dot(vToListener);
+  const float fRatio = (SpeedOfSound + fListenerToward) / plMath::Max(SpeedOfSound - fSourceToward, 0.01f * SpeedOfSound);
+
+  return plMath::Clamp(fRatio, DopplerPitchMin, DopplerPitchMax);
+}
+
+void plPlasmaAudioEventInstance::UpdateDoppler(plTime delta)
+{
+  const float fTarget = ComputeDopplerTarget();
+  const float fAlpha = 1.0f - std::exp(-static_cast<float>(delta.GetSeconds()) / DopplerSmoothing);
+  m_fDopplerPitch = plMath::Clamp(plMath::Lerp(m_fDopplerPitch, fTarget, plMath::Clamp(fAlpha, 0.0f, 1.0f)), DopplerPitchMin, DopplerPitchMax);
 }
 
 void plPlasmaAudioEventInstance::SelectListener(plArrayPtr<const plVec3> listeners)
@@ -1067,7 +1107,7 @@ void plPlasmaAudioEventInstance::StartVoice(plUInt32 uiInstrument, plUInt32 uiSl
 
     voice.m_hClip = hClip;
     voice.m_uiStartFrame = uiTimelineStart;
-    voice.m_fStartPitch = voice.m_fBasePitch * m_fCurrentPitchMultiplier;
+    voice.m_fStartPitch = GetVoicePitch(voice);
     voice.m_fVirtualCursor = 0.0;
     voice.m_uiVirtualCursorFrame = uiTimelineStart;
     voice.m_bVirtual = true;
@@ -1126,7 +1166,7 @@ void plPlasmaAudioEventInstance::StartVoice(plUInt32 uiInstrument, plUInt32 uiSl
   }
 
   voice.m_uiStartFrame = uiTimelineStart;
-  voice.m_fStartPitch = voice.m_fBasePitch * m_fCurrentPitchMultiplier;
+  voice.m_fStartPitch = GetVoicePitch(voice);
   voice.m_bActive = true;
   state.m_uiCurrentSlot = static_cast<plUInt8>(uiSlot);
   state.m_bLoadWaitLogged = false;
@@ -1226,7 +1266,7 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
   // a music voice that starts at a later position of its data starts there
   if (bFreshStart && voice.m_uiOffsetFrames > 0 && voice.m_uiSourceSampleRate > 0)
   {
-    const double fSourcePerEngine = static_cast<double>(voice.m_fBasePitch * m_fCurrentPitchMultiplier) * voice.m_uiSourceSampleRate / m_uiSampleRate;
+    const double fSourcePerEngine = static_cast<double>(voice.m_fBasePitch * m_fCurrentPitchMultiplier * m_fDopplerPitch) * voice.m_uiSourceSampleRate / m_uiSampleRate;
     uiSourceCursor = static_cast<ma_uint64>(static_cast<double>(voice.m_uiOffsetFrames) * fSourcePerEngine + 0.5);
 
     if (voice.m_uiLengthSourceFrames > 0 && uiSourceCursor >= voice.m_uiLengthSourceFrames)
@@ -1268,7 +1308,9 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
 
   // spatializer
   ma_sound_set_spatialization_enabled(&voice.m_Sound, desc.m_bSpatialize && (m_pEntity == nullptr || !m_pEntity->m_bGlobalEntity));
-  ma_sound_set_doppler_factor(&voice.m_Sound, desc.m_fDopplerFactor);
+  // the Doppler shift is the instance's (GetVoicePitch), the same for both paths: a spatializer's voices bypass
+  // miniaudio's spatializer, which computes miniaudio's
+  ma_sound_set_doppler_factor(&voice.m_Sound, 0.0f);
 
   // the distance curve and the cone are the event's (ComputeSpatialGain, in the voice volume, and the cone's low pass in
   // the voice filter), the same for a spatializer's voices, so miniaudio only pans and applies the Doppler shift.
@@ -1382,7 +1424,8 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
     ma_node_attach_output_bus(pCurrent, 0, pTarget, 0);
   }
 
-  const float fPitchNow = voice.m_fBasePitch * m_fCurrentPitchMultiplier;
+  // a built chain is a real voice: with the Doppler shift
+  const float fPitchNow = voice.m_fBasePitch * m_fCurrentPitchMultiplier * m_fDopplerPitch;
   ma_sound_set_volume(&voice.m_Sound, GetVoiceVolume(voice) * m_fCurrentVolumeMultiplier * m_fCurrentSpatialGain);
   ma_sound_set_pitch(&voice.m_Sound, fPitchNow);
 
@@ -1590,7 +1633,7 @@ bool plPlasmaAudioEventInstance::RealizeVoice(plUInt32 uiVoice)
   if (bRestart)
   {
     voice.m_uiStartFrame = uiResume;
-    voice.m_fStartPitch = voice.m_fBasePitch * m_fCurrentPitchMultiplier;
+    voice.m_fStartPitch = GetVoicePitch(voice);
   }
 
   voice.m_bVirtual = false;
@@ -2467,6 +2510,7 @@ bool plPlasmaAudioEventInstance::Update(plTime delta, plArrayPtr<const plVec3> l
 
   SeekParameters(delta);
   ApplyModulation();
+  UpdateDoppler(delta);
 
   const float fOcclusionCutoff = GetOcclusionCutoff();
 
@@ -2613,7 +2657,7 @@ bool plPlasmaAudioEventInstance::Update(plTime delta, plArrayPtr<const plVec3> l
         if (!m_bStopping)
         {
           ma_sound_set_volume(&voice.m_Sound, GetVoiceVolume(voice) * m_fCurrentVolumeMultiplier * m_fCurrentSpatialGain);
-          ma_sound_set_pitch(&voice.m_Sound, voice.m_fBasePitch * m_fCurrentPitchMultiplier);
+          ma_sound_set_pitch(&voice.m_Sound, GetVoicePitch(voice));
         }
 
         // occlusion low-pass; unchanged cutoffs are not passed on
