@@ -25,10 +25,20 @@ public:
   /// the preferences, else the project's only mixer. Empty when there is none, or several and none is set.
   plString GetAuditionMixer() const;
 
+  /// \brief The Audio Graph window's preview volume in dB (-60..0, default -12) and mute. Editor previews only.
+  float GetGraphPreviewVolumeDb() const { return m_fGraphPreviewVolumeDb; }
+  bool GetGraphPreviewMute() const { return m_bGraphPreviewMute; }
+  void SetGraphPreview(float fVolumeDb, bool bMute);
+
+  /// \brief The linear preview gain: 0 when muted.
+  float GetGraphPreviewGain() const;
+
 private:
   void ProcessEventHandler(const plEditorEngineProcessConnection::Event& e);
 
   bool m_bMute = false;
   float m_fMasterVolume = 1.0f;
   plString m_sAuditionMixer; ///< asset GUID of an Audio Mixer
+  float m_fGraphPreviewVolumeDb = -12.0f;
+  bool m_bGraphPreviewMute = false;
 };

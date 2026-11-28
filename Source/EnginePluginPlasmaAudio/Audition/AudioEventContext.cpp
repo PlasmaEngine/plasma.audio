@@ -87,6 +87,8 @@ void plAudioEventContext::HandleMessage(const plEditorEngineDocumentMsg* pMsg)
       request.m_uiSeed = pAuditionMsg->m_uiSeed;
       request.m_SwitchStates = pAuditionMsg->m_SwitchStates;
       request.m_fDistance = pAuditionMsg->m_fDistance;
+      request.m_fPreviewGain = pAuditionMsg->m_fPreviewGain;
+      request.m_fGraphOutputCeiling = pAuditionMsg->m_fGraphOutputCeiling;
       pAudition->Play(m_uiKey, request);
       break;
     }

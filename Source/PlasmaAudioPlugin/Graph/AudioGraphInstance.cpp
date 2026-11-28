@@ -257,6 +257,7 @@ plResult plAudioGraphInstance::Init(const plAudioGraphDesc& desc, plArrayPtr<con
   m_iRenderedFrames = 0;
   m_bFinishedPublished = false;
   m_iOutputPeakBits = 0;
+  m_fLimiterEnvelope = 0.0f;
 
   return PL_SUCCESS;
 }
@@ -494,6 +495,32 @@ void plAudioGraphInstance::RunBlock()
     {
       m_OutBlock[f] = pLeft[f];
       fPeak = plMath::Max(fPeak, plMath::Abs(pLeft[f]));
+    }
+  }
+
+  // the safety limiter: instant attack, 50 ms release, over every channel together
+  const plInt32 iCeiling = m_iCeilingBits;
+  if (iCeiling > 0)
+  {
+    const float fCeiling = static_cast<float>(iCeiling) / 1000000.0f;
+    const float fRelease = plMath::Exp(-1.0f / (0.05f * static_cast<float>(m_uiSampleRate)));
+    const plUInt32 uiChannels = desc.m_bStereo ? 2 : 1;
+    fPeak = 0.0f;
+
+    for (plUInt32 f = 0; f < uiValid; ++f)
+    {
+      float* pFrame = m_OutBlock + f * uiChannels;
+      float fLevel = plMath::Abs(pFrame[0]);
+      if (uiChannels > 1)
+        fLevel = plMath::Max(fLevel, plMath::Abs(pFrame[1]));
+
+      m_fLimiterEnvelope = plMath::Max(fLevel, m_fLimiterEnvelope * fRelease);
+      const float fGain = (m_fLimiterEnvelope > fCeiling) ? fCeiling / m_fLimiterEnvelope : 1.0f;
+      for (plUInt32 c = 0; c < uiChannels; ++c)
+      {
+        pFrame[c] *= fGain;
+        fPeak = plMath::Max(fPeak, plMath::Abs(pFrame[c]));
+      }
     }
   }
 

@@ -53,6 +53,13 @@ public:
   /// It is loaded as plAudioGraphAuditionResourceId(document guid) before the event, whose playlist entry plays it.
   plDataBuffer m_GraphData;
 
+  /// \brief Play: the editor's preview volume (linear, 0 = muted). Only this audition. SetParameters with
+  /// "PlasmaAudio.Volume" changes it while it plays.
+  float m_fPreviewGain = 1.0f;
+
+  /// \brief Play: a safety ceiling (linear) on the output of the audition's graph voices; 0 for none.
+  float m_fGraphOutputCeiling = 0.0f;
+
   /// \brief SetParameters: the values to set. "Distance" moves the audition to that distance.
   plDynamicArray<plString> m_ParameterNames;
   plDynamicArray<float> m_ParameterValues;

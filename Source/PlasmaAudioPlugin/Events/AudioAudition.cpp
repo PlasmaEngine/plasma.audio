@@ -258,6 +258,7 @@ void plAudioAudition::Activate(Slot& ref_slot, plPlasmaAudioEventManager& ref_ev
   ref_slot.m_EventData.m_uiSeed = ref_slot.m_Request.m_uiSeed;
   ref_slot.m_EventData.m_StartOffset = ref_slot.m_Request.m_StartOffset;
   ref_slot.m_Entity.m_fAuditionDistance = ref_slot.m_Request.m_fDistance;
+  ApplyPreviewGain(ref_slot.m_Entity, ref_slot.m_Request.m_fPreviewGain);
 
   ref_slot.m_Entity.m_SwitchStates.Clear();
   for (const plString& sState : ref_slot.m_Request.m_SwitchStates)
@@ -273,6 +274,11 @@ void plAudioAudition::Activate(Slot& ref_slot, plPlasmaAudioEventManager& ref_ev
   {
     plLog::Warning("PlasmaAudio: the audition of '{}' could not start", ref_slot.m_Request.m_sEventResourceId);
   }
+}
+
+void plAudioAudition::ApplyPreviewGain(plPlasmaAudioEntityData& ref_entity, float fGain)
+{
+  ref_entity.m_fVolumeMultiplier = plMath::Clamp(fGain, 0.0f, 1.0f);
 }
 
 void plAudioAudition::Update(plPlasmaAudioEventManager& ref_events, plMiniAudioBusGraph& ref_busGraph, ma_engine* pEngine, float fMasterPeak)
@@ -349,6 +355,14 @@ void plAudioAudition::Update(plPlasmaAudioEventManager& ref_events, plMiniAudioB
         {
           for (plUInt32 i = 0; i < cmd.m_ParameterNames.GetCount() && i < cmd.m_ParameterValues.GetCount(); ++i)
           {
+            // the preview volume (only this audition's entity)
+            if (cmd.m_ParameterNames[i] == plPlasmaAudioReservedParameter::Volume)
+            {
+              (*pSlot)->m_Request.m_fPreviewGain = cmd.m_ParameterValues[i];
+              ApplyPreviewGain((*pSlot)->m_Entity, cmd.m_ParameterValues[i]);
+              continue;
+            }
+
             // the built-in Distance follows the audition's distance
             if (cmd.m_ParameterNames[i].IsEqual_NoCase("Distance"))
             {
@@ -448,8 +462,10 @@ void plAudioAudition::Update(plPlasmaAudioEventManager& ref_events, plMiniAudioB
     pStatus->m_bHasMixer = ref_busGraph.IsBuilt();
     pStatus->m_fPeak = fMasterPeak;
 
-    // an auditioned graph: its live values for the graph window
-    pStatus->m_bGraph = ref_events.GetGraphProbes(&slot.m_EventData, pStatus->m_GraphProbes, pStatus->m_GraphProblems, pStatus->m_fGraphPeak);
+    // an auditioned graph: its safety ceiling, and its live values for the graph window
+    if (slot.m_Request.m_fGraphOutputCeiling > 0.0f)
+      ref_events.SetGraphOutputCeiling(&slot.m_EventData, slot.m_Request.m_fGraphOutputCeiling);
+    pStatus->m_bGraph =ref_events.GetGraphProbes(&slot.m_EventData, pStatus->m_GraphProbes, pStatus->m_GraphProblems, pStatus->m_fGraphPeak);
 
     // music: the position, and how far off a decided change is
     pStatus->m_bMusic = ref_events.GetMusicPosition(&slot.m_EventData, pStatus->m_Music);

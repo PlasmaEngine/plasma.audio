@@ -384,6 +384,20 @@ plAudioGraphAssetDocumentWindow::plAudioGraphAssetDocumentWindow(plAudioGraphAss
     m_pToolStrip = pStrip.Borrow();
     m_uiPlay = m_pToolStrip->AddIconButton(Icon::Play, "Plays the graph as it is edited now through the engine process's event manager and mixer, as an event with one instrument would");
     m_uiStop = m_pToolStrip->AddIconButton(Icon::Stop, "Stops the audition (On Stop fires, then the stop fade)");
+
+    // preview volume: only this window's preview, never the asset; kept in the user's project preferences
+    {
+      const plPlasmaAudioProjectPreferences* pPreferences = plPreferences::QueryPreferences<plPlasmaAudioProjectPreferences>();
+      const float fDb = pPreferences != nullptr ? pPreferences->GetGraphPreviewVolumeDb() : -12.0f;
+      const bool bMute = pPreferences != nullptr && pPreferences->GetGraphPreviewMute();
+
+      m_uiPreviewMute = m_pToolStrip->AddIconButton(Icon::Mute, "Mutes the preview (the asset and the game are not affected)", true);
+      m_pToolStrip->SetValue(m_uiPreviewMute, bMute ? 1 : 0);
+      m_uiPreviewVolume = m_pToolStrip->AddSlider(-60, 0, static_cast<plInt32>(fDb), "Preview volume in dB: only this window's preview, never the asset or the game. The preview also has a -1 dBFS safety limiter.", 90.0f);
+      plStringBuilder sDb;
+      sDb.SetFormat("{} dB", static_cast<plInt32>(fDb));
+      m_uiPreviewLabel = m_pToolStrip->AddCodeLabel(sDb, 52.0f);
+    }
     m_uiInputs = m_pToolStrip->AddButton("Inputs...", "The graph's inputs while it plays: fire triggers and move the parameters. These are audition values; the document keeps its defaults.", 80.0f);
     m_uiWhySilent = m_pToolStrip->AddButton("Why silent?", "Checks the playing graph: clips that are not loaded, envelopes that never fired, gains at -inf, nodes that get signal but give none", 90.0f);
     m_pToolStrip->AddChip("RUNTIME AUDITION", plEditorUi::Accent(), "The audition runs in the engine process with the real voice chain, mixer and audition mixer.");
@@ -401,6 +415,8 @@ plAudioGraphAssetDocumentWindow::plAudioGraphAssetDocumentWindow(plAudioGraphAss
         ShowInputsMenu();
       else if (uiControl == m_uiWhySilent)
         OnWhySilent();
+      else if (uiControl == m_uiPreviewVolume || uiControl == m_uiPreviewMute)
+        OnPreviewVolumeChanged();
     };
 
     plEditorUiAudioShellStack* pToolRow = static_cast<plEditorUiAudioShellStack*>(pAudition->AddOwnedPart(PL_DEFAULT_NEW(plEditorUiAudioShellStack, true), m_pToolStrip->GetHeight()));
@@ -612,7 +628,17 @@ void plAudioGraphAssetDocumentWindow::OnPlay()
   msg.m_uiSeed = m_uiSeed;
 
   if (plPlasmaAudioProjectPreferences* pPreferences = plPreferences::QueryPreferences<plPlasmaAudioProjectPreferences>())
+  {
     msg.m_sMixer = pPreferences->GetAuditionMixer();
+    msg.m_fPreviewGain = pPreferences->GetGraphPreviewGain();
+  }
+  else
+  {
+    msg.m_fPreviewGain = 0.25f; // -12 dB
+  }
+
+  // previews never go over -1 dBFS, whatever the graph does
+  msg.m_fGraphOutputCeiling = 0.891251f;
 
   m_bAuditioning = m_pAssetDoc->SendMessageToEngine(&msg);
   if (!m_bAuditioning)
@@ -630,6 +656,32 @@ void plAudioGraphAssetDocumentWindow::OnStop()
   msg.m_Command = plAudioAuditionCommand::Stop;
   m_pAssetDoc->SendMessageToEngine(&msg);
   m_pController->FlashInput(plAudioGraphNodeRegistry::OnStop);
+}
+
+void plAudioGraphAssetDocumentWindow::OnPreviewVolumeChanged()
+{
+  const float fDb = static_cast<float>(m_pToolStrip->GetValue(m_uiPreviewVolume));
+  const bool bMute = m_pToolStrip->GetValue(m_uiPreviewMute) != 0;
+
+  plStringBuilder sDb;
+  sDb.SetFormat("{} dB", static_cast<plInt32>(fDb));
+  m_pToolStrip->SetText(m_uiPreviewLabel, sDb);
+
+  plPlasmaAudioProjectPreferences* pPreferences = plPreferences::QueryPreferences<plPlasmaAudioProjectPreferences>();
+  if (pPreferences == nullptr)
+    return;
+
+  pPreferences->SetGraphPreview(fDb, bMute);
+
+  // a playing preview follows at once
+  if (m_bAuditioning)
+  {
+    plAudioAuditionMsgToEngine msg;
+    msg.m_Command = plAudioAuditionCommand::SetParameters;
+    msg.m_ParameterNames.PushBack("PlasmaAudio.Volume");
+    msg.m_ParameterValues.PushBack(pPreferences->GetGraphPreviewGain());
+    m_pAssetDoc->SendMessageToEngine(&msg);
+  }
 }
 
 void plAudioGraphAssetDocumentWindow::FireTrigger(const plString& sName)

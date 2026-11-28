@@ -127,6 +127,11 @@ public:
   /// \brief Turns the per-output values on. They cost a little per block, so only auditioned voices have them.
   void EnableProbes(bool bEnable) { m_bProbes = bEnable; }
 
+  /// \brief A safety limiter on the graph's output: peaks above the ceiling (linear) are turned down at once and the
+  /// gain recovers over 50 ms. 0 (the default) turns it off. Editor previews use -1 dBFS. Any thread; applies from the
+  /// next block.
+  void SetOutputCeiling(float fCeiling) { m_iCeilingBits = static_cast<plInt32>(plMath::Max(fCeiling, 0.0f) * 1000000.0f); }
+
   /// \brief Per op output (desc.m_uiProbeCount entries, at each op's m_uiProbeOffset): the value of a Float/Int/Bool/Clip
   /// output, the peak of the last block of an Audio output, and how often a Trigger output fired so far.
   void ReadProbes(plDynamicArray<float>& out_values) const;
@@ -230,6 +235,8 @@ private:
   plAtomicInteger64 m_iRenderedFrames;
   plAtomicBool m_bFinishedPublished;
   plAtomicInteger32 m_iOutputPeakBits;
+  plAtomicInteger32 m_iCeilingBits; ///< output ceiling in millionths (0 = no limiter)
+  float m_fLimiterEnvelope = 0.0f;  ///< device thread: the safety limiter's peak envelope
 
   // live values, written by the device thread (float bits), read by the audio thread
   plDynamicArray<plAtomicInteger32> m_Probes;

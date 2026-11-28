@@ -26,6 +26,8 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioAuditionMsgToEngine, 1, plRTTIDefaultAllo
     PL_ARRAY_MEMBER_PROPERTY("ParameterNames", m_ParameterNames),
     PL_ARRAY_MEMBER_PROPERTY("ParameterValues", m_ParameterValues),
     PL_MEMBER_PROPERTY("GraphData", m_GraphData),
+    PL_MEMBER_PROPERTY("PreviewGain", m_fPreviewGain)->AddAttributes(new plDefaultValueAttribute(1.0f)),
+    PL_MEMBER_PROPERTY("GraphOutputCeiling", m_fGraphOutputCeiling),
   }
   PL_END_PROPERTIES;
 }

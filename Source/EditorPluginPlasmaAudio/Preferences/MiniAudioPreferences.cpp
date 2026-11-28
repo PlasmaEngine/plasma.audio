@@ -11,6 +11,8 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plPlasmaAudioProjectPreferences, 1, plRTTIDefaul
     PL_MEMBER_PROPERTY("Mute", m_bMute),
     PL_MEMBER_PROPERTY("Volume", m_fMasterVolume)->AddAttributes(new plDefaultValueAttribute(1.0f), new plClampValueAttribute(0.0f, 1.0f)),
     PL_MEMBER_PROPERTY("AuditionMixer", m_sAuditionMixer)->AddAttributes(new plAssetBrowserAttribute("CompatibleAsset_Audio_Mixer")),
+    PL_MEMBER_PROPERTY("GraphPreviewVolume", m_fGraphPreviewVolumeDb)->AddAttributes(new plDefaultValueAttribute(-12.0f), new plClampValueAttribute(-60.0f, 0.0f), new plSuffixAttribute(" dB")),
+    PL_MEMBER_PROPERTY("GraphPreviewMute", m_bGraphPreviewMute),
   }
   PL_END_PROPERTIES;
 }
@@ -40,6 +42,18 @@ void plPlasmaAudioProjectPreferences::SetVolume(float fVolume)
   m_fMasterVolume = plMath::Clamp(fVolume, 0.0f, 1.0f);
 
   SyncCVars();
+}
+
+void plPlasmaAudioProjectPreferences::SetGraphPreview(float fVolumeDb, bool bMute)
+{
+  m_fGraphPreviewVolumeDb = plMath::Clamp(fVolumeDb, -60.0f, 0.0f);
+  m_bGraphPreviewMute = bMute;
+  TriggerPreferencesChangedEvent();
+}
+
+float plPlasmaAudioProjectPreferences::GetGraphPreviewGain() const
+{
+  return m_bGraphPreviewMute ? 0.0f : plMath::Pow(10.0f, m_fGraphPreviewVolumeDb / 20.0f);
 }
 
 void plPlasmaAudioProjectPreferences::SyncCVars()

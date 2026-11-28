@@ -257,6 +257,9 @@ public:
   /// \brief Turns the per-output live values on for the graph voices of this instance (playing and future ones).
   void EnableGraphProbes(bool bEnable);
 
+  /// \brief Limits the output of this instance's graph voices (playing and future ones) to a ceiling; 0 for none.
+  void SetGraphOutputCeiling(float fCeiling);
+
   /// \brief The event resource of the instance is about to be unloaded: stops all voices and releases the resource.
   /// The instance no longer reads it and finishes in the next Update.
   void OnEventUnloading();
@@ -655,6 +658,7 @@ private:
   plUInt32 m_uiGraphInstancesAssigned = 0;
   plUInt64 m_uiGraphSeed = 0; ///< advances with every graph start, so voices of the instance sound different
   bool m_bGraphProbes = false;
+  float m_fGraphOutputCeiling = 0.0f;
 
   plHybridArray<Voice, 4> m_Voices;           // VoiceSlotsPerInstrument per instrument
   plHybridArray<InstrumentState, 2> m_Instruments;
@@ -800,6 +804,9 @@ public:
   /// \brief Live values of the event's first graph voice (editor audition): per op output values, per op problems and
   /// the output peak. Turns the live values on for the event's instances. False when no graph voice plays.
   bool GetGraphProbes(const plPlasmaAudioEventData* pEventData, plDynamicArray<float>& out_values, plDynamicArray<plUInt32>& out_problems, float& out_fPeak);
+
+  /// \brief Limits the output of the event's Audio Graph voices to a ceiling (linear; 0 for none). Editor previews.
+  void SetGraphOutputCeiling(const plPlasmaAudioEventData* pEventData, float fCeiling);
 
   /// \brief Starts the activations whose events finished loading, then updates every instance and the voice manager.
   /// listeners holds the position of every listener that is heard.

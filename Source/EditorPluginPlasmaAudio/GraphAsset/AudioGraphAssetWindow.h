@@ -105,6 +105,9 @@ private:
   void OnAuditionStatus(const plAudioAuditionStatusMsgToEditor& status);
   void OnWhySilent();
 
+  /// The preview volume slider or mute changed: stores it in the preferences and applies it to a playing preview.
+  void OnPreviewVolumeChanged();
+
   plAudioGraphAssetDocument* m_pAssetDoc = nullptr;
   plEditorUiGraphView* m_pGraphView = nullptr;
   plAudioGraphController* m_pController = nullptr; ///< owned by m_pGraphView
@@ -114,6 +117,9 @@ private:
   plUInt32 m_uiStop = 0;
   plUInt32 m_uiInputs = 0;
   plUInt32 m_uiWhySilent = 0;
+  plUInt32 m_uiPreviewMute = 0;
+  plUInt32 m_uiPreviewVolume = 0;
+  plUInt32 m_uiPreviewLabel = 0;
   plEditorUiAudioMeter* m_pMeter = nullptr;
   plEditorUiAudioMessageList* m_pMessages = nullptr;
 

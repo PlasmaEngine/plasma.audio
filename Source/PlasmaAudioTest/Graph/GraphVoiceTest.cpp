@@ -1,6 +1,7 @@
 #include <PlasmaAudioTest/PlasmaAudioTestPCH.h>
 
 #include <Foundation/Algorithm/HashingUtils.h>
+#include <PlasmaAudioPlugin/Events/AudioAudition.h>
 #include <PlasmaAudioPlugin/Graph/AudioGraphResource.h>
 #include <PlasmaAudioPlugin/MiniAudioAtlData.h>
 #include <PlasmaAudioTest/Harness/OfflineAudio.h>
@@ -221,6 +222,64 @@ PL_CREATE_SIMPLE_TEST(GraphVoice, TriggerFromGame)
   const plInt64 iLatency = static_cast<plInt64>(uiOnset) - static_cast<plInt64>(uiSetAt + plOfflineAudioEngine::LookAheadFrames);
   PL_TEST_BOOL(iLatency >= 0 && iLatency <= 2);
   PL_TEST_INT(static_cast<plInt64>(uiOnset2) - static_cast<plInt64>(uiSetAt2 + plOfflineAudioEngine::LookAheadFrames), iLatency);
+}
+
+PL_CREATE_SIMPLE_TEST(GraphVoice, PreviewGainAndCeiling)
+{
+  // the editor preview's safety limiter: a graph that plays a DC of 2.0 comes out at -1 dBFS
+  {
+    plAudioGraphBuildDesc graph = MakeLevelGraph(2.0f, false);
+    plAudioGraphDesc desc;
+    plDynamicArray<plAudioGraphIssue> issues;
+    if (!PL_TEST_BOOL(plAudioGraphCompiler::Compile(graph, desc, issues).Succeeded()))
+      return;
+
+    plAudioGraphInstance instance;
+    PL_TEST_RESULT(instance.Init(desc, {}, nullptr, 48000, 1));
+    instance.SetOutputCeiling(0.891251f);
+
+    plDynamicArray<float> samples;
+    samples.SetCount(4800);
+    instance.Render(samples.GetData(), 4800);
+    float fPeak = 0.0f;
+    for (float f : samples)
+      fPeak = plMath::Max(fPeak, plMath::Abs(f));
+
+    Report(plFmt("PreviewGainAndCeiling: a DC of 2.0 through the -1 dBFS ceiling peaks at {}", fPeak));
+    PL_TEST_BOOL(fPeak <= 0.8913f && fPeak > 0.88f);
+  }
+
+  // the preview volume: the audition's entity plays at the preview gain (-12 dB = 0.25), every voice on it
+  plOfflineAudioEngine engine;
+  if (!PL_TEST_BOOL(engine.IsValid()))
+    return;
+
+  CreateGraph("PlasmaAudioTest:GraphVoice_PreviewLevel", MakeLevelGraph(0.5f, false));
+  plAudioTestUtils::CreateEventResource("PlasmaAudioTest:GraphVoice_PreviewEvent", MakeGraphEvent("PlasmaAudioTest:GraphVoice_PreviewLevel"));
+
+  auto measure = [&](float fGain) -> float
+  {
+    plPlasmaAudioEntityData entity(0xA0D17100000000AAull, true);
+    plAudioAudition::ApplyPreviewGain(entity, fGain);
+
+    plPlasmaAudioEventData eventData;
+    plPlasmaAudioEventManager manager;
+    PL_TEST_RESULT(manager.ActivateEvent("PlasmaAudioTest:GraphVoice_PreviewEvent", &entity, &eventData, engine.GetBusGraph(), engine.GetEngine()));
+    plDynamicArray<float> output;
+    engine.RenderBlocks(20, &manager, &output);
+    manager.StopAll(true);
+    engine.RenderBlocks(2, &manager, nullptr);
+    return Last(output);
+  };
+
+  const float fFull = measure(1.0f);
+  const float fPreview = measure(0.25f);
+  const float fMuted = measure(0.0f);
+
+  Report(plFmt("PreviewGainAndCeiling: full {}, preview at -12 dB {}, muted {}", fFull, fPreview, fMuted));
+  PL_TEST_BOOL(fFull > 0.1f);
+  PL_TEST_FLOAT(fPreview / fFull, 0.25f, 0.01f);
+  PL_TEST_FLOAT(fMuted, 0.0f, 1e-6f);
 }
 
 PL_CREATE_SIMPLE_TEST(GraphVoice, EventsAndOneShotEnd)

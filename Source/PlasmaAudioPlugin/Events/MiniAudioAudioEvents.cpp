@@ -248,6 +248,7 @@ void plPlasmaAudioEventInstance::Reset()
   m_uiClipSourcesAssigned = 0;
   m_uiGraphInstancesAssigned = 0;
   m_bGraphProbes = false;
+  m_fGraphOutputCeiling = 0.0f;
 
   m_pEntity = nullptr;
   m_pEventData = nullptr;
@@ -932,6 +933,7 @@ plResult plPlasmaAudioEventInstance::InitGraphSource(Voice& voice, const plAudio
     }
 
     voice.m_pGraph->EnableProbes(m_bGraphProbes);
+    voice.m_pGraph->SetOutputCeiling(m_fGraphOutputCeiling);
     voice.m_hGraph = hGraph;
     voice.m_pGraphResource = pGraph;
     voice.m_bGraphValid = true;
@@ -1066,6 +1068,16 @@ void plPlasmaAudioEventInstance::OnGraphUnloading(const plAudioGraphResource* pG
     RecordEndedVoice(uiVoice, plAudioStopReason::Unloaded);
     StopVoice(voice);
     m_Instruments[voice.m_uiInstrument].m_bDone = true;
+  }
+}
+
+void plPlasmaAudioEventInstance::SetGraphOutputCeiling(float fCeiling)
+{
+  m_fGraphOutputCeiling = fCeiling;
+  for (Voice& voice : m_Voices)
+  {
+    if (voice.m_bGraphValid)
+      voice.m_pGraph->SetOutputCeiling(fCeiling);
   }
 }
 
@@ -4239,6 +4251,17 @@ bool plPlasmaAudioEventManager::IsEventPlaying(const plPlasmaAudioEventData* pEv
   }
 
   return false;
+}
+
+void plPlasmaAudioEventManager::SetGraphOutputCeiling(const plPlasmaAudioEventData* pEventData, float fCeiling)
+{
+  PL_LOCK(m_Mutex);
+
+  for (const auto& pInstance : m_Instances)
+  {
+    if (pInstance->m_pEventData == pEventData)
+      pInstance->SetGraphOutputCeiling(fCeiling);
+  }
 }
 
 bool plPlasmaAudioEventManager::GetGraphProbes(const plPlasmaAudioEventData* pEventData, plDynamicArray<float>& out_values, plDynamicArray<plUInt32>& out_problems, float& out_fPeak)
