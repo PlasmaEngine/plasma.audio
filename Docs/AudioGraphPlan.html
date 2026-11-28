@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio Graph Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mulish:wght@600;700;800&family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: brand chrome, hero, then stacked panels. Single dark look by design (plan pages are dark only). */
+:root {
+  --bg: #141414; --wash: #052720; --panel: #1b1d1d; --panel2: #222626; --line: #2d3333;
+  --ink: #f0f0f0; --muted: #aabbd0; --dim: #7d8a96; --teal: #0bdeb3; --deep: #0f7c66;
+  --warn: #f2c14e; --bad: #ff8a6b; --info: #8fb4ff; --vio: #c39bff; --lime: #9be38f;
+  --f-head: "Mulish", "Segoe UI", sans-serif; --f-body: "Roboto", "Segoe UI", sans-serif; --f-mono: "Roboto Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg) linear-gradient(180deg, var(--wash) 0, var(--bg) 520px) no-repeat; color: var(--ink); font: 400 15px/1.6 var(--f-body); }
+.wrap { max-width: 1160px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 64px; display: grid; gap: 22px; }
+header.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.logo img { height: 30px; width: auto; display: block; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font: 500 12px/1 var(--f-body); letter-spacing: .06em; text-transform: uppercase; padding: 7px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.chip.ok { color: var(--teal); border-color: color-mix(in srgb, var(--teal) 45%, transparent); }
+.hero { display: grid; gap: 10px; padding-block: 18px 6px; }
+.eyebrow { font: 700 12px/1 var(--f-head); letter-spacing: .2em; text-transform: uppercase; color: var(--teal); }
+h1 { margin: 0; font: 800 clamp(28px, 5vw, 44px)/1.1 var(--f-head); text-transform: uppercase; letter-spacing: .02em; text-wrap: balance; }
+.lede { margin: 0; max-width: 78ch; color: var(--muted); font-size: 17px; font-weight: 300; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+nav.toc a { color: var(--muted); text-decoration: none; border-bottom: 1px dotted var(--line); }
+nav.toc a:hover { color: var(--teal); }
+section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px; display: grid; gap: 14px; min-width: 0; }
+h2 { margin: 0; font: 300 24px/1.25 var(--f-body); text-wrap: balance; }
+h2 small { display: block; font: 700 11px/1 var(--f-head); letter-spacing: .2em; text-transform: uppercase; color: var(--teal); margin-bottom: 8px; }
+h3 { margin: 6px 0 0; font: 700 14px/1.3 var(--f-head); text-transform: uppercase; letter-spacing: .08em; }
+p { margin: 0; max-width: 80ch; }
+.muted { color: var(--muted); }
+code { font: 400 .88em var(--f-mono); background: var(--panel2); border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; word-break: break-word; }
+ul, ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+li { max-width: 82ch; }
+.tablebox { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; min-width: 700px; font-size: 14px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 700 11px/1.2 var(--f-head); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); background: var(--panel2); }
+tr:last-child td { border-bottom: 0; }
+td.k { font-family: var(--f-mono); font-size: 13px; color: var(--teal); white-space: nowrap; }
+td.n { font-family: var(--f-mono); font-size: 13px; text-align: right; white-space: nowrap; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.card { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: block; min-width: 0; }
+.card > .k { display: block; margin-bottom: 8px; } .card > b { display: block; margin-bottom: 6px; }
+.card .k { font: 700 11px/1 var(--f-head); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.card.key { border-color: color-mix(in srgb, var(--teal) 45%, var(--line)); }
+.card.no { border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
+.note { border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 7%, transparent); padding: 10px 14px; border-radius: 0 6px 6px 0; }
+.note.ok { border-left-color: var(--teal); background: color-mix(in srgb, var(--teal) 7%, transparent); }
+.flow { font: 400 13px/1.5 var(--f-mono); color: var(--muted); background: #101312; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow-x: auto; white-space: pre; }
+.flow b { color: var(--teal); font-weight: 500; }
+.flow i { color: var(--warn); font-style: normal; }
+.flow u { color: var(--info); text-decoration: none; }
+.tag { display: inline-block; font: 600 11px/1 var(--f-body); padding: 4px 7px; border-radius: 4px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.tag.new { background: color-mix(in srgb, var(--teal) 16%, transparent); color: var(--teal); }
+.tag.mod { background: color-mix(in srgb, var(--info) 16%, transparent); color: var(--info); }
+.tag.no { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+.tag.mvp { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.ty { display: inline-flex; align-items: center; gap: 6px; font: 500 12.5px/1 var(--f-mono); white-space: nowrap; }
+.ty::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+
+/* phases */
+.phase { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+.phase.mvp { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+.phase .id { font: 800 22px/1 var(--f-head); color: var(--teal); }
+.phase .body { display: grid; gap: 6px; min-width: 0; }
+.phase .exit { font-size: 13.5px; color: var(--muted); }
+.phase .exit b { color: var(--ink); font-weight: 500; }
+.phase .est { font: 500 13px/1.2 var(--f-mono); color: var(--warn); white-space: nowrap; text-align: right; }
+@media (max-width: 620px) { .phase { grid-template-columns: 1fr; } .phase .est { text-align: left; } }
+.est-total { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.est-total .card b { font: 800 26px/1 var(--f-head); color: var(--teal); }
+
+/* mockup chrome */
+.mockbox { overflow-x: auto; border-radius: 8px; border: 1px solid var(--line); }
+.tour { display: grid; gap: 6px; font-size: 13.5px; color: var(--muted); counter-reset: s; list-style: none; padding: 0; }
+.tour li { position: relative; padding-left: 28px; }
+.tour li::before { counter-increment: s; content: counter(s); position: absolute; left: 0; top: 1px; width: 19px; height: 19px; border-radius: 50%; background: var(--deep); color: #fff; font: 700 11px/19px var(--f-head); text-align: center; }
+.tour b { color: var(--ink); font-weight: 500; }
+
+.ed { width: 1100px; height: 690px; display: grid; grid-template-rows: 34px 34px 1fr 118px; background: #1e1f22; color: #d8dade; font: 400 12.5px/1.4 "Segoe UI", sans-serif; }
+.ed-top { display: flex; align-items: center; gap: 2px; padding: 0 8px; background: #26272b; border-bottom: 1px solid #333539; }
+.ed-tab { padding: 8px 14px; cursor: pointer; color: #9da3ad; border: 0; background: transparent; font: inherit; }
+.ed-tab[aria-selected="true"] { color: #fff; box-shadow: inset 0 -2px 0 var(--teal); }
+.ed-tab:focus-visible, .ed-btn:focus-visible, .pal-item:focus-visible { outline: 1px solid var(--teal); }
+.ed-title { margin-left: auto; color: #7d838d; }
+.ed-tool { display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #232428; border-bottom: 1px solid #333539; }
+.ed-tool select, .ed-tool input { font: inherit; color: #e6e8eb; background: #1a1b1e; border: 1px solid #3a3d42; border-radius: 3px; padding: 3px 6px; }
+.ed-btn { font: inherit; padding: 5px 10px; border-radius: 3px; border: 0; background: var(--deep); color: #fff; cursor: pointer; }
+.ed-btn.ghost { background: #2c2e33; color: #d8dade; }
+.ed-btn.trig { background: #3b3520; color: #f2d58b; }
+.ed-btn[disabled] { opacity: .45; cursor: default; }
+.vchip { margin-left: auto; padding: 3px 8px; border-radius: 3px; font-size: 11.5px; background: #17302a; color: #8ff0d6; white-space: nowrap; }
+.vchip.warn { background: #2b2717; color: #f2d58b; } .vchip.bad { background: #3a1f1a; color: #ffb39e; }
+.ed-main { display: grid; grid-template-columns: 188px 1fr 268px; min-height: 0; }
+.ed-pal { border-right: 1px solid #333539; background: #232428; padding: 8px; display: grid; grid-template-rows: auto 1fr; gap: 6px; min-height: 0; }
+.ed-pal input { font: inherit; color: #e6e8eb; background: #1a1b1e; border: 1px solid #3a3d42; border-radius: 3px; padding: 5px 7px; width: 100%; }
+.pal-list { overflow: auto; display: grid; gap: 1px; align-content: start; }
+.pal-cat { font: 600 10.5px/1 "Segoe UI", sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #7d838d; padding: 8px 4px 4px; }
+.pal-item { text-align: left; font: inherit; color: #d8dade; background: transparent; border: 0; padding: 4px 6px; border-radius: 3px; cursor: pointer; }
+.pal-item:hover { background: #2c2e33; }
+.pal-item small { color: #7d838d; }
+.canvas { position: relative; overflow: auto; background-color: #17181b; background-image: linear-gradient(#202125 1px, transparent 1px), linear-gradient(90deg, #202125 1px, transparent 1px); background-size: 24px 24px; }
+.cv-inner { position: relative; width: 1040px; height: 560px; }
+.cv-inner svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.wire { fill: none; stroke-width: 2.2; cursor: pointer; opacity: .9; }
+.wire:hover { stroke-width: 4; }
+.wire.live { stroke-dasharray: 7 5; animation: flow .6s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -12; } }
+@media (prefers-reduced-motion: reduce) { .wire.live { animation: none; } * { transition: none !important; } }
+.gn { position: absolute; width: 150px; background: #25272b; border: 1px solid #3a3d42; border-radius: 5px; box-shadow: 0 4px 14px rgba(0,0,0,.35); user-select: none; }
+.gn.sel { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal), 0 4px 14px rgba(0,0,0,.35); }
+.gn.iface { background: #1f2a28; }
+.gn-h { padding: 4px 8px; font-weight: 600; font-size: 12px; border-radius: 4px 4px 0 0; cursor: grab; display: flex; justify-content: space-between; gap: 6px; background: var(--hc, #33363b); color: #fff; }
+.gn-h small { font-weight: 400; color: rgba(255,255,255,.65); }
+.gn-r { display: flex; align-items: center; gap: 5px; height: 19px; padding: 0 7px; font-size: 11.5px; color: #b9bec6; white-space: nowrap; }
+.gn-r.o { justify-content: flex-end; }
+.gn-r .cst { margin-left: auto; color: #7d838d; font-family: Consolas, monospace; font-size: 11px; overflow: hidden; text-overflow: ellipsis; max-width: 64px; }
+.gn-r .val { color: #7ff3d8; font-family: Consolas, monospace; font-size: 11px; margin-right: auto; }
+.pin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--pc); background: #17181b; flex: none; cursor: crosshair; }
+.pin.on { background: var(--pc); }
+.pin.trig { border-radius: 2px; transform: rotate(45deg); width: 9px; height: 9px; }
+.pin.pend { box-shadow: 0 0 0 3px rgba(11,222,179,.45); }
+.gn-r.i .pin { margin-left: -13px; } .gn-r.o .pin { margin-right: -13px; }
+.ed-side { border-left: 1px solid #333539; background: #232428; overflow: auto; padding: 10px; display: grid; gap: 12px; align-content: start; }
+.ed-grp { display: grid; gap: 6px; }
+.ed-grp h5 { margin: 0; font: 600 11px/1 "Segoe UI", sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #8d939c; padding-bottom: 4px; border-bottom: 1px solid #333539; }
+.ed-prop { display: grid; grid-template-columns: 104px 1fr; gap: 8px; align-items: center; }
+.ed-prop > span { color: #9da3ad; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-prop input, .ed-prop select { font: inherit; color: #e6e8eb; background: #1a1b1e; border: 1px solid #3a3d42; border-radius: 3px; padding: 3px 6px; min-width: 0; width: 100%; }
+.ed-if { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; font-size: 12px; }
+.ed-if .tyn { font-family: Consolas, monospace; font-size: 11px; color: #7d838d; }
+.ed-msg { padding: 7px 9px; border-radius: 3px; background: #2b2717; color: #f2d58b; font-size: 12px; }
+.ed-msg.ok { background: #17302a; color: #8ff0d6; } .ed-msg.bad { background: #3a1f1a; color: #ffb39e; }
+.ed-aud { border-top: 1px solid #333539; background: #202125; display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
+.aud-ctl { padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-content: start; align-items: center; overflow: auto; }
+.aud-ctl label { display: inline-flex; align-items: center; gap: 6px; color: #9da3ad; }
+.aud-ctl input[type=range] { accent-color: var(--teal); width: 130px; }
+.aud-ctl output { font-family: Consolas, monospace; color: #e6e8eb; min-width: 44px; }
+.aud-ctl select { font: inherit; color: #e6e8eb; background: #1a1b1e; border: 1px solid #3a3d42; border-radius: 3px; padding: 3px 6px; }
+.aud-scope { border-left: 1px solid #333539; padding: 8px 10px; display: grid; grid-template-rows: auto 1fr; gap: 4px; }
+.aud-scope .row { display: flex; justify-content: space-between; color: #8d939c; font-size: 11px; }
+.aud-scope canvas { width: 100%; height: 76px; background: #141518; border: 1px solid #2c2e33; border-radius: 3px; }
+.ed-pane { display: none; min-height: 0; }
+.ed-pane.on { display: grid; }
+.ed-sheet { padding: 14px 16px; overflow: auto; display: grid; gap: 12px; align-content: start; grid-column: 1 / -1; }
+.ed-tbl { width: 100%; border-collapse: collapse; min-width: 0; font-size: 12px; }
+.ed-tbl th, .ed-tbl td { padding: 5px 8px; border-bottom: 1px solid #2c2e33; font-family: "Segoe UI", sans-serif; }
+.ed-tbl th { background: #26272b; color: #8d939c; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; }
+.ed-tbl td.n { text-align: right; font-family: Consolas, monospace; }
+.ed-tbl input[type=number] { width: 80px; font: inherit; color: #e6e8eb; background: #1a1b1e; border: 1px solid #3a3d42; border-radius: 3px; padding: 2px 5px; }
+.ed-tbl input:disabled { opacity: .45; }
+.ed-bar { height: 7px; background: #1a1b1e; border: 1px solid #333539; border-radius: 3px; overflow: hidden; }
+.ed-bar i { display: block; height: 100%; background: var(--teal); }
+.ed-bar i.warn { background: var(--warn); } .ed-bar i.bad { background: var(--bad); }
+.pill { display: inline-block; padding: 2px 6px; border-radius: 3px; font-size: 11px; background: #2c2e33; color: #aab0b9; }
+.pill.h { background: #12443a; color: #7ff3d8; }
+
+/* decisions */
+.dec { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 10px; }
+.dec .q { font-weight: 500; }
+.dec .why { font-size: 13.5px; color: var(--muted); }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opt { font: 500 13px/1.2 var(--f-body); padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.opt:hover { border-color: var(--deep); }
+.opt:focus-visible, .btn:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.opt[aria-pressed="true"] { background: var(--deep); border-color: var(--deep); color: #fff; }
+.opt.rec::after { content: " (recommended)"; color: var(--muted); font-weight: 400; }
+.opt[aria-pressed="true"].rec::after { color: #d6fff5; }
+.answer { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#answerText { flex: 1 1 320px; min-width: 0; font: 400 13px/1.5 var(--f-mono); background: #101312; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 10px; resize: vertical; min-height: 64px; }
+.btn { font: 700 12px/1 var(--f-head); letter-spacing: .12em; text-transform: uppercase; padding: 12px 16px; border-radius: 6px; border: 0; background: var(--deep); color: #fff; cursor: pointer; }
+footer { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="bar">
+    <div class="logo"><img src="https://plasmagameengine.com/wp-content/uploads/2025/06/MixlogoBig-scaled.png" alt="Plasma"></div>
+    <div class="chips">
+      <span class="chip warn">Plan · awaiting sign-off</span>
+      <span class="chip ok">Built locally · 45 nodes · samples</span>
+      <span class="chip">Package · plasma.audio</span>
+      <span class="chip">Builds on PLASM-120 HRTF</span>
+      <span class="chip">Est. 51 d · MVP 23 d</span>
+      <span class="chip">28 Nov 2026</span>
+    </div>
+  </header>
+
+  <div class="hero">
+    <div class="eyebrow">Plasma Audio · new asset type</div>
+    <h1>Audio Graph</h1>
+    <p class="lede">A node graph that builds a sound from clips, oscillators, envelopes, filters, mixers and triggers, compiled in the editor into a flat list of operators that runs on the audio device thread with sample-accurate triggers. A graph plays as a source inside an existing audio event. It therefore keeps the voice manager, buses, sends, occlusion and the HRTF spatialiser without changing them.</p>
+    <nav class="toc" aria-label="Contents">
+      <a href="#short">Short answer</a><a href="#today">What exists</a><a href="#scope">Goals</a><a href="#learn">Lessons from MetaSounds</a><a href="#model">Graph model</a><a href="#nodes">Node library</a><a href="#nodes2">Node library, expanded</a><a href="#samples">Samples</a><a href="#asset">Asset format</a><a href="#ux">Editor UX</a><a href="#mock">Mockup</a><a href="#integ">Integration</a><a href="#perf">Performance &amp; threading</a><a href="#files">Files</a><a href="#tests">Tests</a><a href="#risks">Risks</a><a href="#deps">Dependencies</a><a href="#phases">Phases</a><a href="#decisions">Decisions</a>
+    </nav>
+  </div>
+
+  <section class="panel" id="short">
+    <h2><small>Short answer</small>Compile in the editor, run it as a voice source, reuse the graph editor we already have</h2>
+    <div class="cols">
+      <div class="card key"><span class="k">Runtime</span>A new <code>Graph/</code> module in <code>PlasmaAudioPlugin</code>. The editor compiles each graph into a topologically sorted list of operators and an instance memory layout. Each voice gets one block of memory and renders through an <code>ma_data_source</code>. This is the same slot the clip source uses today.</div>
+      <div class="card key"><span class="k">Integration</span>A playlist entry of an audio event can reference a graph, just as it references a clip or a nested event. The graph voice then goes through the existing chain: start frame, virtual voices, spatialiser (HRTF), occlusion low-pass, sends and output bus.</div>
+      <div class="card key"><span class="k">Editor</span>The graph document is built on <code>plVisualGraphObjectManager</code> and the engine-rendered <code>plEditorUiGraphView</code>. Those already provide the palette, reroutes, comments, undo, copy/paste and wire-drag matching. Instance data follows the anim graph's <code>plInstanceDataAllocator</code> pattern.</div>
+      <div class="card"><span class="k">MVP</span>About 23 days. It covers about 20 nodes, the compiler, graph voices in events, the graph window with audition, and offline tests. Live wire values, presets and subgraphs, and the second node set follow, for a total of about 51 days (61 with 20 % contingency).</div>
+    </div>
+  </section>
+
+  <section class="panel" id="today">
+    <h2><small>Starting point</small>What exists today (checked in the source)</h2>
+    <div class="tablebox"><table>
+      <thead><tr><th>Area</th><th>What is there</th><th>What it means for the graph</th></tr></thead>
+      <tbody>
+        <tr><td>Event model</td><td><code>plAudioEventDesc</code> (desc v9) has instruments with playlists. Each entry plays an embedded sample, a clip (<code>m_sClip</code>) or a nested event (<code>m_sEvent</code>). It also has parameters with seek speed, automations (5 targets), markers, sustain points and music states. Files: <code>Events/AudioEventResource.h</code>.</td><td>A graph becomes a fourth entry kind (<code>m_sGraph</code>). Event parameters feed graph inputs by name.</td></tr>
+        <tr><td>Voices</td><td><code>plPlasmaAudioEventInstance</code> gives each voice an absolute engine start frame. <code>plMaVoiceDataSource</code> pads silence before the inner source. Triggers are committed inside the look-ahead window, which is max(2 periods, 50 ms). Voices can be real or virtual (<code>plAudioVoiceManager</code>), and instances are pooled.</td><td>A graph data source plugs in as the inner source. Sample-accurate start comes for free. Game triggers can be stamped with frames the same way.</td></tr>
+        <tr><td>Clips (AU-F06)</td><td><code>plAudioClipResource</code> + <code>plAudioClipVoiceSource</code>: PCM, IMA ADPCM, Opus, streaming through an SPSC ring and one IO thread, banks and languages. The roadmap item AU-F06 (idempotent migration) is still open as a "validation risk", but reusable clips already exist.</td><td>The Clip Player node wraps <code>plAudioClipVoiceSource</code>. The graph's clip references are preloaded with the event, like playlist clips.</td></tr>
+        <tr><td>Global parameters (AU-B04)</td><td>Landed on engine main in <code>77433fdcb</code> (28 Nov 2026). It adds the queued <code>plAudioSystem::SetGlobalParameter</code>, script functions, an Audio Global Parameter component and conformance tests. An instance-local value takes precedence over the global value of the same name.</td><td>Graph inputs resolve through the event parameters, so they follow global parameters with the same precedence and need no new rule.</td></tr>
+        <tr><td>DSP</td><td><code>Mixer/MiniAudioDspNodes</code> has reverb, compressor/limiter/ducker, biquad filter (miniaudio lpf/hpf/shelf/peak), delay, meter and a test signal. The math sits inline in the <code>ma_node</code> process callbacks; there is no reusable kernel. <code>MA_NO_GENERATION</code> is defined, so there is no <code>ma_waveform</code> or <code>ma_noise</code>.</td><td>The filter, delay, compressor and reverb kernels need to be pulled out so that bus effects and graph nodes share them. Oscillators and noise need our own code.</td></tr>
+        <tr><td>HRTF (PLASM-120)</td><td>S1 is plasma.audio PR #1: <code>Dsp/AudioFft</code> (pffft) and <code>AudioPartitionedConvolver</code>. S2–S5 and S7 are local commits on <code>feature/hrtf-spatialiser</code>, not pushed. <code>plAudioSpatializer</code> inserts a per-voice node between the sound and the occlusion filter. <code>plMaHrtfNode</code> is mono in (it downmixes).</td><td>Graph voices are spatialised by the same interface with no change. A Convolution node in the second node set can reuse the partitioned convolver.</td></tr>
+        <tr><td>Graph editor</td><td>The document layer is <code>ToolsFoundation/VisualGraph</code>: <code>plVisualGraphObjectManager</code>, pins with colour and shape, connection rules (1to1/Nto1/NtoN), <code>WouldConnectionCreateCircle</code>, templates with Converts/Exact match scores, comments, reroutes and portals. The view is <code>GuiFoundation/EngineUi/EngineGraphView</code>: palette on Space, "compatible only" filter, breadcrumbs, arrange. The controller is <code>plVisualGraphController</code>, with custom node drawing. Users are the anim graph, visual shader, state machine, plant graph, render pipeline and GPU pipeline.</td><td>No new graph widget is needed. The anim graph is the template: pins are reflected members, RTTI lists the node types, the exporter validates and builds, and <code>PrepareForUse</code> lays out instance data.</td></tr>
+        <tr><td>Live debug</td><td>The anim graph has <code>plAnimGraphDebugSnapshot</code> and <code>plAnimGraphLiveDebug</code> (live pin values in the window). Both are specific to the anim graph.</td><td>Copy the pattern for audio (G5). Values come from the audio profiler stream, not the anim debug target.</td></tr>
+        <tr><td>Audition / profiler</td><td>The engine plugin <code>EnginePluginPlasmaAudio</code> has a world-less "Audio Event" context with audition messages. The Audio Profiler gets snapshot v4 through <code>plStats</code> and the Player through telemetry.</td><td>The graph window auditions through the same context. Per-graph and per-node CPU goes into a new snapshot version.</td></tr>
+      </tbody>
+    </table></div>
+    <p class="muted">Sources read: plasma.audio at <code>feature/hrtf-spatialiser</code> (a01c6b7, on top of 2.2.2) and the engine at <code>d62775bd3</code> (this worktree). The MCP <code>node_*</code> tools are served by the editor MCP provider, which is not in this worktree. Whether they work on a new graph document type is checked in G4.</p>
+  </section>
+
+  <section class="panel" id="scope">
+    <h2><small>1 · Scope</small>Goals and non-goals</h2>
+    <div class="cols">
+      <div class="card key"><span class="k">Goals</span>
+        <ul>
+          <li>Build a sound visually from clips, generators, envelopes, filters, effects, mixers, maths and trigger logic.</li>
+          <li>Triggers are sample-accurate: a trigger from the game lands on an exact frame, and trigger chains inside a graph stay exact to the sample.</li>
+          <li>A graph plays anywhere an event plays: trigger components, script, music stems and nested events. It is spatialised (HRTF included), virtualised, routed to buses and shows in the profiler.</li>
+          <li>Graph inputs are game-facing parameters and triggers. Floats follow event parameters, which fall back to global parameters.</li>
+          <li>Presets override the input defaults of a graph without copying it. Subgraphs let a graph be used as a node.</li>
+          <li>Audition in the editor: play, fire triggers, move sliders, see live values on wires and an output scope.</li>
+          <li>Each graph's cost can be predicted, is measured per node and voice, and is capped.</li>
+        </ul></div>
+      <div class="card no"><span class="k">Non-goals (this plan)</span>
+        <ul>
+          <li>Graph construction at runtime from game code (a builder API).</li>
+          <li>Reading or writing mixer buses from inside a graph (bus sidechain taps). The mixer's existing sidechain stays the way to do that.</li>
+          <li>Cycles and per-sample feedback between nodes. Feedback lives inside the Delay and effect nodes.</li>
+          <li>MIDI input, a sequencer or a tracker. Interactive music stays in the music model (P9).</li>
+          <li>Replacing the event timeline. Events stay the place for layering, timing, attenuation and music, and graphs are the place for synthesis and per-voice logic.</li>
+          <li>GPU or worker-thread DSP, and spectral processing beyond the Convolution node.</li>
+          <li>Console platforms. They follow the platform rules of the package and NDA worktrees.</li>
+        </ul></div>
+    </div>
+  </section>
+
+  <section class="panel" id="learn">
+    <h2><small>2 · Reference</small>What to learn from MetaSounds (Unreal Engine 5)</h2>
+    <p>You asked for this comparison. The feature is not named after it anywhere in code, assets or UI; the working name is <b>Audio Graph</b> (D1).</p>
+    <div class="tablebox"><table>
+      <thead><tr><th>Concept</th><th>How MetaSounds does it</th><th>What we take</th><th>What we do differently</th></tr></thead>
+      <tbody>
+        <tr><td>Sample-accurate triggers</td><td>The Trigger type carries a list of frame offsets inside the current block. Trigger nodes (Repeat, Delay, Sequence, Random) keep them exact.</td><td>The same type: up to 16 frame offsets per sub-block per pin, merged on overflow.</td><td>Game-side triggers are stamped with an absolute engine frame by the existing look-ahead scheduler (50 ms). They are exact to the sample in the render, at the same latency as events today.</td></tr>
+        <tr><td>Compiled graph</td><td>The document is turned into an operator graph when the sound starts (builder, with caching of the graph structure).</td><td>An operator list with typed data references, which is cheap to execute.</td><td>We compile <b>once in the asset transform</b> into a flat, sorted op list with buffer slots assigned by liveness. At runtime a voice start only allocates instance memory from a pool, with no graph building on the audio thread.</td></tr>
+        <tr><td>Interfaces</td><td>Named sets of inputs and outputs that a sound promises (<code>UE.Source.OneShot</code>, attenuation, spatialisation). The engine feeds or reads them.</td><td>Interfaces: <b>Source</b> (On Play, On Finished, Out mono/stereo), <b>One-Shot</b> (the graph ends on On Finished) and <b>Spatial</b> (distance, azimuth, elevation, occlusion, listener speed, fed each update).</td><td>Interfaces are a fixed, reflected list in the package, not user-authored, at least until G6.</td></tr>
+        <tr><td>Presets</td><td>A preset references a parent graph and overrides only its input defaults. The graph itself is locked.</td><td>The same: an <b>Audio Graph Preset</b> asset. Its transform writes a small file that points at the parent's compiled graph.</td><td>A preset can also override the clip arrays the graph references, which makes surface variants cheap.</td></tr>
+        <tr><td>Composition</td><td>A graph can be used as a node inside another graph.</td><td>Subgraph nodes.</td><td>They are <b>flattened at compile time</b>, so there is no nested execution or extra indirection at runtime. A subgraph that uses itself is a compile error.</td></tr>
+        <tr><td>Data types</td><td>Audio (mono buffer), Trigger, Float, Int32, Bool, Time, String, Wave asset, arrays, and extensions from plugins.</td><td>Audio, Trigger, Float, Int, Bool, Clip, Clip Array, Enum (an Int with names).</td><td>There is no String or Time type. Time is a Float with a unit shown by the editor. Fewer types mean fewer converter nodes.</td></tr>
+        <tr><td>Two rates</td><td>Audio buffers are per block, and Float, Int and Bool are block-rate values.</td><td>The same. Floats that drive audio go through Smooth or Float to Audio for click-free ramps.</td><td>The sub-block size is fixed (256 frames by default, D9), independent of the device period, so control-rate behaviour is the same on every platform.</td></tr>
+        <tr><td>Editor live preview</td><td>Play in the editor, change inputs and watch values on pins.</td><td>Audition with trigger buttons and sliders, live values on wires and an output scope.</td><td>Values come from the audio profiler stream, so the same view works on a running Player over Live Link.</td></tr>
+        <tr><td>Cost control</td><td>CPU per graph is easy to blow up. Concurrency and quality settings limit it, but there is little per-node visibility.</td><td></td><td>The compile step estimates cost and warns in the editor. The profiler shows CPU per node and per graph. A runaway guard mutes an instance that stays over budget. Graph voices count against the existing real-voice budget.</td></tr>
+        <tr><td>Where it runs</td><td>A sound generator on the audio render thread inside the Audio Mixer source.</td><td>The render-thread rules: no allocations, no locks, bounded work.</td><td>It runs inside miniaudio's <code>ma_sound</code> pull on the device thread, as a data source. That reuses all of our voice-chain features.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="panel" id="model">
+    <h2><small>3 · Design</small>Graph model, data types and execution</h2>
+    <h3>Data types</h3>
+    <div class="tablebox"><table>
+      <thead><tr><th>Type</th><th>Rate</th><th>Runtime storage per pin</th><th>Connection rule</th></tr></thead>
+      <tbody>
+        <tr><td><span class="ty" style="--c:#0bdeb3">Audio</span></td><td>Audio</td><td>One mono float buffer of the sub-block size, 32-byte aligned, from a buffer pool shared within the instance (liveness reuse)</td><td>Nto1 is not allowed, so mixing needs a Mixer or Add node. 1toN is allowed. Stereo is two Audio pins (L/R).</td></tr>
+        <tr><td><span class="ty" style="--c:#f2c14e">Trigger</span></td><td>Event</td><td>Count + up to 16 frame offsets (<code>plUInt16</code>) within the sub-block</td><td>NtoN. Several wires into one input are merged in frame order.</td></tr>
+        <tr><td><span class="ty" style="--c:#8fb4ff">Float</span></td><td>Block</td><td><code>float</code>, plus an optional ramp target for Smooth</td><td>Nto1 not allowed (one source). An unconnected input uses its constant.</td></tr>
+        <tr><td><span class="ty" style="--c:#c39bff">Int / Enum</span></td><td>Block</td><td><code>plInt32</code>. An Enum is an Int whose names are reflected for the UI.</td><td>One source. Int converts to Float implicitly (the only implicit conversion).</td></tr>
+        <tr><td><span class="ty" style="--c:#9be38f">Bool</span></td><td>Block</td><td><code>bool</code></td><td>One source. Edge to Trigger is an explicit node.</td></tr>
+        <tr><td><span class="ty" style="--c:#ff8a6b">Clip / Clip Array</span></td><td>Constant (input only), or chosen per trigger</td><td>An index into the graph's clip table. Handles are held by the graph resource and preloaded with the event.</td><td>One source. Clips are chosen with Select and Random Clip nodes, not streamed through wires.</td></tr>
+      </tbody>
+    </table></div>
+    <p class="muted">Wire-drag matching uses the existing template scores: dropping a Float wire on an Audio input offers <b>Float to Audio</b> as a "Converts" match. That is the same mechanism the visual shader uses. Pin colours differ per type, because <code>ScorePinMatch</code> treats pins of the same colour as the same type.</p>
+
+    <h3>Execution model</h3>
+    <div class="flow"><b>Editor transform</b> (once per asset change)
+  document ─▶ collapse reroutes/portals ─▶ flatten subgraphs ─▶ reject cycles (<u>WouldConnectionCreateCircle</u>)
+          ─▶ type check ─▶ fold constants (Map Range of a constant, dB→linear of a constant…) ─▶ drop unreachable nodes
+          ─▶ <b>topological sort</b> (ties: trigger sources before trigger sinks, so same-frame triggers follow data order)
+          ─▶ buffer liveness ─▶ assign Audio slots (peak live buffers, not one per wire) ─▶ instance data layout
+          ─▶ cost estimate (ops × per-op cost table) ─▶ <b>.plAudioGraph</b>
+
+<b>Audio thread</b> (plAudioThread / event instance Update, under the event manager mutex)
+  voice start ─▶ take instance block from the graph's pool (preallocated: n × layout size)
+             ─▶ Construct node state ─▶ queue <i>Play @ frame F</i>  (F = start frame from the look-ahead scheduler)
+  game input ─▶ <i>SetInput(name, v)</i> / <i>FireTrigger(name)</i> ─▶ stamped with now + look-ahead ─▶ voice SPSC command ring
+  each Update ◀─ graph out-ring: On Finished, Graph Event (→ plMsgAudioMarker path), probe values, CPU time
+
+<b>Device thread</b> (miniaudio pull → ma_sound → plMaVoiceDataSource → <b>plAudioGraphDataSource::Read</b>)
+  drain command ring (commands at or before the sub-block end) ─▶ split request into ≤256-frame sub-blocks
+  for each sub-block: for each op in order: op.fn(instance, slots, frames)  ─ no alloc, no locks, FTZ/DAZ on
+  interleave Out L/R ─▶ return frames ─▶ (spatialiser node · occlusion LPF · sends · bus) as today</div>
+    <div class="cols">
+      <div class="card"><span class="k">Ops, not objects</span>Each node type registers a static descriptor with RTTI pins, an instance-data size and alignment, Construct and Destruct functions, and a <code>Process(const plAudioGraphOpContext&amp;)</code> function pointer. A compiled op is a POD: a descriptor index, an instance-data offset, input/output slot indices and a constant table offset. There is no virtual call per sample and no heap per node.</div>
+      <div class="card"><span class="k">Instance memory</span>Copied from <code>plAnimGraph::PrepareForUse</code>: a refcounted layout from <code>plInstanceDataAllocator</code>, with the node states followed by the pin slots. One allocation per voice comes from a per-graph pool that grows on the audio thread, never on the device thread. On hot reload the layout is swapped, so old instances still destruct with the old layout.</div>
+      <div class="card"><span class="k">Lifetime</span>A graph that implements One-Shot ends when Graph Outputs · On Finished fires, or after a silence timeout (default 2 s of output below −90 dB) as a safety net. A looping graph ends when the event stops; the existing stop fade runs on the voice chain. Stop also raises the <b>On Stop</b> input trigger, so a graph can play a release tail before it finishes (D8 covers the trigger path).</div>
+      <div class="card"><span class="k">Determinism</span>Random nodes are seeded from the event instance seed, which audition already uses, combined with the node id. Offline renders are therefore bit-identical, which golden tests rely on. Seed 0 means "new seed per voice".</div>
+    </div>
+  </section>
+
+  <section class="panel" id="nodes">
+    <h2><small>4 · Node library</small>Proposed node types</h2>
+    <p class="muted"><span class="tag mvp">MVP</span> nodes ship in G1 (19 nodes). The rest arrive in G6–G7. Kernels marked "shared" are pulled out of <code>MiniAudioDspNodes.cpp</code>, so bus effects and graph nodes run the same code.</p>
+    <div class="tablebox"><table>
+      <thead><tr><th>Category</th><th>Node</th><th>Pins (in → out)</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Interface</td><td>Graph Inputs <span class="tag mvp">MVP</span></td><td>→ On Play, On Stop, user inputs</td><td>The user inputs are the graph's parameters and triggers. Float inputs have a range, a default and a seek speed, like event parameters.</td></tr>
+        <tr><td></td><td>Graph Outputs <span class="tag mvp">MVP</span></td><td>Out (or Out L/R), On Finished →</td><td>Mono or stereo is set on the graph.</td></tr>
+        <tr><td></td><td>Graph Event <span class="tag mvp">MVP</span></td><td>In (trigger), Name →</td><td>The game object gets a <code>plMsgAudioMarker</code> with the name, through the marker path events already use.</td></tr>
+        <tr><td></td><td>Spatial Inputs</td><td>→ Distance, Azimuth, Elevation, Occlusion, Listener Speed</td><td>G3. The event instance computes these values each update for the HRTF already.</td></tr>
+        <tr><td>Sources</td><td>Clip Player <span class="tag mvp">MVP</span></td><td>Play, Stop, Clip, Start Time, Pitch (st), Loop → Audio L/R, On Finished, On Looped, Position</td><td>Wraps <code>plAudioClipVoiceSource</code> (resident and streamed), with a linear resampler for pitch and rate. Play at offset k starts on frame k.</td></tr>
+        <tr><td></td><td>Random Clip <span class="tag mvp">MVP</span></td><td>Next, Clips[], Mode → Clip, Index</td><td>The modes are the playlist modes (Random, Shuffle, Sequential), with weights.</td></tr>
+        <tr><td></td><td>Oscillator <span class="tag mvp">MVP</span></td><td>Frequency, Shape, Phase Reset, Pulse Width → Audio</td><td>Sine, Saw, Square and Triangle, with polyBLEP band limiting.</td></tr>
+        <tr><td></td><td>Noise <span class="tag mvp">MVP</span></td><td>Type, Seed → Audio</td><td>White and Pink (Voss-McCartney).</td></tr>
+        <tr><td></td><td>Granular, Sample &amp; Hold, Wavetable</td><td></td><td>G7.</td></tr>
+        <tr><td>Envelopes</td><td>AD <span class="tag mvp">MVP</span>, ADSR <span class="tag mvp">MVP</span></td><td>Trigger(s), times, curve → Envelope (Audio or Float), On Done</td><td>The audio-rate version is exact to the sample and the float version runs per block.</td></tr>
+        <tr><td></td><td>Envelope Follower, Curve</td><td></td><td>G7. Curve reuses the <code>plCurve1D</code> editor from event automation.</td></tr>
+        <tr><td>Filters</td><td>Biquad Filter <span class="tag mvp">MVP</span></td><td>In, Type, Cutoff, Q, Gain → Out</td><td>Shared kernel (LP, HP, BP, notch, shelves, peak). Coefficients are smoothed per sub-block.</td></tr>
+        <tr><td></td><td>One-Pole / Smooth <span class="tag mvp">MVP</span></td><td>In, Time → Out</td><td>For Float (ramp) and Audio (one-pole LP).</td></tr>
+        <tr><td></td><td>State Variable Filter</td><td></td><td>G7. Stable when modulated quickly.</td></tr>
+        <tr><td>Effects</td><td>Delay <span class="tag mvp">MVP</span></td><td>In, Time, Feedback, Mix → Out</td><td>Shared kernel. The maximum time is fixed at compile time, so the buffer is part of the instance data.</td></tr>
+        <tr><td></td><td>Compressor/Limiter, Reverb, Chorus/Flanger, Wave Shaper, Bitcrusher, Convolution</td><td></td><td>G7. The compressor and reverb kernels are shared. Convolution uses the HRTF S1 <code>AudioPartitionedConvolver</code> with a clip as the IR.</td></tr>
+        <tr><td>Mix</td><td>Mixer <span class="tag mvp">MVP</span></td><td>In[n], Gain[n] → Out</td><td>Dynamic pins (<code>plDynamicPinAttribute</code>, as in the anim graph).</td></tr>
+        <tr><td></td><td>Gain <span class="tag mvp">MVP</span>, Multiply <span class="tag mvp">MVP</span>, Pan <span class="tag mvp">MVP</span></td><td></td><td>Gain is in dB and smoothed. Multiply is audio × audio (ring mod or VCA). Pan is equal-power mono to L/R.</td></tr>
+        <tr><td></td><td>Crossfade</td><td></td><td>G7.</td></tr>
+        <tr><td>Triggers</td><td>Repeat <span class="tag mvp">MVP</span>, Delay <span class="tag mvp">MVP</span>, Random <span class="tag mvp">MVP</span>, Any <span class="tag mvp">MVP</span>, Counter <span class="tag mvp">MVP</span>, Once</td><td></td><td>All are exact to the sample. Trigger Delay carries offsets across sub-blocks.</td></tr>
+        <tr><td></td><td>Sequence, Gate, On Threshold, Compare</td><td></td><td>G7.</td></tr>
+        <tr><td>Maths</td><td>Map Range <span class="tag mvp">MVP</span>, Random Float <span class="tag mvp">MVP</span>, Add/Multiply (Float), dB↔Linear, Semitones→Ratio, Clamp, Select</td><td></td><td>Float maths with constant inputs folds away at compile time. Select picks by Int for Float or Clip.</td></tr>
+        <tr><td>Conversion</td><td>Float to Audio, Audio to Float (peak/RMS), Bool to Trigger</td><td></td><td>The palette offers these as "Converts" matches.</td></tr>
+      </tbody>
+    </table></div>
+    <p class="muted">The MVP count is 19: the three interface nodes, Clip Player, Random Clip, Oscillator, Noise, AD, ADSR, Biquad, Smooth, Delay, Mixer, Gain, Multiply, Pan, Map Range and Random Float, plus the five MVP trigger nodes counted as one family. The maths and conversion helpers without the tag are each about an hour of work and go in G1 if time allows. The expanded list below supersedes this table for what is built.</p>
+  </section>
+
+  <section class="panel" id="nodes2">
+    <h2><small>4b · Node library, expanded (PLASM-308 follow-up, 28 Nov)</small>45 node types: what is built, and the next tier</h2>
+    <p>The MVP above left a thin designer library. The list was expanded with a priority tier per node. <span class="tag mvp">min</span> nodes are built and tested on <code>t3/PLASM-308-audio-graph</code>. <span class="tag mod">next</span> nodes are planned and not built. Most suggested nodes map onto nodes that already exist; those are listed too, so nothing is built twice.</p>
+    <div class="tablebox"><table>
+      <thead><tr><th>Category</th><th>Node</th><th>Tier</th><th>Status</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td>Interface</td><td>Graph Inputs · Graph Outputs · Graph Event</td><td><span class="tag mvp">min</span></td><td>built</td><td>Parameter and trigger inputs (On Play, On Stop), what the graph plays and when it ends, named messages to the game.</td></tr>
+        <tr><td>Sources</td><td>Clip Player · Random Clip · Select Clip · Oscillator · Noise</td><td><span class="tag mvp">min</span></td><td>built</td><td>Wave player (loop, pitch, start time), playlist picks, choose by index, sine/saw/square/triangle, white/pink noise.</td></tr>
+        <tr><td></td><td>Granular / Random-Segment Player · Wavetable</td><td><span class="tag mod">next</span></td><td>planned</td><td>A random start time on Clip Player covers the simple random-segment case today.</td></tr>
+        <tr><td>Filters</td><td>Filter · Smooth</td><td><span class="tag mvp">min</span></td><td>built</td><td>Low, high and band pass, notch, shelves and peak (EQ bands); value glide.</td></tr>
+        <tr><td></td><td>State Variable Filter · 3-band EQ</td><td><span class="tag mod">next</span></td><td>planned</td><td>Three Filter nodes cover a 3-band EQ today.</td></tr>
+        <tr><td>Dynamics</td><td>Compressor · Limiter · Envelope Follower</td><td><span class="tag mvp">min</span></td><td><b>new, built</b></td><td>Threshold/ratio/attack/release/makeup with an optional key input (ducking); ceiling limiter; audio level as a value.</td></tr>
+        <tr><td>Effects</td><td>Delay</td><td><span class="tag mvp">min</span></td><td>built</td><td>Feedback echo with a time that can move.</td></tr>
+        <tr><td></td><td>Distortion · Chorus</td><td><span class="tag mvp">min</span></td><td><b>new, built</b></td><td>Soft clip, hard clip or fold with drive and mix; swept short delay.</td></tr>
+        <tr><td></td><td>Reverb · Bitcrusher · Pitch Shifter · Convolution</td><td><span class="tag mod">next</span></td><td>planned</td><td>Reverb is usually better as a bus send (next row). Convolution needs the HRTF branch's FFT.</td></tr>
+        <tr><td>Mixing and routing</td><td>Mixer · Gain · Pan · Multiply (Audio) · Float to Audio</td><td><span class="tag mvp">min</span></td><td>built</td><td>Four-input mix, dB gain, equal-power pan, VCA/ring mod, value to signal.</td></tr>
+        <tr><td></td><td>Crossfade · Switch (Audio) · Select (Float)</td><td><span class="tag mvp">min</span></td><td><b>new, built</b></td><td>Equal-power A/B blend; one of four sounds or values by index.</td></tr>
+        <tr><td></td><td>Bus Send</td><td><span class="tag mod">next</span></td><td>planned</td><td>Needs a second route from the graph voice to an aux bus in the voice chain; the event's Send Level automation does this per event today.</td></tr>
+        <tr><td>Modulation</td><td>AD Envelope · ADSR Envelope</td><td><span class="tag mvp">min</span></td><td>built</td><td>Frame-exact envelopes.</td></tr>
+        <tr><td></td><td>LFO</td><td><span class="tag mvp">min</span></td><td><b>new, built</b></td><td>Sine, triangle, saw, square or random steps; Rate, Depth, Offset; a Float and an audio-rate output.</td></tr>
+        <tr><td></td><td>Sample &amp; Hold · Curve (plCurve1D editor)</td><td><span class="tag mod">next</span></td><td>planned</td><td>LFO Random covers stepped randomness; Curve Map covers simple shaping.</td></tr>
+        <tr><td>Parameters and maths</td><td>Map Range · Add/Multiply (Float) · Random Float</td><td><span class="tag mvp">min</span></td><td>built</td><td>Remap with clamp, arithmetic, random value per trigger.</td></tr>
+        <tr><td></td><td>Clamp · Lerp · Compare · Curve Map · dB to Linear · Semitones to Ratio</td><td><span class="tag mvp">min</span></td><td><b>new, built</b></td><td>Range limit, blend, condition to Bool, four-point shaping curve, unit converters.</td></tr>
+        <tr><td>Triggers</td><td>Trigger Repeat · Delay · Random · Any · Counter</td><td><span class="tag mvp">min</span></td><td>built</td><td>Loop/metronome, delay trigger, chance, merge, every n-th. On Finished is a pin on Clip Player and Graph Outputs.</td></tr>
+        <tr><td></td><td>Trigger Sequence · Trigger Once · Threshold Trigger</td><td><span class="tag mvp">min</span></td><td><b>new, built</b></td><td>Round-robin to four outputs; first trigger until reset; a value crossing a level fires Rising or Falling.</td></tr>
+        <tr><td></td><td>Trigger Gate · Bool to Trigger</td><td><span class="tag mod">next</span></td><td>planned</td><td>Compare plus Threshold Trigger covers both for now.</td></tr>
+        <tr><td>Composition</td><td>Subgraph node · Presets</td><td><span class="tag mod">next</span></td><td>planned (G6)</td><td>As in the phases below.</td></tr>
+      </tbody>
+    </table></div>
+    <div class="cols">
+      <div class="card key"><span class="k">Counts</span>27 node types before the follow-up, 18 new min-tier types, <b>45</b> in total. Every one is in the editor's palette, because the editor builds its node types from the runtime registry.</div>
+      <div class="card"><span class="k">Tests</span>The AudioGraphNodes group covers the new nodes: Maths; LFO and Envelope Follower; Dynamics (the compressor brings a 12 dB overshoot down to about -9 dB, the limiter holds its ceiling); Routing and Triggers. All pass.</div>
+      <div class="card"><span class="k">Also changed</span>Event parameters the game sets on an entity (RTPC components, SetEventParameter) now carry over to events that start on it later. Before, an RTPC component's initial value was lost because it is sent before the event plays.</div>
+    </div>
+  </section>
+
+  <section class="panel" id="samples">
+    <h2><small>4c · Sample content</small>Five sample graphs, their events and a demo scene</h2>
+    <p>The graphs are defined once, as data, in <code>Samples/AudioGraphDemo/Graphs.json</code> in the package. <code>Utilities/GenerateAudioGraphSamples.py</code> turns them into editor assets in a project, and the <code>AudioGraphNodes · Samples</code> test compiles and renders the same file offline. The demo copy is in <code>C:\PlasmaWT\graphdemo\PlasmaAudioTest\GraphDemo</code>, and a copy is checked in under <code>Samples/AudioGraphDemo/Project/GraphDemo</code>.</p>
+    <div class="tablebox"><table>
+      <thead><tr><th>Graph</th><th>What it shows</th><th>Inputs</th><th>Ops</th><th>Offline render (4 s)</th></tr></thead>
+      <tbody>
+        <tr><td class="k">Footstep_Layered</td><td>Random Clip takes with Random Float pitch and level, layered with a band-passed noise scuff; Select (Float) picks the scuff tone; Limiter.</td><td>Surface (Int 0..2)</td><td class="n">13</td><td>one-shot, ends at 15025 frames, peak 0.32</td></tr>
+        <tr><td class="k">Engine_RPM</td><td>Saw and sub oscillators plus a Hum110 loop follow RPM (Map Range, Smooth); Load opens a Filter and drives Distortion; Demo Sweep switches RPM to an LFO; Limiter.</td><td>RPM, Load, Demo Sweep</td><td class="n">15</td><td>looping, peak 0.54</td></tr>
+        <tr><td class="k">Weapon_Shot</td><td>Pitch-dropping sine thump (Semitones to Ratio, Lerp, AD), noise crack and clip body with random pitch and level; envelope-swept low-pass tail, slapback Delay, Compressor; Trigger Delay ends it.</td><td>(On Play)</td><td class="n">23</td><td>one-shot, ends at 1 s, peak 0.89</td></tr>
+        <tr><td class="k">Ambience_Crossfade</td><td>Pink-noise wind with LFO gusts in cutoff and level; a chorused Hum110/Tone440 bed; Crossfade by Intensity; random chirps (Trigger Repeat, Trigger Random, Random Float, ADSR).</td><td>Intensity (0..1)</td><td class="n">18</td><td>looping, peak 0.71</td></tr>
+        <tr><td class="k">UI_Click</td><td>A 40 ms sine blip at the Variant's pitch plus an 8 ms high-passed noise tick.</td><td>Variant (Int 0..3)</td><td class="n">9</td><td>one-shot, ends at 41 ms, peak 0.93</td></tr>
+      </tbody>
+    </table></div>
+    <ul>
+      <li><b>Events</b> (<code>GraphDemo/Events</code>): one per graph, with the graph's inputs as event parameters, spatialised (min 1 m, max 6 m, bus SFX). The one-shots retrigger on a loop with a gap: footsteps every 0.35–0.5 s, the shot every 1.5–2.5 s, the click every 0.6–1 s.</li>
+      <li><b>Scene</b> (<code>GraphDemo/Scenes/AudioGraphDemo.plScene</code>): the audio test scene with its Hum110 emitter switched off and five coloured stations 6 m apart. Each has a trigger component and an RTPC component per input as the parameter controls; change the value and simulate again. Live control while playing is in the graph window's Inputs menu and the event window's parameter tabs.</li>
+      <li><b>Verified headless</b>: EditorProcessor transformed all five graphs, all five events and the scene in the demo project, with no errors. The scene run ended with a 112-byte shutdown leak report from EditorProcessor; the graph and event run had none. Not yet listened to in the editor.</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="asset">
+    <h2><small>5 · Data</small>Asset format</h2>
+    <div class="cols">
+      <div class="card"><span class="k">Editor document</span><code>.plAudioGraphAsset</code> is a DDL document like the other graph assets: node objects with reflected constant inputs, connections from <code>plDocumentObject_ConnectionBase</code>, and the interface (inputs, outputs, mono or stereo, One-Shot). Positions and comments are metadata. <code>InternalGetMetaDataHash</code> includes the connections, so a rewire re-transforms (the known gotcha).</div>
+      <div class="card"><span class="k">Runtime resource</span><code>.plAudioGraph</code> (<code>plAudioGraphResource</code>, versioned header). It holds the interface table (name hash, type, default, range, seek speed), the descriptor table (type name hash and node version, resolved to registry indices on load), the op list, the constant pool, slot counts per type, the layout description, the clip table (resource ids, held as handles), the cost estimate and the source asset GUID for the profiler.</div>
+      <div class="card"><span class="k">Preset</span><code>.plAudioGraphPresetAsset</code> becomes a <code>.plAudioGraph</code> that has a parent graph id, interface default overrides and clip table overrides, and no op list. Loading it pulls in the parent. Editing the parent never needs the presets to be re-saved.</div>
+      <div class="card"><span class="k">Event reference</span>Event desc v10 adds <code>m_sGraph</code> and <code>m_GraphInputBindings</code> (graph input → event parameter, or a constant) to <code>plAudioEventPlaylistEntryDesc</code>. Old events load unchanged. "Create event from graph" writes a one-instrument event with the bindings filled in.</div>
+    </div>
+    <div class="flow">plAudioGraph v1
+  header        magic 'PLAG' · version · flags (OneShot, Stereo) · sub-block size · sourceGuid
+  interface     [n] { nameHash, name, type, default, min, max, seekSpeed, isTrigger }
+  descriptors   [m] { typeNameHash, nodeVersion }                      ─▶ registry index on load (missing = load error, logged)
+  ops           [k] { descriptor, instanceOffset, inSlots[], outSlots[], constOffset }
+  constants     float/int pool · clip table [c] { clipResourceId } · enum names (editor only, stripped)
+  layout        { totalSize, alignment, audioSlots, triggerSlots, scalarSlots }
+  cost          estimated µs per 256-frame block at 48 kHz · peak buffers</div>
+  </section>
+
+  <section class="panel" id="ux">
+    <h2><small>6 · Editor</small>Editor UX</h2>
+    <ul>
+      <li><b>Graph window</b>: graph canvas in the centre (<code>plEditorUiGraphView</code>), node palette on the left (also on Space or right-click, with search and "compatible only" from a dragged wire), Interface and Details on the right, and the audition strip at the bottom with the output scope and meter.</li>
+      <li><b>Interface panel</b>: add, rename and reorder inputs and outputs. Each input has a type, range, default and seek speed. Renames rewrite the event bindings that use the graph, the same way bus renames already propagate.</li>
+      <li><b>Audition</b>: Play/Stop. Each trigger input gets a button and each float input a slider; enums get a dropdown. It plays through the existing "Audio Event" audition context and the project's audition mixer, with an optional distance slider for the Spatial interface.</li>
+      <li><b>Live values (G5)</b>: float pins show their values, audio wires animate while signal flows, and trigger pins flash when they fire. Clicking a wire pins a small scope on it. Values come from the profiler stream at 30 Hz, from the audition voice or from a voice picked in the running game.</li>
+      <li><b>Validation chip</b>: compiled op count, peak buffers and estimated CPU, plus warnings ("Biquad · In has no audio", "graph never fires On Finished") and errors (cycle, Out not connected). Errors block the transform with the same message.</li>
+      <li><b>Presets tab</b>: a preset document opens the same window with the graph read-only and an overrides table.</li>
+      <li><b>Profiler</b>: a Graphs tab in the Audio Profiler shows graph voices, µs per block and the top nodes. Over-budget instances are red.</li>
+      <li><b>Event window</b>: a playlist entry can hold a graph (drop it from the asset browser). Its inspector lists the graph's inputs with a binding for each: event parameter, constant or the default.</li>
+      <li><b>MCP</b>: G4 checks that <code>node_graph</code>, <code>node_connect</code> and <code>node_pins</code> work on the new document. Graphs can then be built and checked by script.</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="mock">
+    <h2><small>Mockup · Designer</small>Audio Graph window</h2>
+    <p class="muted">An interactive mockup with real sound: Play renders a simplified version of each sample graph with Web Audio, as a stand-in for the engine renderer. Switch the sample graph in the toolbar. Mockup values and costs are illustrative.</p>
+    <ol class="tour">
+      <li><b>Drag</b> a node by its header. <b>Click</b> a node to see its constants in Details and edit them.</li>
+      <li><b>Wire</b>: click an output pin, then an input pin of the same type. A mismatch suggests the converter node. Click a wire to remove it, and watch the validation chip react.</li>
+      <li><b>Palette</b>: search on the left and click a node to add it. Delete removes the selected node.</li>
+      <li><b>Audition</b>: press Play, fire the triggers and move the sliders. Live float values appear on pins, and audio wires animate.</li>
+      <li>The <b>Preset</b> tab shows a preset that overrides inputs. <b>Profiler</b> shows cost per node and voice count against the budget.</li>
+    </ol>
+    <div class="mockbox">
+      <div class="ed" id="ag">
+        <div class="ed-top" role="tablist">
+          <button class="ed-tab" role="tab" aria-selected="true" data-pane="pGraph">Graph</button>
+          <button class="ed-tab" role="tab" aria-selected="false" data-pane="pPreset">Preset</button>
+          <button class="ed-tab" role="tab" aria-selected="false" data-pane="pProf">Profiler</button>
+          <span class="ed-title" id="agTitle">Audio Graph · Laser.plAudioGraphAsset</span>
+        </div>
+        <div class="ed-tool">
+          <label>Sample <select id="agSample"><option value="laser">Laser (synth one-shot)</option><option value="engine">Engine (looping, RPM)</option><option value="foot">Footstep (clips)</option></select></label>
+          <button class="ed-btn ghost" type="button" id="agArrange">Arrange</button>
+          <span class="pill" id="agIface">Mono · One-Shot</span>
+          <span class="vchip" id="agChip">Compiled</span>
+        </div>
+        <div class="ed-pane on" id="pGraph" style="grid-template-columns: 188px 1fr 268px;">
+          <div class="ed-pal">
+            <input type="search" id="palSearch" placeholder="Search nodes…" aria-label="Search nodes">
+            <div class="pal-list" id="palList"></div>
+          </div>
+          <div class="canvas" id="cv"><div class="cv-inner" id="cvi"><svg id="wires" aria-hidden="true"></svg></div></div>
+          <div class="ed-side" id="side"></div>
+        </div>
+        <div class="ed-pane" id="pPreset"><div class="ed-sheet" id="presetSheet"></div></div>
+        <div class="ed-pane" id="pProf"><div class="ed-sheet" id="profSheet"></div></div>
+        <div class="ed-aud">
+          <div class="aud-ctl" id="aud"></div>
+          <div class="aud-scope"><div class="row"><span>Output · audition mixer</span><span id="audDb">−∞ dB</span></div><canvas id="agScope" width="560" height="152"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="integ">
+    <h2><small>7 · Integration</small>How a graph voice plugs into the existing pipeline and the HRTF work</h2>
+    <div class="flow">game ─ plAudioTriggerComponent / script ─▶ ATL request ─▶ <b>plPlasmaAudioEventInstance</b> (event v10)
+                                                         │ instrument entry: m_sGraph + input bindings
+                                                         ▼
+  voice manager admits (real / virtual) ─▶ voice chain, unchanged except the inner source:
+
+  <b>plAudioGraphDataSource</b> ─▶ plMaVoiceDataSource (lead silence = start frame) ─▶ ma_sound (pitch, fades)
+        ─▶ <u>plAudioSpatializer node</u> (HRTF when headphones, else miniaudio panning) ─▶ occlusion LPF
+        ─▶ splitter: env sends ─▶ <u>plMiniAudioBusGraph</u> bus ─▶ master ─▶ device
+
+  each Update: event parameters (local ▸ global, AU-B04) ─▶ graph Float inputs   ·   spatial state ─▶ Spatial interface
+               graph out-ring ─▶ On Finished ends the voice · Graph Event ─▶ plMsgAudioMarker to the game object</div>
+    <div class="cols">
+      <div class="card"><span class="k">HRTF / spatialiser</span>No change to <code>plAudioSpatializer</code>. A mono graph is placed as a point. A stereo graph is downmixed by <code>plMaHrtfNode</code> under HRTF (as stereo clips are today) and spread by miniaudio otherwise. The Spatial interface reuses the listener-space direction that <code>plAudioHrtfSpatializer</code> already computes. It is moved into the event instance so that both can read it.</div>
+      <div class="card"><span class="k">Virtual voices</span>A graph has no seekable timeline. The proposal (D5): a virtual graph voice is <b>suspended</b>. Its state stays in its instance block and costs nothing, and when it is realised it continues from where it stopped. Queued triggers older than 1 s are dropped. The Resume mode maps to Suspend, while Restart and Kill keep their meaning.</div>
+      <div class="card"><span class="k">Pitch, fades, stop</span>Event and instrument pitch still resample on <code>ma_sound</code>. For synth graphs the editor suggests a pitch input instead. The stop fade, virtual fade and fade-in stay on the chain. On Stop is raised one look-ahead before the fade, so a release envelope can start.</div>
+      <div class="card"><span class="k">Clips, banks, streaming</span>The graph's clip table is merged into the event's preload, and <code>AutoIncludeEventClips</code> includes graph clips in banks. Streamed clips take a stream when played. If no stream is free, the Clip Player outputs silence and logs <code>StreamUnderrun</code> instead of blocking.</div>
+      <div class="card"><span class="k">Music</span>A music stem can be a graph, since stems are instruments. Music quantisation then provides the exact start frame. A graph does not report a length, so a stem that is a graph needs an explicit length.</div>
+      <div class="card"><span class="k">Script and messages</span>A new script function, <code>FireEventTrigger(name)</code>, and <code>plMsgAudioFireTrigger</code> (D8). <code>SetEventParameter</code>, global parameters and KeyOff all work as before.</div>
+    </div>
+  </section>
+
+  <section class="panel" id="perf">
+    <h2><small>8 · Performance</small>Performance and threading</h2>
+    <div class="tablebox"><table>
+      <thead><tr><th>Thread</th><th>Does</th><th>Must not</th></tr></thead>
+      <tbody>
+        <tr><td>Main</td><td>Game sets parameters and fires triggers as ATL requests (existing queue).</td><td>Touch graph instances.</td></tr>
+        <tr><td>Audio (plAudioThread)</td><td>Voice start and stop, takes and returns instance blocks from the pool (grows here), stamps commands with frames, drains the out-ring, builds profiler snapshots, handles hot reload.</td><td>Block on resource loads (the known <code>BlockTillLoaded</code> risk). Clips must be preloaded or the entry postpones, as today.</td></tr>
+        <tr><td>Device (miniaudio callback)</td><td>Pulls the graph data source: drains commands, runs ops per sub-block and writes the probe ring.</td><td>Allocate, lock (no <code>plMutex</code>, no resource manager), log, decode a non-primed stream, or call into reflection. Denormals are flushed (FTZ/DAZ set at each callback start).</td></tr>
+        <tr><td>Stream IO</td><td>Fills clip rings, unchanged.</td><td></td></tr>
+      </tbody>
+    </table></div>
+    <div class="cols">
+      <div class="card key"><span class="k">Budgets (targets for G8)</span>
+        <ul>
+          <li>The graph overhead on top of a plain clip voice is at most 25 % (clip player + biquad + ADSR + gain).</li>
+          <li>A synth graph (2 oscillators + biquad + ADSR) takes at most 0.05 % of one core per voice at 48 kHz.</li>
+          <li>Voice start on the audio thread is at most 5 µs with a warm pool, with no allocation.</li>
+          <li>The default cap is 32 graph voices on desktop and 12 on mobile/Quest (<code>PlasmaAudio.Graph.MaxVoices</code>, per platform profile). Graph voices also count against <code>MaxRealVoices</code>.</li>
+        </ul></div>
+      <div class="card"><span class="k">Runaway guard</span>Each instance measures its time per callback (<code>plTime::Now</code> twice per voice, cheap). If it goes over the graph's budget (default 4 × estimate, at least 50 µs) for 8 callbacks in a row, it is muted and turned virtual. The profiler logs <code>GraphOverBudget</code> and the editor shows it on the chip.</div>
+      <div class="card"><span class="k">Cost model</span>Every descriptor has a measured cost per sub-block, filled by the GraphPerf test on the build machine and checked in as a table. The compile step sums it per op, and the editor warns above 0.2 % of a core per voice. The estimate is checked against the measured cost in the profiler (G5).</div>
+      <div class="card"><span class="k">SIMD and fusion</span>The MVP kernels are scalar loops written so the compiler vectorises them (/O2, AVX2 where the package builds it). G8 adds SSE/NEON kernels for oscillators, the biquad and mix, and fuses Gain and Multiply into the next op's input where the result has one reader.</div>
+    </div>
+  </section>
+
+  <section class="panel" id="files">
+    <h2><small>9 · Files</small>Files and modules that would be touched</h2>
+    <div class="tablebox"><table>
+      <thead><tr><th></th><th>Path (plasma.audio unless noted)</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tag new">new</span></td><td><code>Source/PlasmaAudioPlugin/Graph/AudioGraphTypes.h</code>, <code>AudioGraphNode.h/.cpp</code></td><td>Pin types, the node descriptor registry and the reflected node base (pins as members, as in <code>AnimGraphPins.h</code>).</td></tr>
+        <tr><td><span class="tag new">new</span></td><td><code>Graph/AudioGraphResource.h/.cpp</code>, <code>AudioGraphInstance.h/.cpp</code>, <code>AudioGraphPool.h</code></td><td>The resource with its loader, layout, instance construct/destruct and pool.</td></tr>
+        <tr><td><span class="tag new">new</span></td><td><code>Graph/AudioGraphDataSource.h/.cpp</code>, <code>AudioGraphCommandRing.h</code></td><td>The <code>ma_data_source</code> and the SPSC rings for commands and outputs.</td></tr>
+        <tr><td><span class="tag new">new</span></td><td><code>Graph/Nodes/*.cpp</code></td><td>One file per family: Interface, Sources, Envelopes, Filters, Effects, Mix, Triggers, Maths.</td></tr>
+        <tr><td><span class="tag new">new</span></td><td><code>Dsp/AudioDspKernels.h/.cpp</code></td><td>Biquad, delay, compressor and reverb kernels pulled out of the node callbacks, plus the polyBLEP oscillator and noise.</td></tr>
+        <tr><td><span class="tag mod">mod</span></td><td><code>Mixer/MiniAudioDspNodes.cpp</code></td><td>Calls the shared kernels instead of the inline math. Behaviour stays the same, and the existing Mixer tests guard it.</td></tr>
+        <tr><td><span class="tag mod">mod</span></td><td><code>Events/AudioEventResource.h/.cpp</code></td><td>Desc v10: <code>m_sGraph</code>, input bindings, graph preload.</td></tr>
+        <tr><td><span class="tag mod">mod</span></td><td><code>Events/MiniAudioAudioEvents.h/.cpp</code></td><td>Graph voices (inner source, commands, suspend, spatial interface values, On Finished, Graph Event to markers).</td></tr>
+        <tr><td><span class="tag mod">mod</span></td><td><code>Profiling/AudioProfilingSnapshot.*</code>, <code>Scripting/ScriptExtensionClass_PlasmaAudio.*</code></td><td>Snapshot v5 (graph voices, CPU per node, probe values) and <code>FireEventTrigger</code>.</td></tr>
+        <tr><td><span class="tag new">new</span></td><td><code>Source/EditorPluginPlasmaAudio/GraphAsset/*</code></td><td><code>plAudioGraphAssetDocument</code>, <code>plAudioGraphNodeManager</code> (<code>plVisualGraphObjectManager</code>), controller, exporter (compiler), window, Interface panel, live debug, preset document, manager and drag/drop handler.</td></tr>
+        <tr><td><span class="tag mod">mod</span></td><td><code>EventAsset/*</code>, <code>Profiler/*</code>, <code>EngineUi/AudioShellPanels.*</code>, <code>Localization/en/*</code>, <code>EditorIcons/</code></td><td>The graph entry in the event deck and inspector, the profiler Graphs tab, lent panels, strings and icons.</td></tr>
+        <tr><td><span class="tag mod">mod</span></td><td><code>Source/EnginePluginPlasmaAudio/Audition/*</code></td><td>Audition messages for graph inputs and triggers.</td></tr>
+        <tr><td><span class="tag mod">mod</span></td><td>engine: <code>Code/Engine/AudioSystem/Core/AudioMiddleware.h</code>, <code>AudioSystemRequests.h</code></td><td>Only if D8 = new request. It adds an append-only <code>FireEventTrigger</code> virtual with a default implementation, and the members go last (ABI rule).</td></tr>
+        <tr><td><span class="tag no">no change</span></td><td>engine: <code>ToolsFoundation/VisualGraph</code>, <code>GuiFoundation/EngineUi/EngineGraphView</code>, <code>VisualGraph/VisualGraphController</code></td><td>Used as they are. Custom drawing (wire scopes) goes through controller overrides.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="panel" id="tests">
+    <h2><small>10 · Tests</small>Test plan</h2>
+    <div class="tablebox"><table>
+      <thead><tr><th>Group (PlasmaAudioTest)</th><th>What it proves</th></tr></thead>
+      <tbody>
+        <tr><td class="k">GraphCompile</td><td>Topological order, ties between same-frame triggers, cycle rejection, reroute and portal collapse, subgraph flattening and self-reference errors, constant folding, buffer liveness (the peak equals the hand count on 6 fixture graphs), and version checks on unknown descriptors.</td></tr>
+        <tr><td class="k">GraphNodes</td><td>A golden test per node, rendered offline on the no-device engine. Oscillator frequency within 0.1 % via <code>AudioFft</code>, polyBLEP alias floor, ADSR stage boundaries exact to the frame, trigger offsets exact across sub-block edges (Delay and Repeat), biquad response against miniaudio's <code>ma_lpf</code> reference, Delay exact to the sample, and Clip Player against a plain clip voice (bit-identical at pitch 0).</td></tr>
+        <tr><td class="k">GraphRealtime</td><td>No allocation during render, counted with the aligned allocator (default-allocator counts move from background threads; a known gotcha), no denormal slowdown, a guard against locks taken on the device thread, and the runaway guard tripping on a deliberately slow node.</td></tr>
+        <tr><td class="k">GraphVoice</td><td>Event with a graph entry: start frame matches a clip voice at the same delay, game trigger lands exactly at the stamped frame, parameters follow local and then global values (the AU-B04 precedence), suspend and resume, Kill and Restart, stop fade with a release tail, Graph Event becomes a marker message, and the HRTF spatialiser node is inserted for graph voices.</td></tr>
+        <tr><td class="k">GraphHotReload</td><td>Recompiling while voices play keeps old instances alive until they stop and new voices use the new layout. Unloading a graph stops its voices.</td></tr>
+        <tr><td class="k">GraphFuzz</td><td>1,000 random valid graphs (seeded) compile, render 1 s, and produce no NaN or Inf and no out-of-bounds reads (ASan build on CI).</td></tr>
+        <tr><td class="k">GraphPerf</td><td>µs per op and per sample graph at 1, 32 and 64 voices. It fills the cost table and fails if a budget in section 8 regresses by more than 20 %.</td></tr>
+        <tr><td class="k">Mixer (existing)</td><td>Bus effects are unchanged after the kernel extraction.</td></tr>
+      </tbody>
+    </table></div>
+    <ul>
+      <li>Run with <code>--no-unity</code> (PlasmaAudioTest's unity build clashes in the Mixer tests). The AudioBank, DeviceRecovery and Perf failures against engine main are baseline and are recorded before the work starts.</li>
+      <li>Editor: an EditorTest "Engine Package Tools" capture of the graph window, palette, audition and profiler Graphs tab. This only runs with your OK (window runs), using the HRTF sign-off tooling, with the shared EditorEngineProcess CVars backed up.</li>
+      <li>Verification in the engine goes through the Audio Profiler snapshot (voice real or virtual, audibility, event log, graph CPU) plus loopback recording. "A voice exists" does not count. Unmuted runs are announced.</li>
+      <li>Hands-on: you listen to the three sample graphs in a sample scene with headphones (HRTF) and speakers.</li>
+      <li>All builds go through <code>C:\Users\drago\.t3\build-serial.ps1</code>, one at a time.</li>
+    </ul>
+  </section>
+
+  <section class="panel" id="risks">
+    <h2><small>11 · Risks</small>What could go wrong</h2>
+    <div class="tablebox"><table>
+      <thead><tr><th>Risk</th><th>Impact</th><th>Mitigation</th></tr></thead>
+      <tbody>
+        <tr><td>Device-thread overruns (underruns, crackle) from expensive graphs</td><td>High</td><td>Compile-time estimate and editor warning, runaway guard, voice cap, graph voices inside <code>MaxRealVoices</code>, profiler CPU per node. Heavy nodes (convolution, granular) are marked in the palette.</td></tr>
+        <tr><td>Hidden allocation or lock on the device thread (clip source, streams, logging)</td><td>High</td><td>The GraphRealtime group, all clip handles resolved on the audio thread, the Clip Player never loading, and log messages queued through the out-ring.</td></tr>
+        <tr><td>The kernel extraction changes the sound of existing bus effects</td><td>Medium</td><td>Golden comparison of every effect before and after on the existing Mixer fixtures, bit-identical where possible.</td></tr>
+        <tr><td>Virtual-voice semantics confuse designers (Resume cannot seek a graph)</td><td>Medium</td><td>D5, a clear inspector note on graph entries, and a profiler state "suspended".</td></tr>
+        <tr><td>The graph editor layer has gaps for a new type (pin type lists marked "EXTEND THIS", the hash gate, the copy/paste mime type)</td><td>Medium</td><td>Follow the anim graph checklist. The audio types live in the package, so there is no engine pin-type edit. Add a metadata hash test.</td></tr>
+        <tr><td>MCP node tools do not support the new document type</td><td>Low</td><td>Checked in G4. A small provider change, or the tools are left out of the sign-off.</td></tr>
+        <tr><td>Scope creep (every node anyone asks for)</td><td>Medium</td><td>MVP list locked by D7. New nodes are follow-up tickets with a cost-table entry each.</td></tr>
+        <tr><td>Depending on the unpushed HRTF branch</td><td>Medium</td><td>Start G0–G2 on plasma.audio main, since the runtime does not need HRTF. Rebase once PLASM-120 B1 is decided. The HRTF test in GraphVoice lands after that.</td></tr>
+        <tr><td>Package ABI and engine pins (abi7, 0.12.2)</td><td>Low</td><td>An engine change only happens with D8 = new request, appended last and checked with a PDB layout diff. Otherwise the work is package-only.</td></tr>
+        <tr><td>Stereo graphs lose width under HRTF (mono downmix)</td><td>Low</td><td>Documented. A stereo-pair spatialisation option is a later HRTF ticket.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="panel" id="deps">
+    <h2><small>12 · Dependencies</small>What this needs first</h2>
+    <div class="tablebox"><table>
+      <thead><tr><th>Dependency</th><th>State (28 Nov)</th><th>Needed for</th></tr></thead>
+      <tbody>
+        <tr><td>plasma.audio 2.2.2 on engine 0.12.2</td><td>Released, on <code>main</code></td><td>Everything. The branch comes from main.</td></tr>
+        <tr><td>PLASM-120 HRTF (PR #1 + local S2–S5, S7)</td><td>S1 PR open, the rest local and awaiting B1–B5</td><td>The HRTF test in G3 and the Convolution node in G7 (pffft and the convolver)</td></tr>
+        <tr><td>AU-B04 global parameter dispatch</td><td>Landed on engine main (<code>77433fdcb</code>)</td><td>Graph inputs following global parameters (G3)</td></tr>
+        <tr><td>AU-F06 reusable clips</td><td>Clip resources exist in the package. The roadmap check (idempotent migration) is still open.</td><td>The Clip Player and Random Clip nodes. The open check is not a blocker.</td></tr>
+        <tr><td>Engine visual graph layer (Qt-free)</td><td>On main, used by 6 graph assets</td><td>G4 editor</td></tr>
+        <tr><td>Editor audition context and profiler (P6, AU-F27)</td><td>On main and in the package. AU-F27 PR is on the old repo.</td><td>Audition (G4) and live values and Graphs tab (G5)</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="panel" id="phases">
+    <h2><small>13 · Milestones</small>Phases, estimates and the MVP slice</h2>
+    <div class="phase mvp"><div class="id">G0</div><div class="body"><b>Runtime core</b><div class="exit">Pin types, descriptor registry, layout and instance (anim graph pattern), pool, op execution, SPSC rings, sub-block splitter, FTZ, and a harness that renders hand-built graphs offline. <b>Exit:</b> a hand-built sine → gain graph renders bit-identically offline with zero render allocations.</div></div><div class="est">5 d<br>MVP</div></div>
+    <div class="phase mvp"><div class="id">G1</div><div class="body"><b>Kernels + MVP node set</b><div class="exit">Pull the biquad, delay, compressor and reverb kernels out of the DSP nodes (bus effects unchanged), polyBLEP oscillator, noise, envelopes, Clip Player, Random Clip, mix, triggers and maths. <b>Exit:</b> the GraphNodes golden tests are green and the Mixer group is unchanged. MVP takes 4 d of this, and the remaining helpers 2 d.</div></div><div class="est">6 d<br>MVP 4</div></div>
+    <div class="phase mvp"><div class="id">G2</div><div class="body"><b>Compiler + asset format</b><div class="exit">Exporter: reroutes, subgraph flattening (stubbed until G6), cycle and type checks, constant folding, topological sort, liveness, cost estimate. <code>.plAudioGraph</code> v1 and the loader. <b>Exit:</b> GraphCompile and GraphFuzz are green.</div></div><div class="est">4 d<br>MVP</div></div>
+    <div class="phase mvp"><div class="id">G3</div><div class="body"><b>Graph voices in events</b><div class="exit">Event desc v10, the graph data source in the voice chain, bindings to parameters (local ▸ global), commands stamped with frames, On Stop and On Finished, Graph Event to markers, suspend, the Spatial interface and the HRTF path. Script <code>FireEventTrigger</code>. <b>Exit:</b> GraphVoice is green, and the profiler shows graph voices. The MVP leaves out music stems and the Spatial interface (1 d).</div></div><div class="est">5 d<br>MVP 4</div></div>
+    <div class="phase mvp"><div class="id">G4</div><div class="body"><b>Graph editor</b><div class="exit">Document and node manager on <code>plVisualGraphObjectManager</code>, pin colours and rules, palette templates with converters, Interface panel, Details, validation chip, audition strip with scope, the event deck graph entry, copy/paste, the metadata hash, and the MCP check. <b>Exit:</b> the three sample graphs are built in the editor and auditioned, and the captures are on the sign-off (window runs only with your OK). The MVP leaves out the event-deck inspector bindings UI (defaults only) and copy/paste (1 d).</div></div><div class="est">7 d<br>MVP 6</div></div>
+    <div class="phase"><div class="id">G5</div><div class="body"><b>Live debugging + profiler</b><div class="exit">Snapshot v5, probe ring, live values on pins, wire scopes, trigger flashes, picking a voice in the game, the Graphs tab, cost estimate against the measured cost.</div></div><div class="est">4 d</div></div>
+    <div class="phase"><div class="id">G6</div><div class="body"><b>Interfaces, presets, subgraphs</b><div class="exit">The Preset asset and tab, clip table overrides, subgraph nodes with breadcrumbs, the interface library (Source, One-Shot, Spatial), and input renames propagating to events.</div></div><div class="est">5 d</div></div>
+    <div class="phase"><div class="id">G7</div><div class="body"><b>Node library v2</b><div class="exit">Granular, wavetable, sample &amp; hold, state variable filter, compressor/limiter, reverb, chorus/flanger, wave shaper, bitcrusher, convolution (HRTF convolver), envelope follower, Curve, crossfade, and the rest of the trigger nodes.</div></div><div class="est">7 d</div></div>
+    <div class="phase"><div class="id">G8</div><div class="body"><b>Performance pass</b><div class="exit">SSE/NEON kernels, op fusion, pool tuning, per-platform caps (desktop, mobile, Quest), GraphPerf budgets enforced, an Android check through the existing package export.</div></div><div class="est">4 d</div></div>
+    <div class="phase"><div class="id">G9</div><div class="body"><b>Docs, samples, regression, release</b><div class="exit">Manual pages (package <code>Docs/</code>), sample graphs in a sample project, full regression and package check, version bump. Nothing is published without your go.</div></div><div class="est">4 d</div></div>
+    <div class="est-total">
+      <div class="card key"><span class="k">MVP slice (G0–G4 cut)</span><b>23 d</b><span class="muted">Graphs with about 19 node types play inside events with sample-accurate triggers, HRTF, buses and audition.</span></div>
+      <div class="card"><span class="k">Full plan</span><b>51 d</b><span class="muted">G0–G9 as listed.</span></div>
+      <div class="card"><span class="k">With 20 % contingency</span><b>61 d</b><span class="muted">The editor (G4) and the realtime rules (G0/G3) carry most of the risk.</span></div>
+    </div>
+    <p class="muted">Each phase ends with a sign-off page that includes the mockup for the next phase. Once the plan is approved, phases are built back to back with one sign-off at the end, if you prefer that. Nothing is committed or pushed without being asked.</p>
+  </section>
+
+  <section class="panel" id="decisions">
+    <h2><small>14 · Decisions for Joshua</small>Open decisions</h2>
+    <p class="muted">Click an option for each decision, then copy your answers and paste them back.</p>
+
+    <div class="dec" data-id="D1"><div class="q">D1 · Feature and asset name</div><div class="why">It must not use the name of the Unreal feature. "Audio Graph" sits next to Audio Event, Audio Clip and Audio Mixer in the asset browser.</div>
+      <div class="opts"><button class="opt rec" type="button">Audio Graph</button><button class="opt" type="button">Sound Graph</button><button class="opt" type="button">Audio Patch</button></div></div>
+
+    <div class="dec" data-id="D2"><div class="q">D2 · Where a graph plugs in</div><div class="why">As an event source it keeps attenuation, virtual voices, banks, music and every trigger path with no new runtime path. A standalone graph asset with its own trigger would duplicate the event macros.</div>
+      <div class="opts"><button class="opt rec" type="button">Playlist source inside events + "Create event from graph"</button><button class="opt" type="button">Standalone asset, triggered directly</button><button class="opt" type="button">Both, first-class</button></div></div>
+
+    <div class="dec" data-id="D3"><div class="q">D3 · Where the graph renders</div><div class="why">As a data source inside <code>ma_sound</code>, a graph voice gets the spatialiser, fades and sends for free. A separate node per voice would need its own chain. Pre-rendering on a worker thread frees the device thread but adds a period of latency and a second ring.</div>
+      <div class="opts"><button class="opt rec" type="button">ma_data_source in the voice chain (device thread)</button><button class="opt" type="button">Own ma_node per voice</button><button class="opt" type="button">Worker pre-render ahead of the device</button></div></div>
+
+    <div class="dec" data-id="D4"><div class="q">D4 · Cycles in graphs</div><div class="why">Forbidding cycles keeps the order static and the compile simple. Feedback still exists inside the Delay and effect nodes. Allowing cycles means an implicit one-sub-block delay on the back edge, which is hard to explain.</div>
+      <div class="opts"><button class="opt rec" type="button">Reject cycles at compile time</button><button class="opt" type="button">Allow, with one sub-block delay on back edges</button></div></div>
+
+    <div class="dec" data-id="D5"><div class="q">D5 · Virtual graph voices</div><div class="why">A graph cannot seek. Suspend costs nothing and resumes the sound where it was. Rendering muted keeps time exact but costs full CPU for an inaudible voice.</div>
+      <div class="opts"><button class="opt rec" type="button">Suspend (Resume mode maps to it)</button><button class="opt" type="button">Keep rendering muted</button><button class="opt" type="button">Always restart</button></div></div>
+
+    <div class="dec" data-id="D6"><div class="q">D6 · Package home</div><div class="why">The graph needs the event instance, clip sources and DSP kernels internals. A separate package would need a large exported surface and its own ABI pin.</div>
+      <div class="opts"><button class="opt rec" type="button">Inside plasma.audio</button><button class="opt" type="button">New plasma.audio.graph package</button></div></div>
+
+    <div class="dec" data-id="D7"><div class="q">D7 · First delivery</div><div class="why">The MVP is usable for synth one-shots, engines and clip variation. Live values (G5) make debugging much easier and cost 4 more days.</div>
+      <div class="opts"><button class="opt rec" type="button">MVP slice (23 d), then sign-off</button><button class="opt" type="button">MVP + live debugging (27 d)</button><button class="opt" type="button">Full plan (51 d) in one go</button></div></div>
+
+    <div class="dec" data-id="D8"><div class="q">D8 · How the game fires graph triggers</div><div class="why">A new append-only request (<code>FireEventTrigger</code>) is clear and exact to the frame, but touches the engine SPI (ABI rule: new members last). Treating a change of a parameter value as a trigger needs no engine change but is easy to misuse.</div>
+      <div class="opts"><button class="opt rec" type="button">New engine request + script function</button><button class="opt" type="button">Parameter change fires the trigger (package only)</button></div></div>
+
+    <div class="dec" data-id="D9"><div class="q">D9 · Sub-block size</div><div class="why">256 frames (5.3 ms at 48 kHz) keeps control-rate changes fine and per-op overhead low. 128 doubles the per-op overhead and smooths fast sweeps. The device period differs per platform, so behaviour would change across platforms.</div>
+      <div class="opts"><button class="opt rec" type="button">256 frames</button><button class="opt" type="button">128 frames</button><button class="opt" type="button">Device period</button></div></div>
+
+    <div class="answer">
+      <textarea id="answerText" readonly aria-label="Your answers">Pick an option for each decision. Your answers appear here to paste back.</textarea>
+      <button class="btn" type="button" id="copyBtn">Copy answers</button><span id="copied" class="muted" hidden>Copied</span>
+    </div>
+  </section>
+
+  <footer>Audio Graph for Plasma Audio · plan only, not implemented · written 28 Nov 2026 (Europe/London) from plasma.audio <code>feature/hrtf-spatialiser</code> a01c6b7 and engine <code>d62775bd3</code>. Mockup sound is Web Audio standing in for the engine renderer; costs are illustrative.</footer>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var COL = { audio: '#0bdeb3', trig: '#f2c14e', float: '#8fb4ff', int: '#c39bff', bool: '#9be38f', clip: '#ff8a6b' };
+  var HC = { Interface: '#0f7c66', Sources: '#2f5d8a', Envelopes: '#6b4f8a', Filters: '#3d6b4f', Effects: '#7a4a3a', Mix: '#3a5a6b', Triggers: '#7a6a2a', Maths: '#44484f' };
+  // Node definitions: ins = [name, type, default, enum?], outs = [name, type]. cost = µs per 256-frame block (illustrative).
+  var DEFS = {
+    'Graph Inputs': { cat: 'Interface', ins: [], outs: [], cost: 0.05 },
+    'Graph Outputs': { cat: 'Interface', ins: [['Out', 'audio'], ['On Finished', 'trig']], outs: [], cost: 0.05 },
+    'Graph Event': { cat: 'Interface', ins: [['In', 'trig'], ['Name', 'int', 0, ['Step', 'Impact', 'Done']]], outs: [], cost: 0.02 },
+    'Clip Player': { cat: 'Sources', ins: [['Play', 'trig'], ['Stop', 'trig'], ['Clip', 'clip', 'none'], ['Pitch (st)', 'float', 0], ['Loop', 'bool', 0]], outs: [['Audio', 'audio'], ['On Finished', 'trig']], cost: 2.4 },
+    'Random Clip': { cat: 'Sources', ins: [['Next', 'trig'], ['Clips[]', 'clip', 'fs_set[4]'], ['Mode', 'int', 1, ['Random', 'Shuffle', 'Sequential']]], outs: [['Clip', 'clip']], cost: 0.02 },
+    'Select Clip': { cat: 'Sources', ins: [['Index', 'int', 0], ['Grass', 'clip', 'fs_grass[4]'], ['Stone', 'clip', 'fs_stone[4]'], ['Metal', 'clip', 'fs_metal[4]']], outs: [['Clip', 'clip']], cost: 0.01 },
+    'Oscillator': { cat: 'Sources', ins: [['Frequency', 'float', 440], ['Shape', 'int', 1, ['Sine', 'Saw', 'Square', 'Triangle']]], outs: [['Audio', 'audio']], cost: 0.6 },
+    'Noise': { cat: 'Sources', ins: [['Type', 'int', 0, ['White', 'Pink']]], outs: [['Audio', 'audio']], cost: 0.4 },
+    'AD Envelope': { cat: 'Envelopes', ins: [['Trigger', 'trig'], ['Attack', 'float', 0.005], ['Decay', 'float', 0.25]], outs: [['Envelope', 'float'], ['On Done', 'trig']], cost: 0.05 },
+    'ADSR Envelope': { cat: 'Envelopes', ins: [['Attack', 'trig'], ['Release', 'trig'], ['A', 'float', 0.004], ['D', 'float', 0.3], ['S', 'float', 0], ['R', 'float', 0.1]], outs: [['Envelope', 'audio'], ['On Done', 'trig']], cost: 0.3 },
+    'Biquad Filter': { cat: 'Filters', ins: [['In', 'audio'], ['Type', 'int', 0, ['Low Pass', 'High Pass', 'Band Pass']], ['Cutoff', 'float', 2000], ['Q', 'float', 0.707]], outs: [['Out', 'audio']], cost: 0.5 },
+    'Smooth': { cat: 'Filters', ins: [['In', 'float', 0], ['Time', 'float', 0.08]], outs: [['Out', 'float']], cost: 0.03 },
+    'Delay': { cat: 'Effects', ins: [['In', 'audio'], ['Time', 'float', 0.25], ['Feedback', 'float', 0.35], ['Mix', 'float', 0.3]], outs: [['Out', 'audio']], cost: 0.6 },
+    'Mixer': { cat: 'Mix', ins: [['In 1', 'audio'], ['Gain 1', 'float', 1], ['In 2', 'audio'], ['Gain 2', 'float', 1]], outs: [['Out', 'audio']], cost: 0.2 },
+    'Gain': { cat: 'Mix', ins: [['In', 'audio'], ['Gain (dB)', 'float', 0]], outs: [['Out', 'audio']], cost: 0.1 },
+    'Multiply (Audio)': { cat: 'Mix', ins: [['A', 'audio'], ['B', 'audio']], outs: [['Out', 'audio']], cost: 0.1 },
+    'Float to Audio': { cat: 'Mix', ins: [['In', 'float', 0]], outs: [['Out', 'audio']], cost: 0.05 },
+    'Trigger Repeat': { cat: 'Triggers', ins: [['Start', 'trig'], ['Stop', 'trig'], ['Period', 'float', 0.45]], outs: [['Out', 'trig']], cost: 0.02 },
+    'Trigger Delay': { cat: 'Triggers', ins: [['In', 'trig'], ['Delay', 'float', 0.1]], outs: [['Out', 'trig']], cost: 0.02 },
+    'Trigger Any': { cat: 'Triggers', ins: [['In 1', 'trig'], ['In 2', 'trig']], outs: [['Out', 'trig']], cost: 0.01 },
+    'Map Range': { cat: 'Maths', ins: [['Value', 'float', 0], ['In Min', 'float', 0], ['In Max', 'float', 1], ['Out Min', 'float', 0], ['Out Max', 'float', 1]], outs: [['Out', 'float']], cost: 0.02 },
+    'Multiply (Float)': { cat: 'Maths', ins: [['A', 'float', 1], ['B', 'float', 1]], outs: [['Out', 'float']], cost: 0.01 },
+    'Random Float': { cat: 'Maths', ins: [['Next', 'trig'], ['Min', 'float', -1], ['Max', 'float', 1]], outs: [['Value', 'float']], cost: 0.02 }
+  };
+
+  function N(id, t, x, y, v) { return { id: id, t: t, x: x, y: y, v: v || {} }; }
+  var SAMPLES = {
+    laser: {
+      file: 'Laser', iface: 'Mono · One-Shot',
+      inputs: [{ n: 'On Play', t: 'trig' }, { n: 'Pitch', t: 'float', def: 1, min: 0.5, max: 2, step: 0.01 }, { n: 'Brightness', t: 'float', def: 0.6, min: 0, max: 1, step: 0.01 }],
+      nodes: [N('in', 'Graph Inputs', 12, 40), N('env', 'AD Envelope', 182, 12, { Decay: 0.25 }), N('bmap', 'Map Range', 182, 236, { 'Out Min': 500, 'Out Max': 8000 }),
+        N('map', 'Map Range', 352, 12, { 'Out Min': 180, 'Out Max': 2200 }), N('mulf', 'Multiply (Float)', 522, 12), N('aenv', 'ADSR Envelope', 352, 300, { D: 0.32 }),
+        N('osc', 'Oscillator', 692, 12, { Shape: 1 }), N('flt', 'Biquad Filter', 692, 150), N('mul', 'Multiply (Audio)', 862, 150), N('out', 'Graph Outputs', 862, 300)],
+      wires: [['in', 'On Play', 'env', 'Trigger'], ['env', 'Envelope', 'map', 'Value'], ['map', 'Out', 'mulf', 'A'], ['in', 'Pitch', 'mulf', 'B'], ['mulf', 'Out', 'osc', 'Frequency'],
+        ['in', 'Brightness', 'bmap', 'Value'], ['osc', 'Audio', 'flt', 'In'], ['bmap', 'Out', 'flt', 'Cutoff'], ['in', 'On Play', 'aenv', 'Attack'], ['flt', 'Out', 'mul', 'A'],
+        ['aenv', 'Envelope', 'mul', 'B'], ['mul', 'Out', 'out', 'Out'], ['aenv', 'On Done', 'out', 'On Finished']]
+    },
+    engine: {
+      file: 'Engine_Loop', iface: 'Mono · Looping',
+      inputs: [{ n: 'On Play', t: 'trig' }, { n: 'RPM', t: 'float', def: 2500, min: 800, max: 7000, step: 10 }, { n: 'Load', t: 'float', def: 0.4, min: 0, max: 1, step: 0.01 }],
+      nodes: [N('in', 'Graph Inputs', 12, 60), N('rmap', 'Map Range', 182, 12, { 'In Min': 800, 'In Max': 7000, 'Out Min': 40, 'Out Max': 230 }), N('lmap', 'Map Range', 182, 190, { 'Out Min': 400, 'Out Max': 3200 }),
+        N('sm', 'Smooth', 352, 12), N('half', 'Multiply (Float)', 352, 120, { B: 0.5 }), N('o1', 'Oscillator', 522, 12, { Shape: 1 }), N('o2', 'Oscillator', 522, 120, { Shape: 2 }),
+        N('mix', 'Mixer', 692, 12, { 'Gain 2': 0.5 }), N('flt', 'Biquad Filter', 692, 160), N('g', 'Gain', 862, 120, { 'Gain (dB)': -12 }), N('out', 'Graph Outputs', 862, 240)],
+      wires: [['in', 'RPM', 'rmap', 'Value'], ['in', 'Load', 'lmap', 'Value'], ['rmap', 'Out', 'sm', 'In'], ['sm', 'Out', 'o1', 'Frequency'], ['sm', 'Out', 'half', 'A'], ['half', 'Out', 'o2', 'Frequency'],
+        ['o1', 'Audio', 'mix', 'In 1'], ['o2', 'Audio', 'mix', 'In 2'], ['mix', 'Out', 'flt', 'In'], ['lmap', 'Out', 'flt', 'Cutoff'], ['flt', 'Out', 'g', 'In'], ['g', 'Out', 'out', 'Out']]
+    },
+    foot: {
+      file: 'Footstep', iface: 'Mono · One-Shot',
+      inputs: [{ n: 'On Play', t: 'trig' }, { n: 'Surface', t: 'int', def: 0, en: ['Grass', 'Stone', 'Metal'] }],
+      nodes: [N('in', 'Graph Inputs', 12, 40), N('rnd', 'Random Float', 182, 12), N('sel', 'Select Clip', 182, 120), N('cp', 'Clip Player', 352, 40),
+        N('hp', 'Biquad Filter', 522, 40, { Type: 1, Cutoff: 120 }), N('ev', 'Graph Event', 522, 190), N('out', 'Graph Outputs', 692, 60)],
+      wires: [['in', 'On Play', 'rnd', 'Next'], ['in', 'Surface', 'sel', 'Index'], ['in', 'On Play', 'cp', 'Play'], ['sel', 'Clip', 'cp', 'Clip'], ['rnd', 'Value', 'cp', 'Pitch (st)'],
+        ['cp', 'Audio', 'hp', 'In'], ['hp', 'Out', 'out', 'Out'], ['cp', 'On Finished', 'out', 'On Finished'], ['in', 'On Play', 'ev', 'In']]
+    }
+  };
+
+  var g, cur = 'laser', sel = null, pend = null, seq = 0, playing = false, inVals = {}, live = { trigAt: {}, rnd: 0 };
+  var cvi = $('cvi'), svg = $('wires');
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function nodeById(id) { for (var i = 0; i < g.nodes.length; i++) if (g.nodes[i].id === id) return g.nodes[i]; return null; }
+  function pinsOf(n) {
+    if (n.t === 'Graph Inputs') return { ins: [], outs: g.inputs.map(function (i) { return [i.n, i.t]; }) };
+    var d = DEFS[n.t]; return { ins: d.ins, outs: d.outs };
+  }
+  function pinType(n, dir, name) { var p = pinsOf(n)[dir === 'o' ? 'outs' : 'ins']; for (var i = 0; i < p.length; i++) if (p[i][0] === name) return p[i][1]; return null; }
+  function wiredInto(id, pin) { return g.wires.some(function (w) { return w[2] === id && w[3] === pin; }); }
+  function constLabel(n, p) {
+    var v = (p[0] in n.v) ? n.v[p[0]] : p[2];
+    if (p[3]) return p[3][v] || v;
+    if (typeof v === 'number') return Math.abs(v) >= 100 ? String(Math.round(v)) : String(+v.toFixed(3));
+    return v == null ? '' : String(v);
+  }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+
+  // ---------- canvas ----------
+  function render() {
+    Array.prototype.slice.call(cvi.querySelectorAll('.gn')).forEach(function (e) { e.remove(); });
+    g.nodes.forEach(function (n) {
+      var d = DEFS[n.t], p = pinsOf(n), el = document.createElement('div');
+      el.className = 'gn' + (d.cat === 'Interface' ? ' iface' : '') + (sel === n.id ? ' sel' : '');
+      el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; el.dataset.id = n.id;
+      var h = '<div class="gn-h" style="--hc:' + HC[d.cat] + '">' + esc(n.t) + '<small>' + (d.cat === 'Interface' ? '' : d.cat) + '</small></div>';
+      p.outs.forEach(function (o) {
+        var on = g.wires.some(function (w) { return w[0] === n.id && w[1] === o[0]; });
+        h += '<div class="gn-r o"><span class="val" data-val="' + esc(n.id + '|' + o[0]) + '"></span>' + esc(o[0]) + '<span class="pin' + (o[1] === 'trig' ? ' trig' : '') + (on ? ' on' : '') + '" style="--pc:' + COL[o[1]] + '" data-node="' + n.id + '" data-pin="' + esc(o[0]) + '" data-dir="o" data-type="' + o[1] + '" title="' + o[1] + '"></span></div>';
+      });
+      p.ins.forEach(function (i) {
+        var on = wiredInto(n.id, i[0]);
+        h += '<div class="gn-r i"><span class="pin' + (i[1] === 'trig' ? ' trig' : '') + (on ? ' on' : '') + '" style="--pc:' + COL[i[1]] + '" data-node="' + n.id + '" data-pin="' + esc(i[0]) + '" data-dir="i" data-type="' + i[1] + '" title="' + i[1] + '"></span>' + esc(i[0]) + (!on && i[1] !== 'trig' && i[1] !== 'audio' ? '<span class="cst">' + esc(constLabel(n, i)) + '</span>' : '') + '</div>';
+      });
+      el.innerHTML = h; cvi.appendChild(el);
+    });
+    drawWires(); validate(); renderSide();
+  }
+  function pinPos(id, dir, name) {
+    var sel = '.pin[data-node="' + id + '"][data-dir="' + dir + '"][data-pin="' + name.replace(/"/g, '\\"') + '"]';
+    var e = cvi.querySelector(sel); if (!e) return null;
+    var r = e.getBoundingClientRect(), c = cvi.getBoundingClientRect();
+    return { x: r.left - c.left + r.width / 2, y: r.top - c.top + r.height / 2 };
+  }
+  function drawWires() {
+    var h = '';
+    g.wires.forEach(function (w, k) {
+      var a = pinPos(w[0], 'o', w[1]), b = pinPos(w[2], 'i', w[3]); if (!a || !b) return;
+      var t = pinType(nodeById(w[0]), 'o', w[1]), dx = Math.max(40, Math.abs(b.x - a.x) * 0.5);
+      var cls = 'wire' + (playing && t === 'audio' ? ' live' : '');
+      h += '<path class="' + cls + '" data-k="' + k + '" stroke="' + COL[t] + '" d="M' + a.x + ',' + a.y + ' C' + (a.x + dx) + ',' + a.y + ' ' + (b.x - dx) + ',' + b.y + ' ' + b.x + ',' + b.y + '"><title>' + esc(w[1] + ' → ' + w[3]) + ' · click to remove</title></path>';
+    });
+    svg.innerHTML = h;
+  }
+  svg.addEventListener('click', function (e) {
+    var p = e.target.closest('path'); if (!p) return;
+    g.wires.splice(+p.dataset.k, 1); render();
+  });
+
+  var drag = null;
+  cvi.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('path')) return; // wire clicks are handled by the svg click handler
+    var pin = e.target.closest('.pin');
+    if (pin) {
+      e.stopPropagation();
+      if (pin.dataset.dir === 'o') { pend = { node: pin.dataset.node, pin: pin.dataset.pin, type: pin.dataset.type }; cvi.querySelectorAll('.pin.pend').forEach(function (x) { x.classList.remove('pend'); }); pin.classList.add('pend'); return; }
+      if (pend) {
+        var tt = pin.dataset.type;
+        if (pend.node === pin.dataset.node) { flash('A node cannot feed itself.', 'bad'); }
+        else if (tt !== pend.type && !(pend.type === 'int' && tt === 'float')) {
+          var hint = (pend.type === 'float' && tt === 'audio') ? ' Add a Float to Audio node (offered as a "Converts" match).' : '';
+          flash('A ' + pend.type + ' pin cannot connect to ' + tt + '.' + hint, 'bad');
+        } else {
+          var w = [pend.node, pend.pin, pin.dataset.node, pin.dataset.pin];
+          if (tt !== 'trig') g.wires = g.wires.filter(function (x) { return !(x[2] === w[2] && x[3] === w[3]); });
+          if (!g.wires.some(function (x) { return x.join('|') === w.join('|'); })) g.wires.push(w);
+          pend = null; render(); return;
+        }
+        pend = null; cvi.querySelectorAll('.pin.pend').forEach(function (x) { x.classList.remove('pend'); });
+      }
+      return;
+    }
+    var node = e.target.closest('.gn');
+    if (!node) { sel = null; render(); return; }
+    var n = nodeById(node.dataset.id);
+    if (sel !== n.id) { sel = n.id; cvi.querySelectorAll('.gn').forEach(function (x) { x.classList.toggle('sel', x.dataset.id === sel); }); renderSide(); }
+    if (e.target.closest('.gn-h')) { drag = { n: n, el: node, x: e.clientX, y: e.clientY, ox: n.x, oy: n.y }; node.setPointerCapture(e.pointerId); }
+  });
+  cvi.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    drag.n.x = Math.max(0, Math.min(880, drag.ox + e.clientX - drag.x)); drag.n.y = Math.max(0, Math.min(500, drag.oy + e.clientY - drag.y));
+    drag.el.style.left = drag.n.x + 'px'; drag.el.style.top = drag.n.y + 'px'; drawWires();
+  });
+  cvi.addEventListener('pointerup', function () { drag = null; });
+  $('ag').addEventListener('keydown', function (e) {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) {
+      var n = nodeById(sel); if (!n || DEFS[n.t].cat === 'Interface' && n.t !== 'Graph Event') return;
+      g.nodes = g.nodes.filter(function (x) { return x.id !== sel; }); g.wires = g.wires.filter(function (w) { return w[0] !== sel && w[2] !== sel; }); sel = null; render(); e.preventDefault();
+    }
+  });
+  $('ag').tabIndex = 0;
+
+  // ---------- validation ----------
+  var flashMsg = null;
+  function flash(m, k) { flashMsg = { m: m, k: k }; renderSide(); setTimeout(function () { flashMsg = null; renderSide(); }, 3500); }
+  function topo() {
+    var ids = g.nodes.map(function (n) { return n.id; }), indeg = {}, adj = {};
+    ids.forEach(function (i) { indeg[i] = 0; adj[i] = []; });
+    g.wires.forEach(function (w) { if (adj[w[0]] && indeg[w[2]] != null) { adj[w[0]].push(w[2]); indeg[w[2]]++; } });
+    var q = ids.filter(function (i) { return indeg[i] === 0; }), out = [];
+    while (q.length) { var i = q.shift(); out.push(i); adj[i].forEach(function (j) { if (--indeg[j] === 0) q.push(j); }); }
+    return out.length === ids.length ? out : null;
+  }
+  var lastIssues = [];
+  function validate() {
+    var issues = [], order = topo(), chip = $('agChip');
+    var outN = g.nodes.filter(function (n) { return n.t === 'Graph Outputs'; })[0];
+    if (!order) issues.push({ k: 'bad', m: 'Cycle: the graph has a loop. Feedback belongs inside a Delay node.' });
+    if (!outN || !wiredInto(outN.id, 'Out')) issues.push({ k: 'bad', m: 'Graph Outputs · Out is not connected.' });
+    g.nodes.forEach(function (n) {
+      DEFS[n.t].ins.forEach(function (i) { if (i[1] === 'audio' && n.t !== 'Graph Outputs' && !wiredInto(n.id, i[0])) issues.push({ k: 'warn', m: n.t + ' · ' + i[0] + ' has no audio (renders silence).' }); });
+    });
+    if (g.iface.indexOf('One-Shot') >= 0 && outN && !wiredInto(outN.id, 'On Finished')) issues.push({ k: 'warn', m: 'One-Shot graph never fires On Finished: the silence timeout ends it.' });
+    lastIssues = issues;
+    var ops = g.nodes.filter(function (n) { return n.t !== 'Graph Inputs' && n.t !== 'Graph Outputs'; }).length;
+    var bufs = 0;
+    if (order) {
+      var liveSet = {}, readers = {};
+      g.wires.forEach(function (w) { var t = pinType(nodeById(w[0]), 'o', w[1]); if (t === 'audio') { var k = w[0] + '|' + w[1]; readers[k] = (readers[k] || 0) + 1; } });
+      order.forEach(function (id) {
+        g.wires.forEach(function (w) { var k = w[0] + '|' + w[1]; if (w[2] === id && readers[k] != null) { readers[k]--; if (readers[k] === 0) delete liveSet[k]; } });
+        pinsOf(nodeById(id)).outs.forEach(function (o) { var k = id + '|' + o[0]; if (o[1] === 'audio' && readers[k] > 0) liveSet[k] = 1; });
+        bufs = Math.max(bufs, Object.keys(liveSet).length);
+      });
+    }
+    var cost = g.nodes.reduce(function (s, n) { return s + DEFS[n.t].cost; }, 0);
+    var bad = issues.some(function (i) { return i.k === 'bad'; }), warn = issues.length > 0;
+    chip.className = 'vchip' + (bad ? ' bad' : warn ? ' warn' : '');
+    chip.textContent = bad ? 'Not compiled · ' + issues.filter(function (i) { return i.k === 'bad'; }).length + ' error(s)' : 'Compiled · ' + ops + ' ops · ' + bufs + ' audio buffers · ~' + cost.toFixed(1) + ' µs/block' + (warn ? ' · ' + issues.length + ' warning(s)' : '');
+    g.cost = cost;
+  }
+
+  // ---------- side panel ----------
+  function renderSide() {
+    var h = '<div class="ed-grp"><h5>Interface</h5><div class="ed-if">';
+    g.inputs.forEach(function (i) { h += '<span><span class="ty" style="--c:' + COL[i.t] + '">' + esc(i.n) + '</span></span><span class="tyn">in · ' + i.t + (i.min != null ? ' ' + i.min + '…' + i.max : '') + '</span>'; });
+    h += '<span><span class="ty" style="--c:' + COL.audio + '">Out</span></span><span class="tyn">out · audio</span><span><span class="ty" style="--c:' + COL.trig + '">On Finished</span></span><span class="tyn">out · trig</span></div></div>';
+    var n = sel && nodeById(sel);
+    h += '<div class="ed-grp"><h5>Details' + (n ? ' · ' + esc(n.t) : '') + '</h5>';
+    if (!n) h += '<span style="color:#7d838d">Select a node to edit its constant inputs.</span>';
+    else {
+      var cs = DEFS[n.t].ins.filter(function (i) { return i[1] !== 'trig' && i[1] !== 'audio'; });
+      if (!cs.length) h += '<span style="color:#7d838d">No constant inputs.</span>';
+      cs.forEach(function (i) {
+        var wired = wiredInto(n.id, i[0]), v = (i[0] in n.v) ? n.v[i[0]] : i[2];
+        h += '<label class="ed-prop"><span title="' + esc(i[0]) + '">' + esc(i[0]) + '</span>';
+        if (wired) h += '<input disabled value="(wired)">';
+        else if (i[3]) h += '<select data-k="' + esc(i[0]) + '">' + i[3].map(function (o, ix) { return '<option value="' + ix + '"' + (ix == v ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+        else if (i[1] === 'clip') h += '<input data-k="' + esc(i[0]) + '" value="' + esc(v) + '">';
+        else if (i[1] === 'bool') h += '<select data-k="' + esc(i[0]) + '"><option value="0"' + (!v ? ' selected' : '') + '>false</option><option value="1"' + (v ? ' selected' : '') + '>true</option></select>';
+        else h += '<input type="number" step="any" data-k="' + esc(i[0]) + '" value="' + v + '">';
+        h += '</label>';
+      });
+      h += '<span style="color:#7d838d;font-size:11.5px">Cost ' + DEFS[n.t].cost + ' µs per 256-frame block</span>';
+    }
+    h += '</div><div class="ed-grp"><h5>Messages</h5>';
+    if (flashMsg) h += '<div class="ed-msg ' + flashMsg.k + '">' + esc(flashMsg.m) + '</div>';
+    if (!lastIssues.length && !flashMsg) h += '<div class="ed-msg ok">No problems. The transform writes ' + esc(g.file) + '.plAudioGraph.</div>';
+    lastIssues.forEach(function (i) { h += '<div class="ed-msg ' + (i.k === 'bad' ? 'bad' : '') + '">' + esc(i.m) + '</div>'; });
+    h += '</div>';
+    $('side').innerHTML = h;
+    $('side').querySelectorAll('[data-k]').forEach(function (inp) {
+      inp.addEventListener('change', function () {
+        var nn = nodeById(sel), def = DEFS[nn.t].ins.filter(function (i) { return i[0] === inp.dataset.k; })[0];
+        nn.v[inp.dataset.k] = def[1] === 'clip' ? inp.value : +inp.value; render();
+      });
+    });
+  }
+
+  // ---------- palette ----------
+  function renderPalette() {
+    var q = $('palSearch').value.trim().toLowerCase(), cats = {};
+    Object.keys(DEFS).forEach(function (k) { if (k === 'Graph Inputs' || k === 'Graph Outputs') return; if (q && k.toLowerCase().indexOf(q) < 0 && DEFS[k].cat.toLowerCase().indexOf(q) < 0) return; (cats[DEFS[k].cat] = cats[DEFS[k].cat] || []).push(k); });
+    var h = '';
+    Object.keys(cats).forEach(function (c) { h += '<div class="pal-cat">' + c + '</div>'; cats[c].forEach(function (k) { h += '<button class="pal-item" type="button" data-t="' + esc(k) + '">' + esc(k) + ' <small>' + DEFS[k].cost + ' µs</small></button>'; }); });
+    $('palList').innerHTML = h || '<span style="color:#7d838d;padding:6px">No match</span>';
+  }
+  $('palSearch').addEventListener('input', renderPalette);
+  $('palList').addEventListener('click', function (e) {
+    var b = e.target.closest('.pal-item'); if (!b) return;
+    var cv = $('cv'), id = 'n' + (++seq);
+    g.nodes.push(N(id, b.dataset.t, Math.min(860, cv.scrollLeft + 60 + (seq % 5) * 18), Math.min(480, cv.scrollTop + 40 + (seq % 5) * 18)));
+    sel = id; render();
+  });
+  $('agArrange').addEventListener('click', function () {
+    var order = topo(); if (!order) { flash('Arrange needs a graph without cycles.', 'bad'); return; }
+    var depth = {}; order.forEach(function (id) { depth[id] = 0; g.wires.forEach(function (w) { if (w[2] === id) depth[id] = Math.max(depth[id], (depth[w[0]] || 0) + 1); }); });
+    var col = {}; order.forEach(function (id) { var d = depth[id], n = nodeById(id); col[d] = col[d] || 8; n.x = 12 + d * 170; n.y = col[d]; col[d] += 40 + 19 * (pinsOf(n).ins.length + pinsOf(n).outs.length); });
+    render();
+  });
+
+  // ---------- live values (control-rate evaluation, mirrors the engine's float ops) ----------
+  var evalCache = {};
+  function inVal(n, name) {
+    var w = g.wires.filter(function (x) { return x[2] === n.id && x[3] === name; })[0];
+    if (w) return evalOut(nodeById(w[0]), w[1]);
+    var d = DEFS[n.t].ins.filter(function (i) { return i[0] === name; })[0];
+    return (name in n.v) ? n.v[name] : d ? d[2] : 0;
+  }
+  function evalOut(n, pin) {
+    if (!n) return 0;
+    var k = n.id + '|' + pin; if (k in evalCache) return evalCache[k];
+    var v = null, now = actx ? actx.currentTime : 0;
+    switch (n.t) {
+      case 'Graph Inputs': v = inVals[pin]; break;
+      case 'Map Range': var x = inVal(n, 'Value'), a = inVal(n, 'In Min'), b = inVal(n, 'In Max'); v = inVal(n, 'Out Min') + (Math.max(0, Math.min(1, (x - a) / ((b - a) || 1)))) * (inVal(n, 'Out Max') - inVal(n, 'Out Min')); break;
+      case 'Multiply (Float)': v = inVal(n, 'A') * inVal(n, 'B'); break;
+      case 'Smooth': v = inVal(n, 'In'); break;
+      case 'Random Float': v = live.rnd; break;
+      case 'AD Envelope': var t0 = live.trigAt['On Play']; if (t0 == null) { v = 0; break; } var t = now - t0, at = inVal(n, 'Attack'), dc = inVal(n, 'Decay'); v = t < at ? t / at : Math.max(0, 1 - (t - at) / dc); break;
+    }
+    evalCache[k] = v; return v;
+  }
+  function paintValues() {
+    evalCache = {};
+    cvi.querySelectorAll('.val').forEach(function (s) {
+      if (!playing) { s.textContent = ''; return; }
+      var p = s.dataset.val.split('|'), n = nodeById(p[0]); if (!n) return;
+      var t = pinType(n, 'o', p[1]); if (t !== 'float' && t !== 'int') { s.textContent = ''; return; }
+      var v = evalOut(n, p[1]); if (v == null) { s.textContent = ''; return; }
+      s.textContent = Math.abs(v) >= 100 ? Math.round(v) : (+v).toFixed(2);
+    });
+  }
+
+  // ---------- audition (Web Audio stand-in for the engine renderer) ----------
+  var actx = null, master = null, an = null, voice = null;
+  function ensureCtx() {
+    if (actx) return true;
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { flash('Web Audio is not available in this browser.', 'bad'); return false; }
+    master = actx.createGain(); master.gain.value = 0.5; an = actx.createAnalyser(); an.fftSize = 1024; master.connect(an); an.connect(actx.destination);
+    return true;
+  }
+  function noiseBuf(sec) { var b = actx.createBuffer(1, Math.floor(actx.sampleRate * sec), actx.sampleRate), d = b.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+  function nodeV(id, k, dflt) { var n = nodeById(id); return n && (k in n.v) ? n.v[k] : dflt; }
+  var VOICES = {
+    laser: function () {
+      return {
+        trig: function () {
+          var t = actx.currentTime, p = inVals.Pitch, br = inVals.Brightness, o = actx.createOscillator(), f = actx.createBiquadFilter(), a = actx.createGain();
+          o.type = 'sawtooth'; var hi = nodeV('map', 'Out Max', 2200) * p, lo = nodeV('map', 'Out Min', 180) * p, dec = nodeV('env', 'Decay', 0.25);
+          o.frequency.setValueAtTime(hi, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, lo), t + dec);
+          f.type = 'lowpass'; f.frequency.value = nodeV('bmap', 'Out Min', 500) + br * (nodeV('bmap', 'Out Max', 8000) - nodeV('bmap', 'Out Min', 500));
+          a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(0.8, t + 0.004); a.gain.exponentialRampToValueAtTime(0.001, t + nodeV('aenv', 'D', 0.32));
+          o.connect(f); f.connect(a); a.connect(master); o.start(t); o.stop(t + 0.5);
+        }, set: function () {}, stop: function () {}
+      };
+    },
+    engine: function () {
+      var o1 = actx.createOscillator(), o2 = actx.createOscillator(), g1 = actx.createGain(), g2 = actx.createGain(), f = actx.createBiquadFilter(), out = actx.createGain();
+      o1.type = 'sawtooth'; o2.type = 'square'; g2.gain.value = nodeV('mix', 'Gain 2', 0.5) * 0.5; f.type = 'lowpass'; out.gain.value = Math.pow(10, nodeV('g', 'Gain (dB)', -12) / 20) * 1.6;
+      o1.connect(g1); o2.connect(g2); g1.connect(f); g2.connect(f); f.connect(out); out.connect(master);
+      function upd() {
+        var t = actx.currentTime, r = inVals.RPM, l = inVals.Load, hz = 40 + Math.max(0, Math.min(1, (r - 800) / 6200)) * 190;
+        o1.frequency.setTargetAtTime(hz, t, nodeV('sm', 'Time', 0.08) / 3); o2.frequency.setTargetAtTime(hz * nodeV('half', 'B', 0.5), t, nodeV('sm', 'Time', 0.08) / 3);
+        f.frequency.setTargetAtTime(nodeV('lmap', 'Out Min', 400) + l * (nodeV('lmap', 'Out Max', 3200) - nodeV('lmap', 'Out Min', 400)), t, 0.03);
+      }
+      upd(); o1.start(); o2.start();
+      return { trig: function () {}, set: upd, stop: function () { var t = actx.currentTime; out.gain.setTargetAtTime(0, t, 0.03); o1.stop(t + 0.2); o2.stop(t + 0.2); } };
+    },
+    foot: function () {
+      return {
+        trig: function () {
+          var t = actx.currentTime, s = inVals.Surface | 0, src = actx.createBufferSource(), bp = actx.createBiquadFilter(), hp = actx.createBiquadFilter(), a = actx.createGain();
+          src.buffer = noiseBuf(0.25); src.playbackRate.value = Math.pow(2, live.rnd / 12);
+          bp.type = 'bandpass'; bp.frequency.value = [700, 2200, 3800][s]; bp.Q.value = [0.8, 1.4, 9][s];
+          hp.type = 'highpass'; hp.frequency.value = nodeV('hp', 'Cutoff', 120);
+          a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime([1.4, 1.1, 0.9][s], t + 0.004); a.gain.exponentialRampToValueAtTime(0.001, t + [0.12, 0.09, 0.22][s]);
+          src.connect(bp); bp.connect(hp); hp.connect(a); a.connect(master); src.start(t); src.stop(t + 0.25);
+        }, set: function () {}, stop: function () {}
+      };
+    }
+  };
+  function renderAud() {
+    var h = '<button class="ed-btn" type="button" id="audPlay">' + (playing ? '■ Stop' : '▶ Play') + '</button>';
+    g.inputs.forEach(function (i) {
+      if (i.t === 'trig') h += '<button class="ed-btn trig" type="button" data-trig="' + esc(i.n) + '"' + (playing ? '' : ' disabled') + '>◆ ' + esc(i.n) + '</button>';
+      else if (i.en) h += '<label>' + esc(i.n) + ' <select data-in="' + esc(i.n) + '">' + i.en.map(function (o, ix) { return '<option value="' + ix + '"' + (ix == inVals[i.n] ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></label>';
+      else h += '<label>' + esc(i.n) + ' <input type="range" data-in="' + esc(i.n) + '" min="' + i.min + '" max="' + i.max + '" step="' + i.step + '" value="' + inVals[i.n] + '"><output>' + inVals[i.n] + '</output></label>';
+    });
+    h += '<span style="color:#7d838d;font-size:11.5px;flex-basis:100%">Plays through the "Audio Event" audition context and the project\'s audition mixer. ' + (cur === 'engine' ? 'Looping graph: Play starts it, Stop runs the stop fade.' : 'Play arms the voice; fire On Play for each hit.') + '</span>';
+    $('aud').innerHTML = h;
+    $('audPlay').addEventListener('click', togglePlay);
+    $('aud').querySelectorAll('[data-trig]').forEach(function (b) { b.addEventListener('click', function () { fire(b.dataset.trig); }); });
+    $('aud').querySelectorAll('[data-in]').forEach(function (inp) {
+      inp.addEventListener('input', function () { inVals[inp.dataset.in] = +inp.value; var o = inp.parentNode.querySelector('output'); if (o) o.textContent = inp.value; if (voice) voice.set(); });
+    });
+  }
+  function fire(name) {
+    if (!voice) return;
+    live.trigAt[name] = actx.currentTime; live.rnd = Math.random() * 2 - 1;
+    voice.trig(name);
+    var pins = cvi.querySelectorAll('.pin.trig[data-dir="o"][data-pin="' + name + '"]');
+    pins.forEach(function (p) { p.style.boxShadow = '0 0 0 4px rgba(242,193,78,.6)'; setTimeout(function () { p.style.boxShadow = ''; }, 160); });
+  }
+  function togglePlay() {
+    if (playing) { if (voice) voice.stop(); voice = null; playing = false; }
+    else {
+      if (!ensureCtx()) return; if (actx.state === 'suspended') actx.resume();
+      if (lastIssues.some(function (i) { return i.k === 'bad'; })) { flash('Fix the errors first: an uncompiled graph cannot be auditioned.', 'bad'); return; }
+      voice = VOICES[cur](); playing = true; if (cur !== 'engine') fire('On Play');
+    }
+    renderAud(); drawWires();
+  }
+  var scope = $("agScope"), sg = scope.getContext('2d'), buf = new Float32Array(1024);
+  function tick() {
+    sg.fillStyle = '#141518'; sg.fillRect(0, 0, scope.width, scope.height);
+    sg.strokeStyle = '#2c2e33'; sg.beginPath(); sg.moveTo(0, scope.height / 2); sg.lineTo(scope.width, scope.height / 2); sg.stroke();
+    if (an) {
+      an.getFloatTimeDomainData(buf); var pk = 0;
+      sg.strokeStyle = '#0bdeb3'; sg.lineWidth = 2; sg.beginPath();
+      for (var i = 0; i < buf.length; i++) { var x = i / buf.length * scope.width, y = scope.height / 2 - buf[i] * scope.height * 0.45; if (i) sg.lineTo(x, y); else sg.moveTo(x, y); pk = Math.max(pk, Math.abs(buf[i])); }
+      sg.stroke(); $('audDb').textContent = pk > 1e-5 ? (20 * Math.log10(pk)).toFixed(1) + ' dB peak' : '−∞ dB';
+    }
+    if (playing) paintValues();
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- preset + profiler tabs ----------
+  var presetOv = {};
+  function renderPreset() {
+    var h = '<div class="ed-msg ok">' + esc(g.file) + '_Heavy.plAudioGraphPresetAsset inherits <b>' + esc(g.file) + '</b>. The graph is read-only here; a preset changes input defaults and clip tables only.</div>';
+    h += '<table class="ed-tbl"><thead><tr><th>Input</th><th>Type</th><th>Parent default</th><th>Override</th><th>Preset value</th></tr></thead><tbody>';
+    g.inputs.forEach(function (i) {
+      if (i.t === 'trig') return;
+      var ov = presetOv[i.n], pv = ov != null ? ov : i.def;
+      h += '<tr><td>' + esc(i.n) + '</td><td><span class="ty" style="--c:' + COL[i.t] + '">' + i.t + '</span></td><td class="n">' + (i.en ? i.en[i.def] : i.def) + '</td><td><input type="checkbox" data-ov="' + esc(i.n) + '"' + (ov != null ? ' checked' : '') + '></td><td>' +
+        (i.en ? '<select data-pv="' + esc(i.n) + '"' + (ov == null ? ' disabled' : '') + '>' + i.en.map(function (o, ix) { return '<option value="' + ix + '"' + (ix == pv ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>'
+          : '<input type="number" step="any" data-pv="' + esc(i.n) + '" value="' + pv + '"' + (ov == null ? ' disabled' : '') + '>') + '</td></tr>';
+    });
+    var clips = g.nodes.filter(function (n) { return DEFS[n.t].ins.some(function (i) { return i[1] === 'clip'; }); });
+    h += '</tbody></table>';
+    if (clips.length) h += '<div class="ed-msg">Clip table overrides: Select Clip · Metal → <code>fs_metal_heavy[6]</code> (example of a cheap surface variant).</div>';
+    var n = Object.keys(presetOv).length;
+    h += '<span style="color:#7d838d">' + n + ' override' + (n === 1 ? '' : 's') + '. Editing the parent graph never requires the preset to be re-saved.</span>';
+    $('presetSheet').innerHTML = h;
+    $('presetSheet').querySelectorAll('[data-ov]').forEach(function (c) { c.addEventListener('change', function () { var i = g.inputs.filter(function (x) { return x.n === c.dataset.ov; })[0]; if (c.checked) presetOv[i.n] = i.def; else delete presetOv[i.n]; renderPreset(); }); });
+    $('presetSheet').querySelectorAll('[data-pv]').forEach(function (c) { c.addEventListener('change', function () { presetOv[c.dataset.pv] = +c.value; }); });
+  }
+  var profVoices = 24;
+  function renderProf() {
+    var blocksPerSec = 48000 / 256, rows = g.nodes.slice().sort(function (a, b) { return DEFS[b.t].cost - DEFS[a.t].cost; });
+    var per = g.cost || 0, pct = per * blocksPerSec / 1e6 * 100 * profVoices, budget = 2.0;
+    var h = '<label style="display:flex;gap:10px;align-items:center;color:#9da3ad">Graph voices <input type="range" id="profV" min="1" max="64" value="' + profVoices + '" style="accent-color:#0bdeb3"><b style="color:#e6e8eb;font-family:Consolas,monospace">' + profVoices + '</b><span>(cap 32 desktop · 12 mobile)</span></label>';
+    h += '<div style="display:grid;gap:4px"><div style="display:flex;justify-content:space-between;color:#9da3ad"><span>' + esc(g.file) + ' · all voices</span><b style="font-family:Consolas,monospace;color:#e6e8eb">' + pct.toFixed(3) + ' % of one core · budget ' + budget.toFixed(1) + ' %</b></div><div class="ed-bar"><i class="' + (pct > budget ? 'bad' : pct > budget * 0.7 ? 'warn' : '') + '" style="width:' + Math.min(100, pct / budget * 100) + '%"></i></div></div>';
+    if (profVoices > 32) h += '<div class="ed-msg">Over the desktop cap: ' + (profVoices - 32) + ' voices would be suspended (virtual) by the voice manager.</div>';
+    h += '<table class="ed-tbl"><thead><tr><th>Node</th><th>Category</th><th style="text-align:right">µs / block</th><th style="text-align:right">× voices</th><th style="text-align:right">% core</th></tr></thead><tbody>';
+    rows.forEach(function (n) { var c = DEFS[n.t].cost; h += '<tr><td>' + esc(n.t) + '</td><td>' + DEFS[n.t].cat + '</td><td class="n">' + c.toFixed(2) + '</td><td class="n">' + (c * profVoices).toFixed(1) + '</td><td class="n">' + (c * blocksPerSec / 1e6 * 100 * profVoices).toFixed(3) + '</td></tr>'; });
+    h += '</tbody></table><span style="color:#7d838d">Estimate from the compiled cost table; the live view (G5) shows measured time next to it. Runaway guard: an instance over 4× its estimate for 8 callbacks is muted and logged as GraphOverBudget.</span>';
+    $('profSheet').innerHTML = h;
+    $('profV').addEventListener('input', function (e) { profVoices = +e.target.value; renderProf(); });
+  }
+
+  document.querySelectorAll('#ag .ed-tab').forEach(function (t) {
+    t.addEventListener('click', function () {
+      document.querySelectorAll('#ag .ed-tab').forEach(function (x) { x.setAttribute('aria-selected', x === t ? 'true' : 'false'); });
+      document.querySelectorAll('#ag .ed-pane').forEach(function (p) { p.classList.toggle('on', p.id === t.dataset.pane); });
+      if (t.dataset.pane === 'pPreset') renderPreset(); if (t.dataset.pane === 'pProf') renderProf(); if (t.dataset.pane === 'pGraph') drawWires();
+    });
+  });
+
+  function load(k) {
+    if (playing) { if (voice) voice.stop(); voice = null; playing = false; }
+    cur = k; g = clone(SAMPLES[k]); sel = null; pend = null; presetOv = {}; inVals = {}; live = { trigAt: {}, rnd: 0 };
+    g.inputs.forEach(function (i) { if (i.t !== 'trig') inVals[i.n] = i.def; });
+    $('agTitle').textContent = 'Audio Graph · ' + g.file + '.plAudioGraphAsset'; $('agIface').textContent = g.iface;
+    render(); renderAud();
+    var on = document.querySelector('#ag .ed-tab[aria-selected="true"]').dataset.pane; if (on === 'pPreset') renderPreset(); if (on === 'pProf') renderProf();
+  }
+  $('agSample').addEventListener('change', function (e) { load(e.target.value); });
+  renderPalette(); load('laser'); requestAnimationFrame(tick);
+
+  // ---------- decisions ----------
+  var picks = {}, out = $('answerText');
+  document.querySelectorAll('.dec').forEach(function (d) {
+    d.querySelectorAll('.opt').forEach(function (b) {
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', function () {
+        d.querySelectorAll('.opt').forEach(function (o) { o.setAttribute('aria-pressed', 'false'); });
+        b.setAttribute('aria-pressed', 'true'); picks[d.dataset.id] = b.textContent.trim();
+        var lines = []; document.querySelectorAll('.dec').forEach(function (x) { if (picks[x.dataset.id]) lines.push(x.dataset.id + ': ' + picks[x.dataset.id]); });
+        out.value = lines.join('\n');
+      });
+    });
+  });
+  $('copyBtn').addEventListener('click', function () {
+    var done = function () { var c = $('copied'); c.hidden = false; setTimeout(function () { c.hidden = true; }, 1500); };
+    try { navigator.clipboard.writeText(out.value).then(done, function () { out.select(); }); } catch (e) { out.select(); }
+  });
+})();
+</script>
+</body>
+</html>

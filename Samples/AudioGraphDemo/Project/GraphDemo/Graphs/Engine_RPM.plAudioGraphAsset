@@ -1,0 +1,651 @@
+HeaderV2
+{
+o
+{
+	Uuid %id{u4{17326645321604510878,5825185154400868420}}
+	s %t{"plAssetDocumentInfo"}
+	u3 %v{2}
+	s %n{"Header"}
+	p
+	{
+		s %AssetType{"Audio Graph"}
+		VarArray %Dependencies{}
+		Uuid %DocumentID{u4{17326645321604510878,5825185154400868420}}
+		u4 %Hash{11575283580155915483}
+		VarArray %MetaInfo
+		{
+			Uuid{u4{9186149437897201801,6868975616037621334}}
+		}
+		VarArray %Outputs{}
+		VarArray %PackageDeps
+		{
+			s{"{ 786dfbbf-bf8d-4771-bfcd-edde67812509 }"}
+		}
+		VarArray %References{}
+	}
+}
+o
+{
+	Uuid %id{u4{9186149437897201801,6868975616037621334}}
+	s %t{"plAudioGraphAssetMetaInfo"}
+	u3 %v{1}
+	p
+	{
+		VarArray %InputDefaults
+		{
+			f{0x0080BB44}
+			f{0x9A99993E}
+			f{0x0000803F}
+		}
+		VarArray %InputNames
+		{
+			s{"RPM"}
+			s{"Load"}
+			s{"Demo Sweep"}
+		}
+		VarArray %InputTypes
+		{
+			s{"Float"}
+			s{"Float"}
+			s{"Bool"}
+		}
+		b %OneShot{0}
+		b %Stereo{0}
+	}
+}
+}
+Objects
+{
+o
+{
+	Uuid %id{u4{12288287184245875624,5975186801186544237}}
+	s %t{"plAudioGraphInputProperty"}
+	u3 %v{1}
+	p
+	{
+		s %Name{"RPM"}
+		s %Type{"plAudioGraphInputKind::Float"}
+		f %Default{0x0080BB44}
+		f %Min{0x00004844}
+		f %Max{0x00C0DA45}
+	}
+}
+o
+{
+	Uuid %id{u4{17717418923696127616,5978878067817890041}}
+	s %t{"plAudioGraphInputProperty"}
+	u3 %v{1}
+	p
+	{
+		s %Name{"Load"}
+		s %Type{"plAudioGraphInputKind::Float"}
+		f %Default{0x9A99993E}
+		f %Min{0}
+		f %Max{0x0000803F}
+	}
+}
+o
+{
+	Uuid %id{u4{17568431159237846680,6156385168220037285}}
+	s %t{"plAudioGraphInputProperty"}
+	u3 %v{1}
+	p
+	{
+		s %Name{"Demo Sweep"}
+		s %Type{"plAudioGraphInputKind::Bool"}
+		f %Default{0x0000803F}
+		f %Min{0}
+		f %Max{0x0000803F}
+	}
+}
+o
+{
+	Uuid %id{u4{10653096692513219471,6242331809339580633}}
+	s %t{"plAudioGraphInputsNode"}
+	u3 %v{1}
+	p
+	{
+		VarArray %Inputs
+		{
+			Uuid{u4{12288287184245875624,5975186801186544237}}
+			Uuid{u4{17717418923696127616,5978878067817890041}}
+			Uuid{u4{17568431159237846680,6156385168220037285}}
+		}
+		Vec2 %Node::Pos{f{0,0}}
+	}
+}
+o
+{
+	Uuid %id{u4{9759049239778755748,6311086104656560723}}
+	s %t{"plAudioGraphNode_LFO"}
+	u3 %v{1}
+	p
+	{
+		f %Rate{0x8FC2F53D}
+		s %Shape{"plAudioGraphEnum_LFO_Shape::Triangle"}
+		f %Depth{0x00C04145}
+		f %Offset{0x00C07345}
+		Vec2 %Node::Pos{f{0x00008243,0x0000F0C2}}
+	}
+}
+o
+{
+	Uuid %id{u4{11142099801136212121,6309695566476403051}}
+	s %t{"plAudioGraphNode_SelectFloat"}
+	u3 %v{1}
+	p
+	{
+		Vec2 %Node::Pos{f{0x00000744,0x0000A0C1}}
+	}
+}
+o
+{
+	Uuid %id{u4{12004739997416937135,6830460467196849351}}
+	s %t{"plAudioGraphNode_Smooth"}
+	u3 %v{1}
+	p
+	{
+		f %Time{0x9A99193E}
+		Vec2 %Node::Pos{f{0x00004844,0x0000A0C1}}
+	}
+}
+o
+{
+	Uuid %id{u4{17384362920784307373,6533149135811985756}}
+	s %t{"plAudioGraphNode_MapRange"}
+	u3 %v{1}
+	p
+	{
+		f %'In Min'{0x00004844}
+		f %'In Max'{0x00C0DA45}
+		f %'Out Min'{0x0000F041}
+		f %'Out Max'{0x00005C43}
+		Vec2 %Node::Pos{f{0x00808444,0x0000F0C2}}
+	}
+}
+o
+{
+	Uuid %id{u4{10636053755783867531,6456999000889979628}}
+	s %t{"plAudioGraphNode_MapRange"}
+	u3 %v{1}
+	p
+	{
+		f %'In Min'{0x00004844}
+		f %'In Max'{0x00C0DA45}
+		f %'Out Min'{0x000040C1}
+		f %'Out Max'{0x00004041}
+		Vec2 %Node::Pos{f{0x00808444,0x00002043}}
+	}
+}
+o
+{
+	Uuid %id{u4{9469649083616421257,6802298904730571854}}
+	s %t{"plAudioGraphNode_Oscillator"}
+	u3 %v{1}
+	p
+	{
+		s %Shape{"plAudioGraphEnum_Oscillator_Shape::Saw"}
+		Vec2 %Node::Pos{f{0x0080A744,0x000020C3}}
+	}
+}
+o
+{
+	Uuid %id{u4{12031529876410244020,6220762143939337237}}
+	s %t{"plAudioGraphNode_MultiplyFloat"}
+	u3 %v{1}
+	p
+	{
+		f %B{0x0000003F}
+		Vec2 %Node::Pos{f{0x0080A744,0x0000A0C1}}
+	}
+}
+o
+{
+	Uuid %id{u4{1598995852007801482,6306262520341864155}}
+	s %t{"plAudioGraphNode_Oscillator"}
+	u3 %v{1}
+	p
+	{
+		s %Shape{"plAudioGraphEnum_Oscillator_Shape::Square"}
+		Vec2 %Node::Pos{f{0x0000C844,0x000020C2}}
+	}
+}
+o
+{
+	Uuid %id{u4{193951108708487043,6436839454252917872}}
+	s %t{"plAudioGraphNode_ClipPlayer"}
+	u3 %v{1}
+	p
+	{
+		s %Clip{"{ 786dfbbf-bf8d-4771-bfcd-edde67812509 }"}
+		b %Loop{1}
+		Vec2 %Node::Pos{f{0x0080A744,0x00002043}}
+	}
+}
+o
+{
+	Uuid %id{u4{2330186551459910298,6397146413979394408}}
+	s %t{"plAudioGraphNode_Mixer"}
+	u3 %v{1}
+	p
+	{
+		f %'Gain 1'{0x0000003F}
+		f %'Gain 2'{0x9A99993E}
+		f %'Gain 3'{0x9A99193F}
+		Vec2 %Node::Pos{f{0x0080E844,0x000020C2}}
+	}
+}
+o
+{
+	Uuid %id{u4{17825804162703559859,6150913224867014170}}
+	s %t{"plAudioGraphNode_MapRange"}
+	u3 %v{1}
+	p
+	{
+		f %'Out Min'{0x00001644}
+		f %'Out Max'{0x00007A45}
+		Vec2 %Node::Pos{f{0x0000C844,0x0000B443}}
+	}
+}
+o
+{
+	Uuid %id{u4{5842907640787168913,6562644871862858474}}
+	s %t{"plAudioGraphNode_MapRange"}
+	u3 %v{1}
+	p
+	{
+		f %'Out Min'{0}
+		f %'Out Max'{0x00009041}
+		Vec2 %Node::Pos{f{0x0080E844,0x0000B443}}
+	}
+}
+o
+{
+	Uuid %id{u4{12705457238033360061,6179521424510791004}}
+	s %t{"plAudioGraphNode_Filter"}
+	u3 %v{1}
+	p
+	{
+		s %Type{"plAudioGraphEnum_Filter_Type::LowPass"}
+		f %Q{0xCDCC8C3F}
+		Vec2 %Node::Pos{f{0x00800445,0x000020C2}}
+	}
+}
+o
+{
+	Uuid %id{u4{10275395766814819225,5871967770724844643}}
+	s %t{"plAudioGraphNode_Distortion"}
+	u3 %v{1}
+	p
+	{
+		s %Mode{"plAudioGraphEnum_Distortion_Mode::SoftClip"}
+		f %Mix{0x3333333F}
+		f %Output{0x0000C0C0}
+		Vec2 %Node::Pos{f{0x00C01445,0x000020C2}}
+	}
+}
+o
+{
+	Uuid %id{u4{1403820776544353950,6304576351901586597}}
+	s %t{"plAudioGraphNode_Limiter"}
+	u3 %v{1}
+	p
+	{
+		f %Ceiling{0x000040C0}
+		Vec2 %Node::Pos{f{0x00002545,0x000020C2}}
+	}
+}
+o
+{
+	Uuid %id{u4{12312500526950385553,6598060759388696957}}
+	s %t{"plAudioGraphOutputsNode"}
+	u3 %v{1}
+	p
+	{
+		b %OneShot{0}
+		b %Stereo{0}
+		Vec2 %Node::Pos{f{0x00403545,0x000020C2}}
+	}
+}
+o
+{
+	Uuid %id{u4{13366798294520574338,6782838038397809958}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{10653096692513219471,6242331809339580633}}
+		s %SourcePin{"Demo Sweep"}
+		Uuid %Target{u4{11142099801136212121,6309695566476403051}}
+		s %TargetPin{"Index"}
+	}
+}
+o
+{
+	Uuid %id{u4{2966518284350565291,6865336050472439378}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{10653096692513219471,6242331809339580633}}
+		s %SourcePin{"RPM"}
+		Uuid %Target{u4{11142099801136212121,6309695566476403051}}
+		s %TargetPin{"Value 0"}
+	}
+}
+o
+{
+	Uuid %id{u4{1637496787850206642,6173552546783620285}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{9759049239778755748,6311086104656560723}}
+		s %SourcePin{"Value"}
+		Uuid %Target{u4{11142099801136212121,6309695566476403051}}
+		s %TargetPin{"Value 1"}
+	}
+}
+o
+{
+	Uuid %id{u4{16953094372174956718,6888149446826003585}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{11142099801136212121,6309695566476403051}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{12004739997416937135,6830460467196849351}}
+		s %TargetPin{"In"}
+	}
+}
+o
+{
+	Uuid %id{u4{6450918245247714718,6088819008966242419}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{12004739997416937135,6830460467196849351}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{17384362920784307373,6533149135811985756}}
+		s %TargetPin{"Value"}
+	}
+}
+o
+{
+	Uuid %id{u4{17171955409150821270,6819180162811227789}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{12004739997416937135,6830460467196849351}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{10636053755783867531,6456999000889979628}}
+		s %TargetPin{"Value"}
+	}
+}
+o
+{
+	Uuid %id{u4{14399953863626326186,6235828798437459179}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{17384362920784307373,6533149135811985756}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{9469649083616421257,6802298904730571854}}
+		s %TargetPin{"Frequency"}
+	}
+}
+o
+{
+	Uuid %id{u4{2423482697197824440,6720694812023099657}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{17384362920784307373,6533149135811985756}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{12031529876410244020,6220762143939337237}}
+		s %TargetPin{"A"}
+	}
+}
+o
+{
+	Uuid %id{u4{2488087935343117193,5834596180107505524}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{12031529876410244020,6220762143939337237}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{1598995852007801482,6306262520341864155}}
+		s %TargetPin{"Frequency"}
+	}
+}
+o
+{
+	Uuid %id{u4{3088889718006772880,6154733938961768871}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{10653096692513219471,6242331809339580633}}
+		s %SourcePin{"On Play"}
+		Uuid %Target{u4{193951108708487043,6436839454252917872}}
+		s %TargetPin{"Play"}
+	}
+}
+o
+{
+	Uuid %id{u4{4273325811090789033,6220784994313060747}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{10636053755783867531,6456999000889979628}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{193951108708487043,6436839454252917872}}
+		s %TargetPin{"Pitch"}
+	}
+}
+o
+{
+	Uuid %id{u4{12065995854812588473,5799098106461697442}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{9469649083616421257,6802298904730571854}}
+		s %SourcePin{"Audio"}
+		Uuid %Target{u4{2330186551459910298,6397146413979394408}}
+		s %TargetPin{"In 1"}
+	}
+}
+o
+{
+	Uuid %id{u4{4950614079808527496,6703177876000131124}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{1598995852007801482,6306262520341864155}}
+		s %SourcePin{"Audio"}
+		Uuid %Target{u4{2330186551459910298,6397146413979394408}}
+		s %TargetPin{"In 2"}
+	}
+}
+o
+{
+	Uuid %id{u4{16426778896308847522,6619842104288944723}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{193951108708487043,6436839454252917872}}
+		s %SourcePin{"Audio"}
+		Uuid %Target{u4{2330186551459910298,6397146413979394408}}
+		s %TargetPin{"In 3"}
+	}
+}
+o
+{
+	Uuid %id{u4{12772011001766138809,5986704127606866904}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{10653096692513219471,6242331809339580633}}
+		s %SourcePin{"Load"}
+		Uuid %Target{u4{17825804162703559859,6150913224867014170}}
+		s %TargetPin{"Value"}
+	}
+}
+o
+{
+	Uuid %id{u4{2186804836083147163,6593435625700385929}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{10653096692513219471,6242331809339580633}}
+		s %SourcePin{"Load"}
+		Uuid %Target{u4{5842907640787168913,6562644871862858474}}
+		s %TargetPin{"Value"}
+	}
+}
+o
+{
+	Uuid %id{u4{15007524404698176159,6543973617004087546}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{2330186551459910298,6397146413979394408}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{12705457238033360061,6179521424510791004}}
+		s %TargetPin{"In"}
+	}
+}
+o
+{
+	Uuid %id{u4{8541481935502369428,6350236834286724879}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{17825804162703559859,6150913224867014170}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{12705457238033360061,6179521424510791004}}
+		s %TargetPin{"Cutoff"}
+	}
+}
+o
+{
+	Uuid %id{u4{1769571430728173957,5791696008397443926}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{12705457238033360061,6179521424510791004}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{10275395766814819225,5871967770724844643}}
+		s %TargetPin{"In"}
+	}
+}
+o
+{
+	Uuid %id{u4{12650507503177272458,5788782560628204086}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{5842907640787168913,6562644871862858474}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{10275395766814819225,5871967770724844643}}
+		s %TargetPin{"Drive"}
+	}
+}
+o
+{
+	Uuid %id{u4{1903755798828325798,6775044028803082382}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{10275395766814819225,5871967770724844643}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{1403820776544353950,6304576351901586597}}
+		s %TargetPin{"In"}
+	}
+}
+o
+{
+	Uuid %id{u4{16496814278144816021,5907450813243406939}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{1403820776544353950,6304576351901586597}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{12312500526950385553,6598060759388696957}}
+		s %TargetPin{"Out"}
+	}
+}
+o
+{
+	Uuid %id{u4{18096612296587978288,6449934965513159559}}
+	s %t{"plDocumentRoot"}
+	u3 %v{1}
+	s %n{"ObjectTree"}
+	p
+	{
+		VarArray %Children
+		{
+			Uuid{u4{10653096692513219471,6242331809339580633}}
+			Uuid{u4{9759049239778755748,6311086104656560723}}
+			Uuid{u4{11142099801136212121,6309695566476403051}}
+			Uuid{u4{12004739997416937135,6830460467196849351}}
+			Uuid{u4{17384362920784307373,6533149135811985756}}
+			Uuid{u4{10636053755783867531,6456999000889979628}}
+			Uuid{u4{9469649083616421257,6802298904730571854}}
+			Uuid{u4{12031529876410244020,6220762143939337237}}
+			Uuid{u4{1598995852007801482,6306262520341864155}}
+			Uuid{u4{193951108708487043,6436839454252917872}}
+			Uuid{u4{2330186551459910298,6397146413979394408}}
+			Uuid{u4{17825804162703559859,6150913224867014170}}
+			Uuid{u4{5842907640787168913,6562644871862858474}}
+			Uuid{u4{12705457238033360061,6179521424510791004}}
+			Uuid{u4{10275395766814819225,5871967770724844643}}
+			Uuid{u4{1403820776544353950,6304576351901586597}}
+			Uuid{u4{12312500526950385553,6598060759388696957}}
+			Uuid{u4{13366798294520574338,6782838038397809958}}
+			Uuid{u4{2966518284350565291,6865336050472439378}}
+			Uuid{u4{1637496787850206642,6173552546783620285}}
+			Uuid{u4{16953094372174956718,6888149446826003585}}
+			Uuid{u4{6450918245247714718,6088819008966242419}}
+			Uuid{u4{17171955409150821270,6819180162811227789}}
+			Uuid{u4{14399953863626326186,6235828798437459179}}
+			Uuid{u4{2423482697197824440,6720694812023099657}}
+			Uuid{u4{2488087935343117193,5834596180107505524}}
+			Uuid{u4{3088889718006772880,6154733938961768871}}
+			Uuid{u4{4273325811090789033,6220784994313060747}}
+			Uuid{u4{12065995854812588473,5799098106461697442}}
+			Uuid{u4{4950614079808527496,6703177876000131124}}
+			Uuid{u4{16426778896308847522,6619842104288944723}}
+			Uuid{u4{12772011001766138809,5986704127606866904}}
+			Uuid{u4{2186804836083147163,6593435625700385929}}
+			Uuid{u4{15007524404698176159,6543973617004087546}}
+			Uuid{u4{8541481935502369428,6350236834286724879}}
+			Uuid{u4{1769571430728173957,5791696008397443926}}
+			Uuid{u4{12650507503177272458,5788782560628204086}}
+			Uuid{u4{1903755798828325798,6775044028803082382}}
+			Uuid{u4{16496814278144816021,5907450813243406939}}
+		}
+	}
+}
+}
+Types
+{
+}
