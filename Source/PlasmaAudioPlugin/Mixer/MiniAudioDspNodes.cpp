@@ -850,6 +850,10 @@ static void plMaFilterNodeProcess(ma_node* pNodeBase, const float** ppFramesIn, 
   {
     case plMaFilterNode::Type::LowPass:
       ma_lpf_process_pcm_frames(&pNode->m_Lpf, ppFramesOut[0], ppFramesIn[0], uiFrames);
+
+      // an inaudible cutoff: the output is the input, without the filter's ringing on attacks
+      if (pNode->m_fPassThroughAboveHz > 0.0f && BitsToFloat(pNode->m_iFrequencyBits) >= pNode->m_fPassThroughAboveHz)
+        plMaPassThrough(ppFramesIn, ppFramesOut, uiFrames, pNode->m_uiChannels);
       break;
     case plMaFilterNode::Type::HighPass:
       ma_hpf_process_pcm_frames(&pNode->m_Hpf, ppFramesOut[0], ppFramesIn[0], uiFrames);
@@ -871,6 +875,7 @@ static ma_node_vtable g_plMaFilterNodeVTable = {plMaFilterNodeProcess, nullptr, 
 plResult plMiniAudioDsp::InitFilterNode(ma_engine* pEngine, plMaFilterNode* pNode, plMaFilterNode::Type type, plUInt32 uiMaxOrder, float fFrequency, plUInt32 uiOrder, float fGainDb, float fQ, const ma_allocation_callbacks* pCallbacks)
 {
   pNode->m_bValid = false;
+  pNode->m_fPassThroughAboveHz = 0.0f;
   pNode->m_eType = type;
   pNode->m_uiChannels = ma_engine_get_channels(pEngine);
   pNode->m_uiSampleRate = ma_engine_get_sample_rate(pEngine);

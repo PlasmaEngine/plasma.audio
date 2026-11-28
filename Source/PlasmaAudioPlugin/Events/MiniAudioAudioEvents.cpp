@@ -1308,6 +1308,8 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
   // the occlusion filter's cutoff follows the occlusion through atomics the device thread applies (plMaFilterNode)
   if (plMiniAudioDsp::InitFilterNode(m_pEngine, &voice.m_OcclusionFilter, plMaFilterNode::Type::LowPass, 2, GetOcclusionCutoff(), 2, 0.0f, 1.0f, &m_pEngine->allocationCallbacks).Succeeded())
   {
+    // unoccluded (20 kHz and up) the voice passes unfiltered, so an attack keeps its first sample
+    voice.m_OcclusionFilter.m_fPassThroughAboveHz = 20000.0f;
     voice.m_bOcclusionLpfValid = true;
     ma_node_attach_output_bus(pCurrent, 0, reinterpret_cast<ma_node*>(&voice.m_OcclusionFilter), 0);
     pCurrent = reinterpret_cast<ma_node*>(&voice.m_OcclusionFilter);
@@ -1859,7 +1861,21 @@ void plPlasmaAudioEventInstance::Stop(bool bImmediate, plAudioStopReason::Enum r
     else
     {
       ma_data_source_set_looping(voice.m_pInner, false);
-      ma_sound_stop_with_fade_in_milliseconds(&voice.m_Sound, static_cast<ma_uint64>(fadeOut.GetMilliseconds()));
+
+      // The voice's source fades its data to silence and ends at uiNow + the fade, frame-exact; the voice is released
+      // when it reaches the end. Not miniaudio's stop time: a node is silent for the whole chunk its stop time falls
+      // in, which cuts the fade short.
+      const ma_uint64 uiFadeFrames = plMath::Max<ma_uint64>(ToFrames(fadeOut), 1);
+      const ma_uint64 uiEnd = uiNow + uiFadeFrames;
+      if (voice.m_bSourceValid)
+      {
+        if (voice.m_uiEndFrame == 0 || voice.m_uiEndFrame > uiEnd)
+          SetVoiceEnd(voice, uiEnd, uiFadeFrames);
+      }
+      else
+      {
+        ma_sound_stop_with_fade_in_pcm_frames(&voice.m_Sound, uiFadeFrames);
+      }
     }
   }
 

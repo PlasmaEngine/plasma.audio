@@ -5,6 +5,7 @@
 #include <EditorFramework/Assets/AssetCurator.h>
 #include <EditorPluginPlasmaAudio/EventAsset/AudioEventAsset.h>
 #include <Foundation/IO/FileSystem/FileReader.h>
+#include <Foundation/Serialization/GraphPatch.h>
 #include <Foundation/Utilities/AssetFileHeader.h>
 #include <GuiFoundation/PropertyGrid/PropertyMetaState.h>
 #include <ToolsFoundation/Object/ObjectCommandAccessor.h>
@@ -111,7 +112,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAutomation, 1, plRTTIDefaultAllocato
 }
 PL_END_DYNAMIC_REFLECTED_TYPE;
 
-PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetProperties, 1, plRTTIDefaultAllocator<plAudioEventAssetProperties>)
+PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetProperties, 2, plRTTIDefaultAllocator<plAudioEventAssetProperties>)
 {
   PL_BEGIN_PROPERTIES
   {
@@ -121,8 +122,9 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetProperties, 1, plRTTIDefaultAll
     PL_MEMBER_PROPERTY("Priority", m_uiPriority)->AddAttributes(new plDefaultValueAttribute(128), new plClampValueAttribute(0, 255)),
     PL_ENUM_MEMBER_PROPERTY("VirtualMode", plAudioEventVirtualMode, m_eVirtualMode),
     PL_MEMBER_PROPERTY("Cooldown", m_fCooldown)->AddAttributes(new plGroupAttribute("Lifetime"), new plClampValueAttribute(0.0f, 60.0f), new plSuffixAttribute(" sec")),
-    PL_MEMBER_PROPERTY("FadeIn", m_fFadeIn)->AddAttributes(new plDefaultValueAttribute(0.05f), new plClampValueAttribute(0.0f, 60.0f), new plSuffixAttribute(" sec")),
-    PL_MEMBER_PROPERTY("StopFadeOut", m_fStopFadeOut)->AddAttributes(new plDefaultValueAttribute(0.1f), new plClampValueAttribute(0.0f, 60.0f), new plSuffixAttribute(" sec")),
+    // 0 = an instant start and an instant cut-off when the event stops; a duration fades in or out over that long
+    PL_MEMBER_PROPERTY("FadeIn", m_fFadeInMs)->AddAttributes(new plDefaultValueAttribute(0.0f), new plClampValueAttribute(0.0f, 60000.0f), new plSuffixAttribute(" ms")),
+    PL_MEMBER_PROPERTY("FadeOut", m_fFadeOutMs)->AddAttributes(new plDefaultValueAttribute(0.0f), new plClampValueAttribute(0.0f, 60000.0f), new plSuffixAttribute(" ms")),
     PL_MEMBER_PROPERTY("LoopRegion", m_bLoopRegion),
     PL_MEMBER_PROPERTY("LoopStart", m_fLoopStart)->AddAttributes(new plClampValueAttribute(0.0f, 600.0f), new plSuffixAttribute(" sec")),
     PL_MEMBER_PROPERTY("LoopEnd", m_fLoopEnd)->AddAttributes(new plDefaultValueAttribute(1.0f), new plClampValueAttribute(0.0f, 600.0f), new plSuffixAttribute(" sec")),
@@ -169,6 +171,38 @@ PL_END_DYNAMIC_REFLECTED_TYPE;
 PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetDocument, 1, plRTTINoAllocator)
 PL_END_DYNAMIC_REFLECTED_TYPE;
 // clang-format on
+
+/// Version 1 had FadeIn and StopFadeOut in seconds; version 2 has FadeIn and FadeOut in milliseconds. Events keep the
+/// fades they had.
+class plAudioEventAssetPropertiesPatch_1_2 : public plGraphPatch
+{
+public:
+  plAudioEventAssetPropertiesPatch_1_2()
+    : plGraphPatch("plAudioEventAssetProperties", 2)
+  {
+  }
+
+  virtual void Patch(plGraphPatchContext& ref_context, plAbstractObjectGraph* pGraph, plAbstractObjectNode* pNode) const override
+  {
+    PL_IGNORE_UNUSED(ref_context);
+    PL_IGNORE_UNUSED(pGraph);
+
+    // version 1 wrote both values; a missing one had the version 1 default (0 s in, 0.1 s out)
+    float fFadeInSeconds = 0.0f;
+    float fStopFadeOutSeconds = 0.1f;
+    if (const auto* pProp = pNode->FindProperty("FadeIn"))
+      fFadeInSeconds = pProp->m_Value.ConvertTo<float>();
+    if (const auto* pProp = pNode->FindProperty("StopFadeOut"))
+      fStopFadeOutSeconds = pProp->m_Value.ConvertTo<float>();
+
+    pNode->RemoveProperty("FadeIn");
+    pNode->RemoveProperty("StopFadeOut");
+    pNode->AddProperty("FadeIn", fFadeInSeconds * 1000.0f);
+    pNode->AddProperty("FadeOut", fStopFadeOutSeconds * 1000.0f);
+  }
+};
+
+plAudioEventAssetPropertiesPatch_1_2 g_plAudioEventAssetPropertiesPatch_1_2;
 
 void plAudioEventAssetProperties::PropertyMetaStateEventHandler(plPropertyMetaStateEvent& e)
 {
@@ -550,8 +584,8 @@ plStatus plAudioEventAssetDocument::BuildEventDesc(plAudioEventDesc& out_desc) c
   desc.m_uiPriority = pProp->m_uiPriority;
   desc.m_eVirtualMode = static_cast<plAudioEventVirtualMode::Enum>(pProp->m_eVirtualMode.GetValue());
   desc.m_Cooldown = plTime::MakeFromSeconds(pProp->m_fCooldown);
-  desc.m_FadeIn = plTime::MakeFromSeconds(pProp->m_fFadeIn);
-  desc.m_StopFadeOut = plTime::MakeFromSeconds(pProp->m_fStopFadeOut);
+  desc.m_FadeIn = plTime::MakeFromMilliseconds(plMath::Max(pProp->m_fFadeInMs, 0.0f));
+  desc.m_StopFadeOut = plTime::MakeFromMilliseconds(plMath::Max(pProp->m_fFadeOutMs, 0.0f));
   desc.m_bLoopRegion = pProp->m_bLoopRegion;
   desc.m_LoopStart = plTime::MakeFromSeconds(plMath::Min(pProp->m_fLoopStart, pProp->m_fLoopEnd));
   desc.m_LoopEnd = plTime::MakeFromSeconds(plMath::Max(pProp->m_fLoopStart, pProp->m_fLoopEnd));

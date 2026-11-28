@@ -143,8 +143,8 @@ public:
 
   // lifetime
   float m_fCooldown = 0.0f;    // seconds
-  float m_fFadeIn = 0.05f;     // seconds; new events fade in, so they never start with a click at full level
-  float m_fStopFadeOut = 0.1f; // seconds
+  float m_fFadeInMs = 0.0f;  ///< 0 = an instant start
+  float m_fFadeOutMs = 0.0f; ///< when the event stops; 0 = an instant cut-off
   bool m_bLoopRegion = false;
   float m_fLoopStart = 0.0f; // seconds
   float m_fLoopEnd = 1.0f;   // seconds

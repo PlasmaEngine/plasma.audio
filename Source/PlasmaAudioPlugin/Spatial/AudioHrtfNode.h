@@ -42,7 +42,7 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfTier
 /// makes a voice louder.
 ///
 /// Level: the Full tier applies the set's loudness gain and Lite and Pan are equal power, so every tier is as loud as
-/// miniaudio's panning, and a new voice fades in over StartFadeSeconds.
+/// miniaudio's panning. A new voice starts at full level on its first frame: fades are the event's Fade In and Fade Out.
 ///
 /// Every buffer is allocated by plMiniAudioHrtf::PrepareNode(); processing does not allocate. The set must stay valid
 /// while the node is prepared.
@@ -56,7 +56,6 @@ struct plMaHrtfNode
   static constexpr float DirectionThresholdCos = 0.99985f; ///< about 1 degree: smaller moves keep the response
   static constexpr float NearFieldDistance = 1.0f;          ///< m: the near-field cues start here
   static constexpr float NearFieldClosest = 0.15f;          ///< m: and are full here
-  static constexpr float StartFadeSeconds = 0.01f;          ///< a new voice fades in over this long
 
   ma_node_base m_Base; // must be first
   plUInt32 m_uiChannels = 2;
@@ -108,8 +107,6 @@ struct plMaHrtfNode
   plVec3 m_vAppliedDirection = plVec3(1, 0, 0);
 
   float m_fFullGain = 1.0f;          ///< the set's loudness gain (plAudioHrtfSet::GetLoudnessGain), for the Full tier
-  plUInt32 m_uiStartFadeFrames = 480; ///< StartFadeSeconds at the set's rate
-  plUInt32 m_uiStartFadeLeft = 0;     ///< frames of the start fade-in still to go
   float m_fDelay[2] = {0.0f, 0.0f}; ///< the interaural delays, frames
   float m_fEarGain[2] = {1.0f, 1.0f};
   float m_fShadowCoeff[2] = {0.0f, 0.0f}; ///< Lite: one-pole low pass per ear (0 = open)

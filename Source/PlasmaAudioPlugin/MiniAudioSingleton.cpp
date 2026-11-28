@@ -186,11 +186,6 @@ void plMiniAudioSingleton::Startup()
 
   ApplyPlatformConfig();
 
-  // the output starts silent and fades in over PlasmaAudio.SuspendFadeMs, so the first sounds do not start at full level
-  m_fSwitchGain = 0.0f;
-  m_bSwitchFadingOut = false;
-  m_bSwitchFadingIn = true;
-
   if (InitContext().Failed())
     return;
 

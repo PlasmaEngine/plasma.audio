@@ -57,13 +57,14 @@ o
 {
 	Uuid %id{u4{11634051340505152406,5507942000896209770}}
 	s %t{"plAudioEventAssetProperties"}
-	u3 %v{1}
+	u3 %v{2}
 	p
 	{
 		VarArray %Automations{}
 		f %Cooldown{0}
 		f %DopplerFactor{0}
-		f %FadeIn{0xCDCC4C3D}
+		f %FadeIn{0}
+		f %FadeOut{0}
 		VarArray %Instruments
 		{
 			Uuid{u4{15344058583021735866,4990967417433460786}}
@@ -80,7 +81,6 @@ o
 		f %Rolloff{0x0000803F}
 		b %Spatialize{1}
 		s %Stealing{"plAudioEventStealingMode::Oldest"}
-		f %StopFadeOut{0xCDCCCC3D}
 		s %VirtualMode{"plAudioEventVirtualMode::Resume"}
 	}
 }
@@ -174,7 +174,7 @@ o
 		s %PluginName{"plEditorPluginPlasmaAudio"}
 		VarArray %Properties{}
 		s %TypeName{"plAudioEventAssetProperties"}
-		u3 %TypeVersion{1}
+		u3 %TypeVersion{2}
 	}
 }
 o

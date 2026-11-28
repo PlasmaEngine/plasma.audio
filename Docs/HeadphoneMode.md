@@ -45,9 +45,9 @@ Headphone mode is never louder than speakers:
 
 - **Same level as panning.** Every tier plays as loud as miniaudio's panning, averaged over all directions: the Full tier applies the set's loudness gain (measured from its responses, so imported sets match too), and Lite and Pan are equal power. Switching between headphones and speakers does not jump in level.
 - **Near field shapes, never boosts.** Close sources change the difference between the ears; only the distance curve makes them louder.
-- **Fades.** The output fades in when it starts (`PlasmaAudio.SuspendFadeMs`), and every new HRTF voice fades in over 10 ms.
+- **No automatic fades.** A sound starts at full level on its first sample and stops at once. Each Audio Event sets its own **Fade In (ms)** and **Fade Out (ms)** (the second applies when the event is stopped). Both default to 0, which means an instant start and an instant cut-off.
 - **Safety limiter.** While headphone mode renders, a limiter keeps the output under -1 dBFS, so a pile of loud voices never reaches the ears at full scale. In a balanced mix it never acts. `PlasmaAudio.HeadphoneLimiter` turns it off.
-- **Safe defaults for new events.** A new Audio Event's instrument starts at -12 dB (0.25), and the event fades in over 50 ms. Raise them once the level is right. Existing events keep their settings.
+- **Safe defaults for new events.** A new Audio Event's instrument starts at -12 dB (0.25). Raise it once the level is right. Existing events keep their settings.
 
 ### The head: measured or parametric
 

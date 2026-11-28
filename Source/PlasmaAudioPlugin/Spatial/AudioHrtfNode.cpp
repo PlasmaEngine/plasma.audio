@@ -326,15 +326,6 @@ namespace
       if (p->m_uiFadeLeft > 0)
         --p->m_uiFadeLeft;
 
-      // a new voice fades in, so nothing starts at full level with a click
-      if (p->m_uiStartFadeLeft > 0)
-      {
-        const float fStart = 1.0f - static_cast<float>(p->m_uiStartFadeLeft) / p->m_uiStartFadeFrames;
-        fOut[0] *= fStart;
-        fOut[1] *= fStart;
-        --p->m_uiStartFadeLeft;
-      }
-
       float* pFrame = pOutput + i * uiChannels;
       if (uiChannels == 1)
       {
@@ -387,7 +378,6 @@ plResult plMiniAudioHrtf::PrepareNode(plMaHrtfNode* pNode, const plAudioHrtfSet*
   pNode->m_uiIrLength = plMath::Clamp(uiIrLength, 1u, pSet->GetIrLength());
   pNode->m_uiLatency = plMaHrtfNode::BlockSize + 1;
   pNode->m_fFullGain = pSet->GetLoudnessGain();
-  pNode->m_uiStartFadeFrames = plMath::Max(1u, static_cast<plUInt32>(plMaHrtfNode::StartFadeSeconds * pNode->m_uiSampleRate));
 
   if (pNode->m_Convolver.Configure(plMaHrtfNode::BlockSize, pNode->m_uiIrLength, 2).Failed())
     return PL_FAILURE;
@@ -484,7 +474,6 @@ void plMiniAudioHrtf::ResetNode(plMaHrtfNode* pNode)
   pNode->m_fShadowState[0] = pNode->m_fShadowState[1] = 0.0f;
   pNode->m_fNearState[0] = pNode->m_fNearState[1] = 0.0f;
   pNode->m_fNearCoeff[0] = pNode->m_fNearCoeff[1] = 0.0f;
-  pNode->m_uiStartFadeLeft = pNode->m_uiStartFadeFrames;
 
   pNode->m_fDirectionX.store(1.0f, std::memory_order_relaxed);
   pNode->m_fDirectionY.store(0.0f, std::memory_order_relaxed);

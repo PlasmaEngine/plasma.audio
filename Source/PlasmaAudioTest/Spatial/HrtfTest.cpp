@@ -893,7 +893,8 @@ PL_CREATE_SIMPLE_TEST(Hrtf, NearField)
 PL_CREATE_SIMPLE_TEST(Hrtf, Loudness)
 {
   // Headphone mode must not be louder than speakers: every tier as loud as equal-power panning over the sphere, the
-  // near field shaping the ears without adding energy, new voices fading in, and the safety limiter's ceiling held.
+  // near field shaping the ears without adding energy, new voices at full level at once, and the safety limiter's
+  // ceiling held.
   auto EnergyDb = [](const plDynamicArray<float>& left, const plDynamicArray<float>& right, plUInt32 uiBegin)
   {
     double fSum = 0.0;
@@ -961,21 +962,29 @@ PL_CREATE_SIMPLE_TEST(Hrtf, Loudness)
       PL_TEST_BOOL(fNear - fFar <= 0.5 && fNear - fFar >= -3.0); // shaped, never louder
     }
 
-    // a new voice fades in: a steady tone starts quietly after the node's latency
+    // no automatic fade: a new voice is at full level on its first sample (a steady level through the Pan tier, which
+    // only delays and scales it)
     if (uiSet == 0)
     {
-      plDynamicArray<float> tone;
-      MakeSine(tone, 4800, 1000.0f, 0.25f);
-      rig.Render(tone, Direction(30.0f), left, right);
+      plDynamicArray<float> dc;
+      dc.SetCount(4800);
+      for (float& f : dc)
+        f = 0.25f;
 
-      const plUInt32 uiStart = rig.m_Node.m_uiLatency + 8;
-      float fFirst = 0.0f, fLater = 0.0f;
-      for (plUInt32 i = uiStart; i < uiStart + 96; ++i)
-        fFirst = plMath::Max(fFirst, plMath::Max(plMath::Abs(left[i]), plMath::Abs(right[i])));
-      for (plUInt32 i = 2400; i < 4800; ++i)
-        fLater = plMath::Max(fLater, plMath::Max(plMath::Abs(left[i]), plMath::Abs(right[i])));
-      HrtfReport("Hrtf/Loudness: start fade: first 2 ms peak %.3f, later %.3f", fFirst, fLater);
-      PL_TEST_BOOL(fFirst < 0.5f * fLater);
+      rig.SetTier(plAudioHrtfTier::Pan);
+      rig.Render(dc, Direction(30.0f), left, right);
+      rig.SetTier(plAudioHrtfTier::Full);
+
+      plUInt32 uiFirst = 0;
+      while (uiFirst < left.GetCount() && plMath::Abs(left[uiFirst]) < 1e-6f && plMath::Abs(right[uiFirst]) < 1e-6f)
+        ++uiFirst;
+
+      const bool bStarted = uiFirst < left.GetCount();
+      const float fFirst = bStarted ? plMath::Max(plMath::Abs(left[uiFirst]), plMath::Abs(right[uiFirst])) : 0.0f;
+      const float fLater = plMath::Max(plMath::Abs(left[4000]), plMath::Abs(right[4000]));
+      HrtfReport("Hrtf/Loudness: first sample (frame %u) %.4f, steady %.4f", uiFirst, fFirst, fLater);
+      PL_TEST_BOOL(bStarted);
+      PL_TEST_BOOL(fFirst >= 0.99f * fLater);
     }
   }
 
