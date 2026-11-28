@@ -187,7 +187,7 @@ footer { color: var(--muted); font-size: 13px; }
     <div class="logo"><img src="https://plasmagameengine.com/wp-content/uploads/2025/06/MixlogoBig-scaled.png" alt="Plasma"></div>
     <div class="chips">
       <span class="chip warn">Plan · awaiting sign-off</span>
-      <span class="chip ok">Built locally · 45 nodes · samples</span>
+      <span class="chip ok">Built · 49 nodes · samples · in review</span>
       <span class="chip">Package · plasma.audio</span>
       <span class="chip">Builds on PLASM-120 HRTF</span>
       <span class="chip">Est. 51 d · MVP 23 d</span>
@@ -356,20 +356,22 @@ footer { color: var(--muted); font-size: 13px; }
   </section>
 
   <section class="panel" id="nodes2">
-    <h2><small>4b · Node library, expanded (PLASM-308 follow-up, 28 Nov)</small>45 node types: what is built, and the next tier</h2>
+    <h2><small>4b · Node library, expanded (PLASM-308 follow-up, 28 Nov)</small>49 node types: what is built, and the next tier</h2>
     <p>The MVP above left a thin designer library. The list was expanded with a priority tier per node. <span class="tag mvp">min</span> nodes are built and tested on <code>t3/PLASM-308-audio-graph</code>. <span class="tag mod">next</span> nodes are planned and not built. Most suggested nodes map onto nodes that already exist; those are listed too, so nothing is built twice.</p>
     <div class="tablebox"><table>
       <thead><tr><th>Category</th><th>Node</th><th>Tier</th><th>Status</th><th>What it does</th></tr></thead>
       <tbody>
         <tr><td>Interface</td><td>Graph Inputs · Graph Outputs · Graph Event</td><td><span class="tag mvp">min</span></td><td>built</td><td>Parameter and trigger inputs (On Play, On Stop), what the graph plays and when it ends, named messages to the game.</td></tr>
         <tr><td>Sources</td><td>Clip Player · Random Clip · Select Clip · Oscillator · Noise</td><td><span class="tag mvp">min</span></td><td>built</td><td>Wave player (loop, pitch, start time), playlist picks, choose by index, sine/saw/square/triangle, white/pink noise.</td></tr>
-        <tr><td></td><td>Granular / Random-Segment Player · Wavetable</td><td><span class="tag mod">next</span></td><td>planned</td><td>A random start time on Clip Player covers the simple random-segment case today.</td></tr>
+        <tr><td></td><td>Granular Player (random-segment player)</td><td><span class="tag mod">next</span></td><td><b>new, built</b></td><td>Short faded grains from anywhere in a clip: Position with jitter, Grain Size, Density, Pitch with jitter, Hann/Triangle/Trapezoid fades; up to 32 grains. It reads the decoded PCM, so its clip must be decompressed on load ("Why silent?" says so otherwise).</td></tr>
+        <tr><td></td><td>Wavetable</td><td><span class="tag mod">next</span></td><td>planned</td><td></td></tr>
         <tr><td>Filters</td><td>Filter · Smooth</td><td><span class="tag mvp">min</span></td><td>built</td><td>Low, high and band pass, notch, shelves and peak (EQ bands); value glide.</td></tr>
         <tr><td></td><td>State Variable Filter · 3-band EQ</td><td><span class="tag mod">next</span></td><td>planned</td><td>Three Filter nodes cover a 3-band EQ today.</td></tr>
         <tr><td>Dynamics</td><td>Compressor · Limiter · Envelope Follower</td><td><span class="tag mvp">min</span></td><td><b>new, built</b></td><td>Threshold/ratio/attack/release/makeup with an optional key input (ducking); ceiling limiter; audio level as a value.</td></tr>
         <tr><td>Effects</td><td>Delay</td><td><span class="tag mvp">min</span></td><td>built</td><td>Feedback echo with a time that can move.</td></tr>
         <tr><td></td><td>Distortion · Chorus</td><td><span class="tag mvp">min</span></td><td><b>new, built</b></td><td>Soft clip, hard clip or fold with drive and mix; swept short delay.</td></tr>
-        <tr><td></td><td>Reverb · Bitcrusher · Pitch Shifter · Convolution</td><td><span class="tag mod">next</span></td><td>planned</td><td>Reverb is usually better as a bus send (next row). Convolution needs the HRTF branch's FFT.</td></tr>
+        <tr><td></td><td>Reverb · Pitch Shifter</td><td><span class="tag mod">next</span></td><td><b>new, built</b></td><td>Reverb: eight damped combs into four allpasses per side after a pre-delay (0..250 ms); Room Size, Damping, Width, Mix; stereo out, mono or stereo in. Pitch Shifter: two crossfaded taps through a 10..100 ms window, ±24 semitones plus cents, the length unchanged; 0 semitones passes the sound untouched. A per-voice reverb costs more than a bus send: use it for tails that belong to one sound.</td></tr>
+        <tr><td></td><td>Bitcrusher · Convolution</td><td><span class="tag mod">next</span></td><td>planned</td><td>Convolution needs the HRTF branch's FFT.</td></tr>
         <tr><td>Mixing and routing</td><td>Mixer · Gain · Pan · Multiply (Audio) · Float to Audio</td><td><span class="tag mvp">min</span></td><td>built</td><td>Four-input mix, dB gain, equal-power pan, VCA/ring mod, value to signal.</td></tr>
         <tr><td></td><td>Crossfade · Switch (Audio) · Select (Float)</td><td><span class="tag mvp">min</span></td><td><b>new, built</b></td><td>Equal-power A/B blend; one of four sounds or values by index.</td></tr>
         <tr><td></td><td>Bus Send</td><td><span class="tag mod">next</span></td><td>planned</td><td>Needs a second route from the graph voice to an aux bus in the voice chain; the event's Send Level automation does this per event today.</td></tr>
@@ -381,27 +383,31 @@ footer { color: var(--muted); font-size: 13px; }
         <tr><td>Triggers</td><td>Trigger Repeat · Delay · Random · Any · Counter</td><td><span class="tag mvp">min</span></td><td>built</td><td>Loop/metronome, delay trigger, chance, merge, every n-th. On Finished is a pin on Clip Player and Graph Outputs.</td></tr>
         <tr><td></td><td>Trigger Sequence · Trigger Once · Threshold Trigger</td><td><span class="tag mvp">min</span></td><td><b>new, built</b></td><td>Round-robin to four outputs; first trigger until reset; a value crossing a level fires Rising or Falling.</td></tr>
         <tr><td></td><td>Trigger Gate · Bool to Trigger</td><td><span class="tag mod">next</span></td><td>planned</td><td>Compare plus Threshold Trigger covers both for now.</td></tr>
-        <tr><td>Composition</td><td>Subgraph node · Presets</td><td><span class="tag mod">next</span></td><td>planned (G6)</td><td>As in the phases below.</td></tr>
+        <tr><td>Composition</td><td>Subgraph</td><td><span class="tag mod">next</span></td><td><b>new, built</b></td><td>Another Audio Graph asset as a node: its inputs become the node's input pins, Out, Out R and On Finished its outputs. The compiler inlines it (no runtime cost of its own); a graph that contains itself, directly or through others, is an error, as is nesting deeper than 8. The picked graph is a transform dependency, so editing it transforms the graphs that use it.</td></tr>
+        <tr><td></td><td>Presets</td><td><span class="tag mod">next</span></td><td>planned (G6)</td><td>As in the phases below.</td></tr>
       </tbody>
     </table></div>
     <div class="cols">
-      <div class="card key"><span class="k">Counts</span>27 node types before the follow-up, 18 new min-tier types, <b>45</b> in total. Every one is in the editor's palette, because the editor builds its node types from the runtime registry.</div>
-      <div class="card"><span class="k">Tests</span>The AudioGraphNodes group covers the new nodes: Maths; LFO and Envelope Follower; Dynamics (the compressor brings a 12 dB overshoot down to about -9 dB, the limiter holds its ceiling); Routing and Triggers. All pass.</div>
+      <div class="card key"><span class="k">Counts</span>27 node types before the follow-up, 18 new min-tier types, then 4 next-tier types (Reverb, Granular Player, Pitch Shifter, Subgraph): <b>49</b> in total. Every one is in the editor's palette, because the editor builds its node types from the runtime registry.</div>
+      <div class="card"><span class="k">Estimate, next tier</span>About 5.5 days for the four: Reverb 1, Granular Player 1.5, Pitch Shifter 0.75, Subgraph 2.25 (compiler inlining and cycle checks, the editor's pins from the picked asset, the transform dependency). That takes the G7 node library from 7 to about 3.5 days left (Wavetable, Sample &amp; Hold, State Variable Filter, Bitcrusher, Convolution, Curve), and the G6 subgraph work out of G6. The total stays about 51 days.</div>
+      <div class="card"><span class="k">Tests</span>The AudioGraphNodes group covers the new nodes: Maths; LFO and Envelope Follower; Dynamics (the compressor brings a 12 dB overshoot down to about -9 dB, the limiter holds its ceiling); Routing and Triggers. The AudioGraphNextTier group covers the next tier: Reverb (room 0.9 rings about 35× louder than room 0.2 in the 0.5–1 s tail, Mix 0 is the dry sound, pre-delay is silent until it ends, clamped values, width), Pitch Shifter (±12 and +24 semitones by zero crossings, 0 is untouched, 100 cents = 1 semitone), Granular Player (pitch, seeded jitter, Stop, out-of-range values, no clip), and Subgraph (default, set and wired inputs, inner On Play, Out R of a mono graph, two levels; self and indirect cycles, missing graph, unknown input, inner errors, depth limit). All pass.</div>
       <div class="card"><span class="k">Also changed</span>Event parameters the game sets on an entity (RTPC components, SetEventParameter) now carry over to events that start on it later. Before, an RTPC component's initial value was lost because it is sent before the event plays.</div>
     </div>
   </section>
 
   <section class="panel" id="samples">
-    <h2><small>4c · Sample content</small>Five sample graphs, their events and a demo scene</h2>
+    <h2><small>4c · Sample content</small>Six sample graphs, five events and a demo scene</h2>
     <p>The graphs are defined once, as data, in <code>Samples/AudioGraphDemo/Graphs.json</code> in the package. <code>Utilities/GenerateAudioGraphSamples.py</code> turns them into editor assets in a project, and the <code>AudioGraphNodes · Samples</code> test compiles and renders the same file offline. The demo copy is in <code>C:\PlasmaWT\graphdemo\PlasmaAudioTest\GraphDemo</code>, and a copy is checked in under <code>Samples/AudioGraphDemo/Project/GraphDemo</code>.</p>
     <div class="tablebox"><table>
       <thead><tr><th>Graph</th><th>What it shows</th><th>Inputs</th><th>Ops</th><th>Offline render (4 s)</th></tr></thead>
       <tbody>
-        <tr><td class="k">Footstep_Layered</td><td>Random Clip takes with Random Float pitch and level, layered with a band-passed noise scuff; Select (Float) picks the scuff tone; Limiter.</td><td>Surface (Int 0..2)</td><td class="n">13</td><td>one-shot, ends at 15025 frames, peak 0.32</td></tr>
+        <tr><td class="k">Footstep_Layered</td><td>Random Clip takes with a random level and a random pitch through a <b>Pitch Shifter</b> (each step keeps its length), layered with a band-passed noise scuff; Select (Float) picks the scuff tone; Limiter.</td><td>Surface (Int 0..2)</td><td class="n">14</td><td>one-shot, ends at 16000 frames, peak 0.30</td></tr>
         <tr><td class="k">Engine_RPM</td><td>Saw and sub oscillators plus a Hum110 loop follow RPM (Map Range, Smooth); Load opens a Filter and drives Distortion; Demo Sweep switches RPM to an LFO; Limiter.</td><td>RPM, Load, Demo Sweep</td><td class="n">15</td><td>looping, peak 0.54</td></tr>
-        <tr><td class="k">Weapon_Shot</td><td>Pitch-dropping sine thump (Semitones to Ratio, Lerp, AD), noise crack and clip body with random pitch and level; envelope-swept low-pass tail, slapback Delay, Compressor; Trigger Delay ends it.</td><td>(On Play)</td><td class="n">23</td><td>one-shot, ends at 1 s, peak 0.89</td></tr>
-        <tr><td class="k">Ambience_Crossfade</td><td>Pink-noise wind with LFO gusts in cutoff and level; a chorused Hum110/Tone440 bed; Crossfade by Intensity; random chirps (Trigger Repeat, Trigger Random, Random Float, ADSR).</td><td>Intensity (0..1)</td><td class="n">18</td><td>looping, peak 0.71</td></tr>
+        <tr><td class="k">Weapon_Shot</td><td>Pitch-dropping sine thump (Semitones to Ratio, Lerp, AD), noise crack and clip body with random pitch and level; envelope-swept low-pass tail, slapback Delay, Compressor, a short room <b>Reverb</b>; Trigger Delay ends it.</td><td>(On Play)</td><td class="n">24</td><td>one-shot, ends at 1 s, peak 0.74</td></tr>
+        <tr><td class="k">Ambience_Crossfade</td><td>Pink-noise wind with LFO gusts in cutoff and level; a chorused Hum110/Tone440 bed with a <b>Granular Player</b> texture of Hum110; Crossfade by Intensity; chirps from Bird_Chirps as a <b>Subgraph</b>, with Intensity wired to its Chance; a hall <b>Reverb</b> over everything.</td><td>Intensity (0..1)</td><td class="n">20</td><td>looping, peak 0.71</td></tr>
+        <tr><td class="k">Bird_Chirps</td><td>Random high chirps (Trigger Repeat, Trigger Random on the Chance input, Random Float, ADSR). No event of its own: only played as a Subgraph.</td><td>Chance (0..1)</td><td class="n">6</td><td>looping, peak 1.0 (alone)</td></tr>
         <tr><td class="k">UI_Click</td><td>A 40 ms sine blip at the Variant's pitch plus an 8 ms high-passed noise tick.</td><td>Variant (Int 0..3)</td><td class="n">9</td><td>one-shot, ends at 41 ms, peak 0.93</td></tr>
+        <tr><td></td><td colspan="4">Ops of Ambience_Crossfade count the inlined Bird_Chirps nodes (the Subgraph node itself compiles to nothing).</td></tr>
       </tbody>
     </table></div>
     <ul>
@@ -624,7 +630,7 @@ footer { color: var(--muted); font-size: 13px; }
     <div class="phase mvp"><div class="id">G4</div><div class="body"><b>Graph editor</b><div class="exit">Document and node manager on <code>plVisualGraphObjectManager</code>, pin colours and rules, palette templates with converters, Interface panel, Details, validation chip, audition strip with scope, the event deck graph entry, copy/paste, the metadata hash, and the MCP check. <b>Exit:</b> the three sample graphs are built in the editor and auditioned, and the captures are on the sign-off (window runs only with your OK). The MVP leaves out the event-deck inspector bindings UI (defaults only) and copy/paste (1 d).</div></div><div class="est">7 d<br>MVP 6</div></div>
     <div class="phase"><div class="id">G5</div><div class="body"><b>Live debugging + profiler</b><div class="exit">Snapshot v5, probe ring, live values on pins, wire scopes, trigger flashes, picking a voice in the game, the Graphs tab, cost estimate against the measured cost.</div></div><div class="est">4 d</div></div>
     <div class="phase"><div class="id">G6</div><div class="body"><b>Interfaces, presets, subgraphs</b><div class="exit">The Preset asset and tab, clip table overrides, subgraph nodes with breadcrumbs, the interface library (Source, One-Shot, Spatial), and input renames propagating to events.</div></div><div class="est">5 d</div></div>
-    <div class="phase"><div class="id">G7</div><div class="body"><b>Node library v2</b><div class="exit">Granular, wavetable, sample &amp; hold, state variable filter, compressor/limiter, reverb, chorus/flanger, wave shaper, bitcrusher, convolution (HRTF convolver), envelope follower, Curve, crossfade, and the rest of the trigger nodes.</div></div><div class="est">7 d</div></div>
+    <div class="phase"><div class="id">G7</div><div class="body"><b>Node library v2</b><div class="exit">Built so far: granular, pitch shifter, compressor/limiter, reverb, chorus, distortion, envelope follower, crossfade and the min-tier trigger nodes (section 4b). Left: wavetable, sample &amp; hold, state variable filter, bitcrusher, convolution (HRTF convolver), Curve.</div></div><div class="est">7 d<br>3.5 left</div></div>
     <div class="phase"><div class="id">G8</div><div class="body"><b>Performance pass</b><div class="exit">SSE/NEON kernels, op fusion, pool tuning, per-platform caps (desktop, mobile, Quest), GraphPerf budgets enforced, an Android check through the existing package export.</div></div><div class="est">4 d</div></div>
     <div class="phase"><div class="id">G9</div><div class="body"><b>Docs, samples, regression, release</b><div class="exit">Manual pages (package <code>Docs/</code>), sample graphs in a sample project, full regression and package check, version bump. Nothing is published without your go.</div></div><div class="est">4 d</div></div>
     <div class="est-total">
