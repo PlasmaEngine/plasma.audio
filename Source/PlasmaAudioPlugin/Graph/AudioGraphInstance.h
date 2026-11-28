@@ -28,6 +28,8 @@ struct plAudioGraphOpContext
   }
 
   const float* AudioIn(plUInt32 uiPin) const;
+  /// \brief False when no wire feeds the audio input (it reads silence).
+  bool IsAudioWired(plUInt32 uiPin) const { return m_pOp->m_Inputs[uiPin] != 0; }
   float* AudioOut(plUInt32 uiPin) const;
   const plAudioGraphTriggers& TriggersIn(plUInt32 uiPin) const;
   plAudioGraphTriggers& TriggersOut(plUInt32 uiPin) const;
@@ -56,6 +58,7 @@ struct plAudioGraphProblem
     ClipMissing = 1 << 0,    ///< a clip it should play is not loaded or does not exist
     ClipStreamed = 1 << 1,   ///< a streamed clip: graphs play resident clips only
     NoClip = 1 << 2,         ///< told to play without a clip
+    ClipNotDecoded = 1 << 3, ///< the Granular Player reads anywhere in a clip: it needs one decompressed on load
   };
 };
 

@@ -1757,6 +1757,425 @@ namespace
   void SemitonesProcess(plAudioGraphOpContext& ctx) { ctx.SetOut(0, plMath::Pow(2.0f, ctx.FloatIn(0) / 12.0f)); }
 
   // ---------------------------------------------------------------------------------------------
+  // Reverb: eight damped feedback combs into four allpasses per channel (the right channel's lines are slightly
+  // longer, which makes the tail stereo), after a pre-delay
+  // ---------------------------------------------------------------------------------------------
+
+  const Pin s_ReverbIn[] = {
+    {"In", T::Audio},
+    {"In R", T::Audio, 0.0f, nullptr, false, "Right channel of a stereo sound; without a wire, In feeds both."},
+    {"Room Size", T::Float, 0.6f, nullptr, false, "0..1: how long the tail rings."},
+    {"Damping", T::Float, 0.4f, nullptr, false, "0..1: how quickly the highs die away in the tail."},
+    {"Pre-Delay", T::Float, 20.0f, nullptr, false, "Milliseconds before the tail starts (0..250)."},
+    {"Width", T::Float, 1.0f, nullptr, false, "0 = the same tail on both sides, 1 = a wide stereo tail."},
+    {"Mix", T::Float, 0.3f, nullptr, false, "0 = dry only, 1 = reverb only."},
+  };
+  const Pin s_StereoOut[] = {
+    {"Audio", T::Audio},
+    {"Audio R", T::Audio, 0.0f, nullptr, false, "Right channel (for stereo graphs)."},
+  };
+
+  constexpr plUInt32 ReverbCombs = 8;
+  constexpr plUInt32 ReverbAllpasses = 4;
+  constexpr plUInt32 s_ReverbCombTuning[ReverbCombs] = {1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617}; // frames at 44.1 kHz
+  constexpr plUInt32 s_ReverbAllpassTuning[ReverbAllpasses] = {556, 441, 341, 225};
+  constexpr plUInt32 ReverbSpread = 23;
+  constexpr float ReverbMaxPreDelay = 0.25f;
+
+  struct ReverbLine
+  {
+    plUInt32 m_uiOffset = 0;
+    plUInt32 m_uiSize = 0;
+    plUInt32 m_uiPos = 0;
+    float m_fStore = 0.0f; ///< the comb's damping filter
+  };
+
+  struct ReverbState
+  {
+    ReverbLine m_Combs[2][ReverbCombs];
+    ReverbLine m_Allpasses[2][ReverbAllpasses];
+    plUInt32 m_uiPreSize = 0;
+    plUInt32 m_uiPreWrite = 0;
+    Ramp m_Mix;
+    // followed by the pre-delay, then every line's floats
+    float* Buffer() { return reinterpret_cast<float*>(this + 1); }
+  };
+
+  plUInt32 ReverbLength(plUInt32 uiTuning, plUInt32 uiSampleRate)
+  {
+    return plMath::Max<plUInt32>(1, static_cast<plUInt32>(static_cast<plUInt64>(uiTuning) * uiSampleRate / 44100));
+  }
+
+  plUInt32 ReverbFloats(plUInt32 uiSampleRate)
+  {
+    plUInt32 uiFloats = static_cast<plUInt32>(ReverbMaxPreDelay * static_cast<float>(uiSampleRate)) + 2;
+    for (plUInt32 c = 0; c < 2; ++c)
+    {
+      for (plUInt32 uiTuning : s_ReverbCombTuning)
+        uiFloats += ReverbLength(uiTuning + c * ReverbSpread, uiSampleRate);
+      for (plUInt32 uiTuning : s_ReverbAllpassTuning)
+        uiFloats += ReverbLength(uiTuning + c * ReverbSpread, uiSampleRate);
+    }
+    return uiFloats;
+  }
+
+  plUInt32 ReverbStateSize(const float*, plUInt32 uiSampleRate) { return sizeof(ReverbState) + ReverbFloats(uiSampleRate) * sizeof(float); }
+
+  void ReverbInit(plAudioGraphOpContext& ctx)
+  {
+    ReverbState& s = ctx.State<ReverbState>();
+    s.m_uiPreSize = static_cast<plUInt32>(ReverbMaxPreDelay * static_cast<float>(ctx.m_uiSampleRate)) + 2;
+
+    plUInt32 uiOffset = s.m_uiPreSize;
+    for (plUInt32 c = 0; c < 2; ++c)
+    {
+      for (plUInt32 i = 0; i < ReverbCombs; ++i)
+      {
+        s.m_Combs[c][i].m_uiOffset = uiOffset;
+        s.m_Combs[c][i].m_uiSize = ReverbLength(s_ReverbCombTuning[i] + c * ReverbSpread, ctx.m_uiSampleRate);
+        uiOffset += s.m_Combs[c][i].m_uiSize;
+      }
+      for (plUInt32 i = 0; i < ReverbAllpasses; ++i)
+      {
+        s.m_Allpasses[c][i].m_uiOffset = uiOffset;
+        s.m_Allpasses[c][i].m_uiSize = ReverbLength(s_ReverbAllpassTuning[i] + c * ReverbSpread, ctx.m_uiSampleRate);
+        uiOffset += s.m_Allpasses[c][i].m_uiSize;
+      }
+    }
+  }
+
+  void ReverbProcess(plAudioGraphOpContext& ctx)
+  {
+    ReverbState& s = ctx.State<ReverbState>();
+    float* pBuf = s.Buffer();
+    const float* pInL = ctx.AudioIn(0);
+    const bool bStereoIn = ctx.IsAudioWired(1);
+    const float* pInR = bStereoIn ? ctx.AudioIn(1) : pInL;
+    float* pOutL = ctx.AudioOut(0);
+    float* pOutR = ctx.AudioOut(1);
+
+    const float fFeedback = 0.7f + 0.28f * plMath::Clamp(ctx.FloatIn(2), 0.0f, 1.0f);
+    const float fDamp = 0.4f * plMath::Clamp(ctx.FloatIn(3), 0.0f, 1.0f);
+    const plUInt32 uiPreDelay = plMath::Min(static_cast<plUInt32>(plMath::Clamp(ctx.FloatIn(4), 0.0f, ReverbMaxPreDelay * 1000.0f) * 0.001f * static_cast<float>(ctx.m_uiSampleRate)), s.m_uiPreSize - 1);
+    const float fWidth = plMath::Clamp(ctx.FloatIn(5), 0.0f, 1.0f);
+    const float fWet1 = 3.0f * (fWidth * 0.5f + 0.5f); // 3 = the tail's make-up gain after the 0.015 input gain
+    const float fWet2 = 3.0f * ((1.0f - fWidth) * 0.5f);
+
+    float fMix, fMixStep;
+    s.m_Mix.Begin(plMath::Clamp(ctx.FloatIn(6), 0.0f, 1.0f), ctx.m_uiFrames, fMix, fMixStep);
+
+    for (plUInt32 f = 0; f < ctx.m_uiFrames; ++f, fMix += fMixStep)
+    {
+      // pre-delay, on the mono sum
+      pBuf[s.m_uiPreWrite] = bStereoIn ? 0.5f * (pInL[f] + pInR[f]) : pInL[f];
+      const plUInt32 uiRead = (s.m_uiPreWrite + s.m_uiPreSize - uiPreDelay) % s.m_uiPreSize;
+      const float fIn = pBuf[uiRead] * 0.015f;
+      s.m_uiPreWrite = (s.m_uiPreWrite + 1) % s.m_uiPreSize;
+
+      float fAcc[2] = {0.0f, 0.0f};
+      for (plUInt32 c = 0; c < 2; ++c)
+      {
+        for (ReverbLine& comb : s.m_Combs[c])
+        {
+          float& fCell = pBuf[comb.m_uiOffset + comb.m_uiPos];
+          const float fY = fCell;
+          comb.m_fStore = fY * (1.0f - fDamp) + comb.m_fStore * fDamp;
+          fCell = fIn + comb.m_fStore * fFeedback;
+          comb.m_uiPos = (comb.m_uiPos + 1 == comb.m_uiSize) ? 0 : comb.m_uiPos + 1;
+          fAcc[c] += fY;
+        }
+
+        for (ReverbLine& allpass : s.m_Allpasses[c])
+        {
+          float& fCell = pBuf[allpass.m_uiOffset + allpass.m_uiPos];
+          const float fDelayed = fCell;
+          fCell = fAcc[c] + fDelayed * 0.5f;
+          fAcc[c] = fDelayed - fAcc[c];
+          allpass.m_uiPos = (allpass.m_uiPos + 1 == allpass.m_uiSize) ? 0 : allpass.m_uiPos + 1;
+        }
+      }
+
+      const float fWetL = fAcc[0] * fWet1 + fAcc[1] * fWet2;
+      const float fWetR = fAcc[1] * fWet1 + fAcc[0] * fWet2;
+      pOutL[f] = pInL[f] * (1.0f - fMix) + fWetL * fMix;
+      pOutR[f] = pInR[f] * (1.0f - fMix) + fWetR * fMix;
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Pitch Shifter: two read taps sweep through a short delay line at the new speed, each faded in and out with a
+  // triangle so one is always quiet where it jumps back
+  // ---------------------------------------------------------------------------------------------
+
+  const Pin s_PitchShiftIn[] = {
+    {"In", T::Audio},
+    {"Semitones", T::Float, 0.0f, nullptr, false, "-24..24; 12 is an octave up. The length stays the same."},
+    {"Cents", T::Float, 0.0f, nullptr, false, "-100..100, added to Semitones."},
+    {"Window", T::Float, 50.0f, nullptr, false, "Milliseconds per splice (10..100): longer is smoother for low sounds, shorter for drums."},
+    {"Mix", T::Float, 1.0f, nullptr, false, "0 = dry only, 1 = shifted only."},
+  };
+
+  constexpr float PitchShiftMaxSeconds = 0.1f;
+
+  struct PitchShiftState
+  {
+    plUInt32 m_uiSize = 0;
+    plUInt32 m_uiWrite = 0;
+    double m_fPhase = 0.0;
+    Ramp m_Mix;
+    float* Buffer() { return reinterpret_cast<float*>(this + 1); }
+  };
+
+  plUInt32 PitchShiftStateSize(const float*, plUInt32 uiSampleRate)
+  {
+    return sizeof(PitchShiftState) + (static_cast<plUInt32>(PitchShiftMaxSeconds * static_cast<float>(uiSampleRate)) + 4) * sizeof(float);
+  }
+
+  void PitchShiftInit(plAudioGraphOpContext& ctx)
+  {
+    PitchShiftState& s = ctx.State<PitchShiftState>();
+    s.m_uiSize = static_cast<plUInt32>(PitchShiftMaxSeconds * static_cast<float>(ctx.m_uiSampleRate)) + 4;
+  }
+
+  void PitchShiftProcess(plAudioGraphOpContext& ctx)
+  {
+    PitchShiftState& s = ctx.State<PitchShiftState>();
+    float* pBuf = s.Buffer();
+    const float* pIn = ctx.AudioIn(0);
+    float* pOut = ctx.AudioOut(0);
+
+    const float fSemitones = plMath::Clamp(ctx.FloatIn(1), -24.0f, 24.0f) + plMath::Clamp(ctx.FloatIn(2), -100.0f, 100.0f) * 0.01f;
+    const double fRatio = plMath::Pow(2.0, static_cast<double>(fSemitones) / 12.0);
+    const float fWindow = plMath::Min(plMath::Clamp(ctx.FloatIn(3), 10.0f, 100.0f) * 0.001f * static_cast<float>(ctx.m_uiSampleRate), static_cast<float>(s.m_uiSize - 3));
+    // the delay of a tap shrinks by (ratio - 1) frames per frame, so the tap reads at the ratio's speed
+    const double fPhaseStep = (1.0 - fRatio) / static_cast<double>(fWindow);
+    const bool bUnshifted = plMath::Abs(fRatio - 1.0) < 1e-5;
+
+    float fMix, fMixStep;
+    s.m_Mix.Begin(plMath::Clamp(ctx.FloatIn(4), 0.0f, 1.0f), ctx.m_uiFrames, fMix, fMixStep);
+
+    for (plUInt32 f = 0; f < ctx.m_uiFrames; ++f, fMix += fMixStep)
+    {
+      pBuf[s.m_uiWrite] = pIn[f];
+
+      float fWet = pIn[f];
+      if (!bUnshifted)
+      {
+        fWet = 0.0f;
+        for (double fOffset : {0.0, 0.5})
+        {
+          double fP = s.m_fPhase + fOffset;
+          fP -= plMath::Floor(fP);
+
+          const float fDelay = 1.0f + static_cast<float>(fP) * fWindow;
+          float fRead = static_cast<float>(s.m_uiWrite) - fDelay;
+          if (fRead < 0.0f)
+            fRead += static_cast<float>(s.m_uiSize);
+          const plUInt32 i0 = static_cast<plUInt32>(fRead) % s.m_uiSize;
+          const plUInt32 i1 = (i0 + 1) % s.m_uiSize;
+          const float fT = fRead - plMath::Floor(fRead);
+          const float fGain = 1.0f - plMath::Abs(2.0f * static_cast<float>(fP) - 1.0f); // the two gains add up to 1
+          fWet += (pBuf[i0] + (pBuf[i1] - pBuf[i0]) * fT) * fGain;
+        }
+
+        s.m_fPhase += fPhaseStep;
+        s.m_fPhase -= plMath::Floor(s.m_fPhase);
+      }
+
+      s.m_uiWrite = (s.m_uiWrite + 1) % s.m_uiSize;
+      pOut[f] = pIn[f] * (1.0f - fMix) + fWet * fMix;
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Granular Player: short faded grains from anywhere in a clip, at a density, each from a jittered position and pitch
+  // ---------------------------------------------------------------------------------------------
+
+  const Pin s_GranularIn[] = {
+    {"Play", T::Trigger, 0.0f, nullptr, false, "Starts making grains."},
+    {"Stop", T::Trigger, 0.0f, nullptr, false, "Stops making grains; the ones playing fade out."},
+    {"Clip", T::Clip, -1.0f, nullptr, false, "The clip the grains come from (decompressed on load)."},
+    {"Position", T::Float, 0.5f, nullptr, false, "0..1: where in the clip grains start."},
+    {"Position Jitter", T::Float, 0.1f, nullptr, false, "0..1 of the clip: how far each grain's start may stray from Position."},
+    {"Grain Size", T::Float, 80.0f, nullptr, false, "Milliseconds per grain (5..1000)."},
+    {"Density", T::Float, 20.0f, nullptr, false, "Grains per second (0.5..200)."},
+    {"Pitch", T::Float, 0.0f, nullptr, false, "Semitones."},
+    {"Pitch Jitter", T::Float, 0.0f, nullptr, false, "Semitones each grain may stray by, up or down."},
+    {"Envelope", T::Int, 0.0f, "Hann|Triangle|Trapezoid", true, "How each grain fades in and out."},
+  };
+
+  constexpr plUInt32 GranularMaxGrains = 32;
+
+  struct Grain
+  {
+    double m_fPos = 0.0;  ///< clip frame
+    double m_fStep = 1.0; ///< clip frames per output frame
+    plUInt32 m_uiAge = 0;
+    plUInt32 m_uiLength = 0; ///< 0 = not playing
+  };
+
+  struct GranularState
+  {
+    Grain m_Grains[GranularMaxGrains];
+    bool m_bPlaying = false;
+    double m_fUntilNext = 0.0; ///< output frames until the next grain
+  };
+
+  float GrainEnvelope(plInt32 iShape, float fT)
+  {
+    switch (iShape)
+    {
+      case 1: // triangle
+        return 1.0f - plMath::Abs(2.0f * fT - 1.0f);
+      case 2: // trapezoid: 10 % fades
+        return plMath::Min(1.0f, plMath::Min(fT, 1.0f - fT) * 10.0f);
+      default: // Hann
+        return 0.5f - 0.5f * plMath::Cos(plAngle::MakeFromRadian(2.0f * Pi * fT));
+    }
+  }
+
+  void GranularProcess(plAudioGraphOpContext& ctx)
+  {
+    GranularState& s = ctx.State<GranularState>();
+    float* pLeft = ctx.AudioOut(0);
+    float* pRight = ctx.AudioOut(1);
+    const plAudioGraphTriggers& play = ctx.TriggersIn(0);
+    const plAudioGraphTriggers& stop = ctx.TriggersIn(1);
+
+    for (plUInt32 f = 0; f < ctx.m_uiFrames; ++f)
+    {
+      pLeft[f] = 0.0f;
+      pRight[f] = 0.0f;
+    }
+
+    // the clip: grains read anywhere in it, so it must be PCM in memory
+    const plInt16* pPcm = nullptr;
+    plUInt32 uiClipFrames = 0;
+    plUInt32 uiClipChannels = 1;
+    double fClipRate = static_cast<double>(ctx.m_uiSampleRate);
+    {
+      const plInt32 iClip = static_cast<plInt32>(plMath::Floor(ctx.FloatIn(2) + 0.5f));
+      plAudioClipVoiceSource* pSource = (iClip >= 0) ? ctx.ClipSource(iClip) : nullptr;
+      if (pSource != nullptr && pSource->IsValid() && pSource->m_Kind == plAudioClipVoiceSource::Kind::PcmBuffer && pSource->m_PcmRef.format == ma_format_s16 &&
+          pSource->m_PcmRef.sizeInFrames > 1 && pSource->m_PcmRef.channels > 0)
+      {
+        pPcm = static_cast<const plInt16*>(pSource->m_PcmRef.pData);
+        uiClipFrames = static_cast<plUInt32>(pSource->m_PcmRef.sizeInFrames);
+        uiClipChannels = pSource->m_PcmRef.channels;
+        fClipRate = static_cast<double>(pSource->m_PcmRef.sampleRate);
+      }
+      else if (s.m_bPlaying || play.m_uiCount > 0)
+      {
+        ctx.SetProblem(iClip < 0 ? plAudioGraphProblem::NoClip : (pSource != nullptr && pSource->IsValid()) ? plAudioGraphProblem::ClipNotDecoded : plAudioGraphProblem::ClipMissing);
+      }
+    }
+
+    if (pPcm == nullptr)
+    {
+      // nothing to read from: grains that were playing end
+      for (Grain& g : s.m_Grains)
+        g.m_uiLength = 0;
+    }
+
+    const float fRate = static_cast<float>(ctx.m_uiSampleRate);
+    const float fPosition = plMath::Clamp(ctx.FloatIn(3), 0.0f, 1.0f);
+    const float fPosJitter = plMath::Clamp(ctx.FloatIn(4), 0.0f, 1.0f);
+    const float fGrainSeconds = plMath::Clamp(ctx.FloatIn(5), 5.0f, 1000.0f) * 0.001f;
+    const float fDensity = plMath::Clamp(ctx.FloatIn(6), 0.5f, 200.0f);
+    const float fPitch = ctx.FloatIn(7);
+    const float fPitchJitter = plMath::Max(ctx.FloatIn(8), 0.0f);
+    const plInt32 iShape = static_cast<plInt32>(ctx.Constant(9));
+    const plUInt32 uiGrainLength = plMath::Max<plUInt32>(2, static_cast<plUInt32>(fGrainSeconds * fRate));
+    const double fInterval = static_cast<double>(fRate / fDensity);
+    // overlapping grains add up: about the square root of the overlap keeps the level steady
+    const float fGain = 1.0f / plMath::Sqrt(plMath::Max(1.0f, fDensity * fGrainSeconds));
+
+    plUInt32 uiPlay = 0;
+    plUInt32 uiStop = 0;
+    for (plUInt32 f = 0; f < ctx.m_uiFrames; ++f)
+    {
+      while (uiStop < stop.m_uiCount && stop.m_Frames[uiStop] == f)
+      {
+        s.m_bPlaying = false;
+        ++uiStop;
+      }
+      while (uiPlay < play.m_uiCount && play.m_Frames[uiPlay] == f)
+      {
+        s.m_bPlaying = true;
+        s.m_fUntilNext = 0.0;
+        ++uiPlay;
+      }
+
+      if (pPcm == nullptr)
+        continue;
+
+      if (s.m_bPlaying)
+      {
+        s.m_fUntilNext -= 1.0;
+        if (s.m_fUntilNext <= 0.0)
+        {
+          s.m_fUntilNext += fInterval;
+
+          for (Grain& g : s.m_Grains)
+          {
+            if (g.m_uiLength != 0)
+              continue;
+
+            double fStart = (static_cast<double>(fPosition) + static_cast<double>(fPosJitter) * ctx.Rng().DoubleMinMax(-1.0, 1.0)) * static_cast<double>(uiClipFrames);
+            fStart = std::fmod(fStart, static_cast<double>(uiClipFrames));
+            if (fStart < 0.0)
+              fStart += static_cast<double>(uiClipFrames);
+
+            const float fGrainPitch = fPitch + ((fPitchJitter > 0.0f) ? ctx.Rng().FloatMinMax(-fPitchJitter, fPitchJitter) : 0.0f);
+            g.m_fPos = fStart;
+            g.m_fStep = plMath::Pow(2.0, static_cast<double>(plMath::Clamp(fGrainPitch, -48.0f, 48.0f)) / 12.0) * fClipRate / static_cast<double>(fRate);
+            g.m_uiAge = 0;
+            g.m_uiLength = uiGrainLength;
+            break; // every grain plays: the new one is skipped
+          }
+        }
+      }
+
+      for (Grain& g : s.m_Grains)
+      {
+        if (g.m_uiLength == 0)
+          continue;
+
+        const plUInt32 i0 = static_cast<plUInt32>(g.m_fPos) % uiClipFrames;
+        const plUInt32 i1 = (i0 + 1) % uiClipFrames;
+        const float fT = static_cast<float>(g.m_fPos - plMath::Floor(g.m_fPos));
+        const float fEnv = GrainEnvelope(iShape, static_cast<float>(g.m_uiAge) / static_cast<float>(g.m_uiLength)) * fGain * (1.0f / 32768.0f);
+
+        const float fL0 = pPcm[i0 * uiClipChannels];
+        const float fL1 = pPcm[i1 * uiClipChannels];
+        const float fR0 = (uiClipChannels > 1) ? pPcm[i0 * uiClipChannels + 1] : fL0;
+        const float fR1 = (uiClipChannels > 1) ? pPcm[i1 * uiClipChannels + 1] : fL1;
+        pLeft[f] += (fL0 + (fL1 - fL0) * fT) * fEnv;
+        pRight[f] += (fR0 + (fR1 - fR0) * fT) * fEnv;
+
+        g.m_fPos += g.m_fStep;
+        if (g.m_fPos >= static_cast<double>(uiClipFrames))
+          g.m_fPos -= static_cast<double>(uiClipFrames);
+        if (++g.m_uiAge >= g.m_uiLength)
+          g.m_uiLength = 0;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Subgraph: never processed; the compiler puts the graph it names in its place
+  // ---------------------------------------------------------------------------------------------
+
+  const Pin s_SubgraphIn[] = {
+    {plAudioGraphNodeRegistry::SubgraphPin, T::String, 0.0f, nullptr, true, "The Audio Graph this node plays; its inputs become this node's inputs."},
+  };
+  const Pin s_SubgraphOut[] = {
+    {"Out", T::Audio, 0.0f, nullptr, false, "What the graph plays."},
+    {"Out R", T::Audio, 0.0f, nullptr, false, "The right channel of a stereo graph (Out for a mono one)."},
+    {"On Finished", T::Trigger, 0.0f, nullptr, false, "When the graph's own On Finished fires."},
+  };
+
+  // ---------------------------------------------------------------------------------------------
   // registry
   // ---------------------------------------------------------------------------------------------
 
@@ -1905,6 +2324,16 @@ namespace
         Pins(s_DbIn), Pins(s_LinearOut), 0.01f, nullptr, nullptr, DbToLinearProcess),
       MakeType("Semitones to Ratio", "Maths", "pitch ratio convert", "Turns semitones into a playback-rate ratio (12 = 2).",
         Pins(s_SemitonesIn), Pins(s_RatioOut), 0.01f, nullptr, nullptr, SemitonesProcess),
+
+      // next tier
+      MakeType("Reverb", "Effects", "room hall space tail ambience reverberation freeverb", "A room's tail: room size, damping, pre-delay and width, in stereo.",
+        Pins(s_ReverbIn), Pins(s_StereoOut), 6.0f, ReverbStateSize, ReverbInit, ReverbProcess, plAudioGraphNodeFlags::Heavy),
+      MakeType("Granular Player", "Sources", "granular grains random segment texture cloud scatter clip", "Plays short faded grains from anywhere in a clip, with jittered position and pitch.",
+        Pins(s_GranularIn), Pins(s_StereoOut), 4.0f, StateSize<GranularState>, nullptr, GranularProcess, plAudioGraphNodeFlags::Heavy),
+      MakeType("Pitch Shifter", "Effects", "pitch shift transpose semitones cents harmonizer", "Shifts the pitch without changing the length (time-domain splicing).",
+        Pins(s_PitchShiftIn), Pins(s_OutAudio), 1.0f, PitchShiftStateSize, PitchShiftInit, PitchShiftProcess),
+      MakeType(plAudioGraphNodeRegistry::SubgraphNode, "Interface", "nested reuse include graph asset function", "Plays another Audio Graph inside this one: its inputs and outputs become the node's pins.",
+        Pins(s_SubgraphIn), Pins(s_SubgraphOut), 0.0f, nullptr, nullptr, nullptr, plAudioGraphNodeFlags::Subgraph),
     };
 
     out_uiCount = PL_ARRAY_SIZE(s_Types);

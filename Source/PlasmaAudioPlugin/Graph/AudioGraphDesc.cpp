@@ -943,12 +943,389 @@ namespace
       return HasErrors() ? PL_FAILURE : PL_SUCCESS;
     }
   };
+
+  // ---------------------------------------------------------------------------------------------
+  // Subgraphs: inlined into the graph before it compiles
+  // ---------------------------------------------------------------------------------------------
+
+  /// Separates the id of a Subgraph node from the ids of the nodes it inlined.
+  constexpr const char* SubgraphIdSeparator = "|";
+
+  bool IsSubgraph(const plAudioGraphBuildNode& node) { return node.m_sType == plAudioGraphNodeRegistry::SubgraphNode; }
+
+  bool HasSubgraphs(const plAudioGraphBuildDesc& graph)
+  {
+    for (const auto& node : graph.m_Nodes)
+    {
+      if (IsSubgraph(node))
+        return true;
+    }
+    return false;
+  }
+
+  const plVariant* FindBuildConstant(const plAudioGraphBuildNode& node, plStringView sPin)
+  {
+    for (plUInt32 i = 0; i < node.m_ConstantNames.GetCount(); ++i)
+    {
+      if (node.m_ConstantNames[i] == sPin)
+        return &node.m_ConstantValues[i];
+    }
+    return nullptr;
+  }
+
+  plUInt32 FindBuildNode(const plAudioGraphBuildDesc& graph, plStringView sType)
+  {
+    for (plUInt32 i = 0; i < graph.m_Nodes.GetCount(); ++i)
+    {
+      if (graph.m_Nodes[i].m_sType == sType)
+        return i;
+    }
+    return plInvalidIndex;
+  }
+
+  struct Flattener
+  {
+    const plAudioGraphResolver& m_Resolver;
+    plDynamicArray<plAudioGraphIssue>& m_Issues;
+    plHybridArray<plString, 8> m_Stack; ///< the graphs being inlined, outermost first
+
+    struct Endpoint
+    {
+      plUInt32 m_uiNode = 0; ///< node of the flat graph
+      plString m_sPin;
+    };
+
+    /// What one Subgraph node became in the flat graph.
+    struct Inlined
+    {
+      bool m_bValid = false;
+      plDynamicArray<plAudioGraphInputDesc> m_Inputs; ///< the inner graph's inputs
+      /// per inner input (and On Play, On Stop): the flat-graph inputs it feeds
+      plHashTable<plString, plDynamicArray<Endpoint>> m_InputUses;
+      /// per output (Out, Out R, On Finished): the flat-graph outputs feeding it; an endpoint with m_uiNode ==
+      /// plInvalidIndex passes an inner input straight through (m_sPin is that input)
+      plHashTable<plString, plDynamicArray<Endpoint>> m_Outputs;
+    };
+
+    void Issue(bool bError, plStringView sNodeId, const plFormatString& message)
+    {
+      plAudioGraphIssue& issue = m_Issues.ExpandAndGetRef();
+      issue.m_bError = bError;
+      issue.m_sNodeId = sNodeId;
+      plStringBuilder sTmp;
+      issue.m_sMessage = message.GetText(sTmp);
+    }
+
+    /// The flat-graph outputs that a wire from (uiNode, sPin) of the graph being flattened reads.
+    void Resolve(const plAudioGraphBuildDesc& graph, const plDynamicArray<plUInt32>& map, const plDynamicArray<Inlined>& inlined, plUInt32 uiNode, plStringView sPin,
+      plDynamicArray<Endpoint>& out_sources, plUInt32 uiDepth) const
+    {
+      if (uiDepth > 64 || uiNode >= graph.m_Nodes.GetCount())
+        return;
+
+      if (!IsSubgraph(graph.m_Nodes[uiNode]))
+      {
+        if (map[uiNode] != plInvalidIndex)
+          out_sources.PushBack({map[uiNode], sPin});
+        return;
+      }
+
+      const Inlined& sub = inlined[uiNode];
+      if (!sub.m_bValid)
+        return;
+
+      const plDynamicArray<Endpoint>* pFeeds = sub.m_Outputs.GetValue(sPin);
+      if ((pFeeds == nullptr || pFeeds->IsEmpty()) && sPin == "Out R")
+        pFeeds = sub.m_Outputs.GetValue("Out"); // a mono graph: Out R is Out
+      if (pFeeds == nullptr)
+        return;
+
+      for (const Endpoint& feed : *pFeeds)
+      {
+        if (feed.m_uiNode != plInvalidIndex)
+        {
+          out_sources.PushBack(feed);
+          continue;
+        }
+
+        // an inner input passed straight through: whatever feeds the Subgraph's input of that name
+        for (const auto& link : graph.m_Links)
+        {
+          if (link.m_uiTargetNode == uiNode && link.m_sTargetPin == feed.m_sPin)
+            Resolve(graph, map, inlined, link.m_uiSourceNode, link.m_sSourcePin, out_sources, uiDepth + 1);
+        }
+      }
+    }
+
+    plResult Flatten(const plAudioGraphBuildDesc& graph, plAudioGraphBuildDesc& out_flat)
+    {
+      out_flat = plAudioGraphBuildDesc();
+      out_flat.m_Inputs = graph.m_Inputs;
+      out_flat.m_bStereo = graph.m_bStereo;
+      out_flat.m_bOneShot = graph.m_bOneShot;
+
+      const plUInt32 uiNodes = graph.m_Nodes.GetCount();
+      plDynamicArray<plUInt32> map;
+      map.SetCount(uiNodes, plInvalidIndex);
+      plDynamicArray<Inlined> inlined;
+      inlined.SetCount(uiNodes);
+
+      plUInt32 uiFlatInputs = plInvalidIndex;
+      bool bFailed = false;
+
+      for (plUInt32 n = 0; n < uiNodes; ++n)
+      {
+        if (IsSubgraph(graph.m_Nodes[n]))
+          continue;
+        map[n] = out_flat.m_Nodes.GetCount();
+        out_flat.m_Nodes.PushBack(graph.m_Nodes[n]);
+        if (graph.m_Nodes[n].m_sType == plAudioGraphNodeRegistry::InputsNode)
+          uiFlatInputs = map[n];
+      }
+
+      // the On Play and On Stop of inlined graphs are the outer graph's: it needs a Graph Inputs node for them
+      auto FlatInputs = [&]() -> plUInt32
+      {
+        if (uiFlatInputs == plInvalidIndex)
+          uiFlatInputs = out_flat.AddNode(plAudioGraphNodeRegistry::InputsNode, "Subgraph|Graph Inputs");
+        return uiFlatInputs;
+      };
+
+      // ---- inline every Subgraph
+      for (plUInt32 n = 0; n < uiNodes; ++n)
+      {
+        const plAudioGraphBuildNode& node = graph.m_Nodes[n];
+        if (!IsSubgraph(node))
+          continue;
+
+        const plVariant* pGraph = FindBuildConstant(node, plAudioGraphNodeRegistry::SubgraphPin);
+        const plString sGraph = (pGraph != nullptr && pGraph->IsA<plString>()) ? pGraph->Get<plString>() : plString();
+        if (sGraph.IsEmpty())
+        {
+          Issue(true, node.m_sId, "Subgraph: pick the Audio Graph it plays.");
+          bFailed = true;
+          continue;
+        }
+
+        if (m_Stack.Contains(sGraph))
+        {
+          Issue(true, node.m_sId, "Subgraph: the graph it plays contains this graph, so it would play itself forever.");
+          bFailed = true;
+          continue;
+        }
+
+        if (m_Stack.GetCount() > plAudioGraphCompiler::MaxSubgraphDepth)
+        {
+          Issue(true, node.m_sId, plFmt("Subgraph: more than {} graphs inside each other.", plAudioGraphCompiler::MaxSubgraphDepth));
+          bFailed = true;
+          continue;
+        }
+
+        plAudioGraphBuildDesc inner;
+        if (!m_Resolver.IsValid() || m_Resolver(sGraph, inner).Failed())
+        {
+          Issue(true, node.m_sId, plFmt("Subgraph: the Audio Graph '{}' does not exist.", sGraph));
+          bFailed = true;
+          continue;
+        }
+
+        // the inner graph's own subgraphs first; their issues are about this node
+        plAudioGraphBuildDesc innerFlat;
+        const plUInt32 uiIssuesBefore = m_Issues.GetCount();
+        m_Stack.PushBack(sGraph);
+        const plResult innerResult = Flatten(inner, innerFlat);
+        m_Stack.PopBack();
+        for (plUInt32 i = uiIssuesBefore; i < m_Issues.GetCount(); ++i)
+        {
+          m_Issues[i].m_sNodeId = node.m_sId;
+          m_Issues[i].m_sMessage = plStringBuilder("Inside the subgraph: ", m_Issues[i].m_sMessage);
+        }
+        if (innerResult.Failed())
+        {
+          bFailed = true;
+          continue;
+        }
+
+        Inlined& sub = inlined[n];
+        sub.m_bValid = true;
+        sub.m_Inputs = innerFlat.m_Inputs;
+
+        const plUInt32 uiInnerInputs = FindBuildNode(innerFlat, plAudioGraphNodeRegistry::InputsNode);
+        const plUInt32 uiInnerOutputs = FindBuildNode(innerFlat, plAudioGraphNodeRegistry::OutputsNode);
+
+        plDynamicArray<plUInt32> innerMap;
+        innerMap.SetCount(innerFlat.m_Nodes.GetCount(), plInvalidIndex);
+        for (plUInt32 i = 0; i < innerFlat.m_Nodes.GetCount(); ++i)
+        {
+          if (i == uiInnerInputs || i == uiInnerOutputs)
+            continue;
+          innerMap[i] = out_flat.m_Nodes.GetCount();
+          plAudioGraphBuildNode& copy = out_flat.m_Nodes.ExpandAndGetRef();
+          copy = innerFlat.m_Nodes[i];
+          copy.m_sId = plStringBuilder(node.m_sId, SubgraphIdSeparator, innerFlat.m_Nodes[i].m_sId);
+        }
+
+        for (const auto& link : innerFlat.m_Links)
+        {
+          const bool bFromInputs = link.m_uiSourceNode == uiInnerInputs;
+          const bool bToOutputs = link.m_uiTargetNode == uiInnerOutputs;
+
+          if (bToOutputs)
+          {
+            Endpoint feed;
+            feed.m_uiNode = bFromInputs ? plInvalidIndex : innerMap[link.m_uiSourceNode];
+            feed.m_sPin = link.m_sSourcePin;
+            sub.m_Outputs[link.m_sTargetPin].PushBack(feed);
+            continue;
+          }
+
+          if (innerMap[link.m_uiTargetNode] == plInvalidIndex)
+            continue;
+
+          if (bFromInputs)
+          {
+            sub.m_InputUses[link.m_sSourcePin].PushBack({innerMap[link.m_uiTargetNode], link.m_sTargetPin});
+            continue;
+          }
+
+          out_flat.Link(innerMap[link.m_uiSourceNode], link.m_sSourcePin, innerMap[link.m_uiTargetNode], link.m_sTargetPin);
+        }
+
+        // wires into the Subgraph must name one of its inputs, wires out of it one of its outputs
+        for (const auto& link : graph.m_Links)
+        {
+          if (link.m_uiTargetNode == n)
+          {
+            bool bKnown = false;
+            for (const auto& input : sub.m_Inputs)
+              bKnown |= input.m_sName == link.m_sTargetPin;
+            if (!bKnown)
+            {
+              Issue(true, node.m_sId, plFmt("Subgraph: the graph it plays has no input '{}' (any more).", link.m_sTargetPin));
+              bFailed = true;
+            }
+          }
+          if (link.m_uiSourceNode == n && link.m_sSourcePin != "Out" && link.m_sSourcePin != "Out R" && link.m_sSourcePin != "On Finished")
+          {
+            Issue(true, node.m_sId, plFmt("Subgraph has no output '{}'.", link.m_sSourcePin));
+            bFailed = true;
+          }
+        }
+      }
+
+      if (bFailed)
+        return PL_FAILURE;
+
+      // ---- the outer wires, through the inlined graphs
+      plDynamicArray<Endpoint> sources;
+      for (const auto& link : graph.m_Links)
+      {
+        if (link.m_uiTargetNode >= uiNodes || IsSubgraph(graph.m_Nodes[link.m_uiTargetNode]))
+          continue; // into a Subgraph: below, per input use
+
+        sources.Clear();
+        Resolve(graph, map, inlined, link.m_uiSourceNode, link.m_sSourcePin, sources, 0);
+        for (const Endpoint& src : sources)
+          out_flat.Link(src.m_uiNode, src.m_sPin, map[link.m_uiTargetNode], link.m_sTargetPin);
+      }
+
+      // ---- the inner inputs: the Subgraph's wire, else its constant, else the input's default
+      for (plUInt32 n = 0; n < uiNodes; ++n)
+      {
+        const Inlined& sub = inlined[n];
+        if (!sub.m_bValid)
+          continue;
+
+        for (auto it = sub.m_InputUses.GetIterator(); it.IsValid(); ++it)
+        {
+          const plString& sInput = it.Key();
+
+          if (sInput == plAudioGraphNodeRegistry::OnPlay || sInput == plAudioGraphNodeRegistry::OnStop)
+          {
+            const plUInt32 uiInputs = FlatInputs();
+            for (const Endpoint& use : it.Value())
+              out_flat.Link(uiInputs, sInput, use.m_uiNode, use.m_sPin);
+            continue;
+          }
+
+          sources.Clear();
+          for (const auto& link : graph.m_Links)
+          {
+            if (link.m_uiTargetNode == n && link.m_sTargetPin == sInput)
+              Resolve(graph, map, inlined, link.m_uiSourceNode, link.m_sSourcePin, sources, 0);
+          }
+
+          if (!sources.IsEmpty())
+          {
+            for (const Endpoint& use : it.Value())
+            {
+              for (const Endpoint& src : sources)
+                out_flat.Link(src.m_uiNode, src.m_sPin, use.m_uiNode, use.m_sPin);
+            }
+            continue;
+          }
+
+          const plVariant* pConstant = FindBuildConstant(graph.m_Nodes[n], sInput);
+          plVariant value;
+          if (pConstant != nullptr)
+          {
+            value = *pConstant;
+          }
+          else
+          {
+            for (const auto& input : sub.m_Inputs)
+            {
+              if (input.m_sName == sInput && input.m_Type != plAudioGraphPinType::Trigger)
+                value = static_cast<double>(input.m_fDefault);
+            }
+          }
+
+          if (value.IsValid())
+          {
+            for (const Endpoint& use : it.Value())
+              out_flat.m_Nodes[use.m_uiNode].SetConstant(use.m_sPin, value);
+          }
+        }
+      }
+
+      return PL_SUCCESS;
+    }
+  };
 } // namespace
 
-plResult plAudioGraphCompiler::Compile(const plAudioGraphBuildDesc& graph, plAudioGraphDesc& out_desc, plDynamicArray<plAudioGraphIssue>& out_issues)
+plResult plAudioGraphCompiler::Compile(const plAudioGraphBuildDesc& graph, plAudioGraphDesc& out_desc, plDynamicArray<plAudioGraphIssue>& out_issues,
+  const plAudioGraphResolver& resolver, plStringView sGraph)
 {
   out_desc = plAudioGraphDesc();
   out_issues.Clear();
+
+  if (HasSubgraphs(graph))
+  {
+    Flattener flattener{resolver, out_issues};
+    if (!sGraph.IsEmpty())
+      flattener.m_Stack.PushBack(sGraph);
+
+    plAudioGraphBuildDesc flat;
+    if (flattener.Flatten(graph, flat).Failed())
+      return PL_FAILURE;
+
+    plDynamicArray<plAudioGraphIssue> issues;
+    const plResult res = Compile(flat, out_desc, issues);
+
+    // issues about inlined nodes name the Subgraph node they came from
+    for (plAudioGraphIssue& issue : issues)
+    {
+      const char* szSeparator = issue.m_sNodeId.FindSubString(SubgraphIdSeparator);
+      if (szSeparator != nullptr)
+      {
+        const plString sOuter = plStringView(issue.m_sNodeId.GetData(), szSeparator);
+        issue.m_sNodeId = sOuter;
+        issue.m_sMessage = plStringBuilder("Inside the subgraph: ", issue.m_sMessage);
+      }
+      out_issues.PushBack(issue);
+    }
+    return res;
+  }
 
   Compiler compiler{graph, out_desc, out_issues};
   compiler.m_KeepAlive.SetCount(graph.m_Nodes.GetCount() * 8);

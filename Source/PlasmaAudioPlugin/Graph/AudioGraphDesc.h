@@ -5,6 +5,7 @@
 #include <Foundation/Containers/DynamicArray.h>
 #include <Foundation/Containers/HybridArray.h>
 #include <Foundation/Strings/String.h>
+#include <Foundation/Types/Delegate.h>
 #include <Foundation/Types/Status.h>
 #include <Foundation/Types/Variant.h>
 
@@ -92,6 +93,7 @@ struct plAudioGraphNodeFlags
     Outputs = 1 << 1, ///< the Graph Outputs node: what the graph plays
     SideEffect = 1 << 2, ///< kept even when nothing reads its outputs (Graph Event)
     Heavy = 1 << 3,   ///< marked in the palette
+    Subgraph = 1 << 4, ///< another graph played as a node: the compiler puts that graph's nodes in its place
   };
 };
 
@@ -134,6 +136,8 @@ public:
   static constexpr const char* OutputsNode = "Graph Outputs";
   static constexpr const char* OnPlay = "On Play";
   static constexpr const char* OnStop = "On Stop";
+  static constexpr const char* SubgraphNode = "Subgraph";
+  static constexpr const char* SubgraphPin = "Graph"; ///< the Subgraph constant naming the graph it plays
 };
 
 /// \brief A game-facing input of a graph: a parameter (Float, Int, Bool) or a trigger.
@@ -245,10 +249,25 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioGraphDesc
   plUInt32 FindInput(plStringView sName) const;
 };
 
+/// \brief Hands the compiler the graph a Subgraph node names (its asset id). Fails when there is no such graph.
+using plAudioGraphResolver = plDelegate<plResult(plStringView sGraph, plAudioGraphBuildDesc& out_graph)>;
+
 /// \brief Turns a graph from the editor into a compiled graph.
+///
+/// Subgraph nodes are inlined before the compile: the named graph's nodes take the node's place, its Graph Inputs
+/// outputs read what is wired (or set) on the Subgraph's input of that name (else the input's default), On Play and
+/// On Stop are the outer graph's, and the Subgraph's Out, Out R and On Finished are what the inner Graph Outputs gets.
+/// A graph that contains itself, directly or through others, is an error. Issues about inlined nodes name the Subgraph
+/// node of the compiled graph.
 class PL_PLASMAAUDIOPLUGIN_DLL plAudioGraphCompiler
 {
 public:
   /// \brief Compiles the graph. Fails with the first error; out_issues holds every error and warning.
-  static plResult Compile(const plAudioGraphBuildDesc& graph, plAudioGraphDesc& out_desc, plDynamicArray<plAudioGraphIssue>& out_issues);
+  ///
+  /// resolver finds the graphs Subgraph nodes play; sGraph is this graph's own id, to catch it containing itself.
+  static plResult Compile(const plAudioGraphBuildDesc& graph, plAudioGraphDesc& out_desc, plDynamicArray<plAudioGraphIssue>& out_issues,
+    const plAudioGraphResolver& resolver = plAudioGraphResolver(), plStringView sGraph = {});
+
+  /// \brief Most Subgraph nodes deep a graph may nest.
+  static constexpr plUInt32 MaxSubgraphDepth = 8;
 };

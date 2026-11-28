@@ -101,6 +101,12 @@ public:
   /// The Graph Inputs node's inputs, in order: name and type.
   void GetGraphInputs(const plDocumentObject* pInputsNode, plDynamicArray<plAudioGraphInputDesc>& out_inputs) const;
 
+  /// A Subgraph node's inputs: those of the graph it plays (from that asset's meta info), name and type.
+  void GetSubgraphInputs(const plDocumentObject* pSubgraphNode, plDynamicArray<plAudioGraphInputDesc>& out_inputs) const;
+
+  /// Whether the object is a Subgraph node.
+  static bool IsSubgraphNode(const plDocumentObject* pObject);
+
   virtual void GetCreateableTypes(plHybridArray<const plRTTI*, 32>& ref_types) const override;
   virtual void GetNodeCreationTemplates(plDynamicArray<plVisualGraphNodeDesc>& out_templates) const override;
   virtual plUInt8 ScorePinMatch(const plVisualGraphPin& fromPin, const plVisualGraphPin& candidate) const override;

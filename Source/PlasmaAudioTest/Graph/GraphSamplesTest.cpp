@@ -412,6 +412,11 @@ namespace
         {
           out_graph.m_Nodes[uiNode].SetConstant(it.Key(), plString(plStringBuilder("PlasmaAudioTest:SampleClip:", it.Value().ConvertTo<plString>())));
         }
+        else if (pin.m_Type == plAudioGraphPinType::String)
+        {
+          // text, or the sample graph a Subgraph plays (by name)
+          out_graph.m_Nodes[uiNode].SetConstant(it.Key(), it.Value().ConvertTo<plString>());
+        }
         else if (pin.m_szEnum != nullptr && it.Value().IsA<plString>())
         {
           plHybridArray<plStringView, 8> names;
@@ -492,19 +497,53 @@ PL_CREATE_SIMPLE_TEST(AudioGraphNodes, Samples)
   makeClip("Tone440", Rate, 440.0f, false);
 
   const plVariantArray& graphs = GetArray(json.GetTopLevelObject(), "graphs");
-  PL_TEST_INT(graphs.GetCount(), 5);
+  PL_TEST_INT(graphs.GetCount(), 6);
+
+  // every sample by name: Subgraph nodes play other samples
+  struct Samples
+  {
+    plHashTable<plString, plAudioGraphBuildDesc> m_Graphs;
+
+    plResult Resolve(plStringView sGraph, plAudioGraphBuildDesc& out_graph)
+    {
+      const plAudioGraphBuildDesc* pGraph = m_Graphs.GetValue(sGraph);
+      if (pGraph == nullptr)
+        return PL_FAILURE;
+      out_graph = *pGraph;
+      return PL_SUCCESS;
+    }
+  } samples;
 
   for (const plVariant& v : graphs)
   {
     const plVariantDictionary& sample = v.Get<plVariantDictionary>();
-    const plString sName = GetString(sample, "name");
-
     plAudioGraphBuildDesc graph;
-    if (!PL_TEST_BOOL_MSG(BuildSample(sample, graph).Succeeded(), "%s", sName.GetData()))
+    if (PL_TEST_BOOL_MSG(BuildSample(sample, graph).Succeeded(), "%s", GetString(sample, "name").GetData()))
+      samples.m_Graphs[GetString(sample, "name")] = graph;
+  }
+
+  plUInt32 uiSubgraphs = 0;
+  for (const plVariant& v : graphs)
+  {
+    const plVariantDictionary& sample = v.Get<plVariantDictionary>();
+    const plString sName = GetString(sample, "name");
+    const bool bHasEvent = !Get(sample, "event").IsA<bool>(); // "event": false = only played as a Subgraph
+
+    const plAudioGraphBuildDesc* pBuild = samples.m_Graphs.GetValue(sName);
+    if (pBuild == nullptr)
       continue;
+    for (const auto& node : pBuild->m_Nodes)
+      uiSubgraphs += (node.m_sType == plAudioGraphNodeRegistry::SubgraphNode) ? 1 : 0;
 
     plAudioGraphResourceDescriptor rd;
-    if (!PL_TEST_BOOL_MSG(CompileQuiet(graph, rd.m_Desc).Succeeded(), "%s does not compile", sName.GetData()))
+    plDynamicArray<plAudioGraphIssue> issues;
+    const plResult res = plAudioGraphCompiler::Compile(*pBuild, rd.m_Desc, issues, plMakeDelegate(&Samples::Resolve, &samples), sName);
+    for (const auto& issue : issues)
+    {
+      if (issue.m_bError)
+        Report(plFmt("  error [{}] {}", issue.m_sNodeId, issue.m_sMessage));
+    }
+    if (!PL_TEST_BOOL_MSG(res.Succeeded(), "%s does not compile", sName.GetData()))
       continue;
 
     const plUInt32 uiOps = rd.m_Desc.m_Ops.GetCount();
@@ -524,11 +563,25 @@ PL_CREATE_SIMPLE_TEST(AudioGraphNodes, Samples)
     Report(plFmt("Sample {}: {} ops, ~{} us/block, {} ({} frames), peak {}", sName, uiOps, plArgF(fCost, 1), bOneShot ? "one-shot" : "looping", uiFrames, plArgF(fPeak, 3)));
 
     PL_TEST_BOOL_MSG(bFinite, "%s renders NaN or Inf", sName.GetData());
-    PL_TEST_BOOL_MSG(fPeak > 0.02f, "%s is silent", sName.GetData());
+    if (bHasEvent)
+      PL_TEST_BOOL_MSG(fPeak > 0.02f, "%s is silent", sName.GetData());
     PL_TEST_BOOL_MSG(fPeak <= 1.0f, "%s clips", sName.GetData());
     if (bOneShot)
       PL_TEST_BOOL_MSG(uiFrames < 4 * Rate, "%s does not end", sName.GetData());
     else
       PL_TEST_INT(uiFrames, 4 * Rate);
+  }
+
+  // the samples show the next-tier nodes
+  PL_TEST_BOOL(uiSubgraphs >= 1);
+  for (const char* szType : {"Reverb", "Granular Player", "Pitch Shifter"})
+  {
+    bool bUsed = false;
+    for (auto it = samples.m_Graphs.GetIterator(); it.IsValid(); ++it)
+    {
+      for (const auto& node : it.Value().m_Nodes)
+        bUsed |= node.m_sType == szType;
+    }
+    PL_TEST_BOOL_MSG(bUsed, "no sample uses %s", szType);
   }
 }

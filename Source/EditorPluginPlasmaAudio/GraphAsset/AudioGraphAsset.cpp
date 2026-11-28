@@ -267,6 +267,9 @@ void plAudioGraphNodeTypes::Register()
         case plAudioGraphPinType::String:
           prop.m_sType = plGetStaticRTTI<plString>()->GetTypeName();
           prop.m_Flags = plPropertyFlags::Phantom | plPropertyFlags::StandardType;
+          // the graph a Subgraph plays: compiled into this graph, so a change to it transforms this graph again
+          if ((node.m_uiFlags & plAudioGraphNodeFlags::Subgraph) && plStringView(pin.m_szName) == plAudioGraphNodeRegistry::SubgraphPin)
+            prop.m_Attributes.PushBack(PL_DEFAULT_NEW(plAssetBrowserAttribute, "CompatibleAsset_Audio_Graph", plDependencyFlags::Transform));
           break;
 
         default:
@@ -426,6 +429,31 @@ void plAudioGraphNodeManager::GetGraphInputs(const plDocumentObject* pInputsNode
   }
 }
 
+bool plAudioGraphNodeManager::IsSubgraphNode(const plDocumentObject* pObject)
+{
+  const plUInt32 uiIndex = plAudioGraphNodeTypes::GetRegistryIndex(pObject->GetTypeAccessor().GetType());
+  return uiIndex != plInvalidIndex && (plAudioGraphNodeRegistry::Get(uiIndex).m_uiFlags & plAudioGraphNodeFlags::Subgraph) != 0;
+}
+
+void plAudioGraphNodeManager::GetSubgraphInputs(const plDocumentObject* pSubgraphNode, plDynamicArray<plAudioGraphInputDesc>& out_inputs) const
+{
+  out_inputs.Clear();
+
+  plAudioGraphAssetMetaInfo info;
+  const plString sGraph = pSubgraphNode->GetTypeAccessor().GetValue(plAudioGraphNodeRegistry::SubgraphPin).ConvertTo<plString>();
+  if (!plAudioGraphAssetMetaInfo::Find(sGraph, info))
+    return;
+
+  for (plUInt32 i = 0; i < info.m_InputNames.GetCount(); ++i)
+  {
+    plAudioGraphInputDesc& input = out_inputs.ExpandAndGetRef();
+    input.m_sName = info.m_InputNames[i];
+    const plStringView sType = i < info.m_InputTypes.GetCount() ? plStringView(info.m_InputTypes[i]) : plStringView("Float");
+    input.m_Type = sType == "Trigger" ? plAudioGraphPinType::Trigger : sType == "Int" ? plAudioGraphPinType::Int : sType == "Bool" ? plAudioGraphPinType::Bool : plAudioGraphPinType::Float;
+    input.m_fDefault = i < info.m_InputDefaults.GetCount() ? info.m_InputDefaults[i] : 0.0f;
+  }
+}
+
 void plAudioGraphNodeManager::InternalCreatePins(const plDocumentObject* pObject, NodeInternal& ref_node)
 {
   const plUInt32 uiIndex = plAudioGraphNodeTypes::GetRegistryIndex(pObject->GetTypeAccessor().GetType());
@@ -460,6 +488,19 @@ void plAudioGraphNodeManager::InternalCreatePins(const plDocumentObject* pObject
     if (IsPinWired(pin))
       AddPin(plVisualGraphPin::Type::Input, pin.m_szName, pin.m_Type);
   }
+
+  // a Subgraph's inputs are those of the graph it plays
+  if (node.m_uiFlags & plAudioGraphNodeFlags::Subgraph)
+  {
+    plDynamicArray<plAudioGraphInputDesc> inputs;
+    GetSubgraphInputs(pObject, inputs);
+    for (const plAudioGraphInputDesc& input : inputs)
+    {
+      if (!input.m_sName.IsEmpty())
+        AddPin(plVisualGraphPin::Type::Input, input.m_sName, input.m_Type);
+    }
+  }
+
   for (const plAudioGraphPinDef& pin : node.m_Outputs)
   {
     AddPin(plVisualGraphPin::Type::Output, pin.m_szName, pin.m_Type);
@@ -490,6 +531,18 @@ plAudioGraphPinType plAudioGraphNodeManager::GetPinDataType(const plVisualGraphP
   {
     plDynamicArray<plAudioGraphInputDesc> inputs;
     GetGraphInputs(pin.GetParent(), inputs);
+    for (const plAudioGraphInputDesc& input : inputs)
+    {
+      if (input.m_sName == pin.GetName())
+        return input.m_Type;
+    }
+  }
+
+  // a Subgraph: the inputs of the graph it plays
+  if (pin.GetType() == plVisualGraphPin::Type::Input && IsSubgraphNode(pin.GetParent()))
+  {
+    plDynamicArray<plAudioGraphInputDesc> inputs;
+    GetSubgraphInputs(pin.GetParent(), inputs);
     for (const plAudioGraphInputDesc& input : inputs)
     {
       if (input.m_sName == pin.GetName())
@@ -581,6 +634,10 @@ void plAudioGraphNodeManager::ObjectPropertyEventHandler(const plDocumentObjectP
   // an input of the Graph Inputs node was renamed or changed its type: the node's pins follow
   if (e.m_pObject != nullptr && e.m_pObject->GetTypeAccessor().GetType() == plGetStaticRTTI<plAudioGraphInputProperty>() && (e.m_sProperty == "Name" || e.m_sProperty == "Type"))
     RecreateInputPins(e.m_pObject->GetParent());
+
+  // a Subgraph picked another graph: its input pins are that graph's
+  if (e.m_pObject != nullptr && e.m_sProperty == plAudioGraphNodeRegistry::SubgraphPin && IsSubgraphNode(e.m_pObject))
+    TryRecreatePins(e.m_pObject);
 }
 
 void plAudioGraphNodeManager::ObjectStructureEventHandler(const plDocumentObjectStructureEvent& e)
@@ -730,13 +787,45 @@ plStatus plAudioGraphAssetDocument::BuildGraph(plAudioGraphBuildDesc& out_graph)
   return plStatus(PL_SUCCESS);
 }
 
+namespace
+{
+  /// The graph a Subgraph node plays: from its document if it is open, else from the file (opened without a window and
+  /// closed again).
+  plResult ResolveSubgraph(plStringView sGraph, plAudioGraphBuildDesc& out_graph)
+  {
+    const auto pSubAsset = plAssetCurator::GetSingleton()->FindSubAsset(sGraph);
+    if (!pSubAsset.isValid() || pSubAsset->m_pAssetInfo == nullptr || pSubAsset->m_pAssetInfo->m_Info == nullptr ||
+        pSubAsset->m_pAssetInfo->m_Info->m_sAssetsDocumentTypeName != "Audio Graph")
+      return PL_FAILURE;
+
+    plDocument* pDoc = plDocumentManager::GetDocumentByGuid(pSubAsset->m_Data.m_Guid);
+    bool bOpened = false;
+    if (pDoc == nullptr)
+    {
+      if (pSubAsset->m_pAssetInfo->GetManager()->OpenDocument(pSubAsset->m_Data.m_sSubAssetsDocumentTypeName, pSubAsset->m_pAssetInfo->m_Path, pDoc, plDocumentFlags::None, nullptr).Failed())
+        return PL_FAILURE;
+      bOpened = true;
+    }
+
+    plResult res = PL_FAILURE;
+    if (const plAudioGraphAssetDocument* pGraphDoc = plDynamicCast<const plAudioGraphAssetDocument*>(pDoc))
+      res = pGraphDoc->BuildGraph(out_graph).m_Result;
+
+    if (bOpened)
+      pSubAsset->m_pAssetInfo->GetManager()->CloseDocument(pDoc);
+    return res;
+  }
+} // namespace
+
 plResult plAudioGraphAssetDocument::Compile(plAudioGraphDesc& out_desc, plDynamicArray<plAudioGraphIssue>& out_issues) const
 {
   plAudioGraphBuildDesc graph;
   if (BuildGraph(graph).Failed())
     return PL_FAILURE;
 
-  return plAudioGraphCompiler::Compile(graph, out_desc, out_issues);
+  // Subgraph nodes name their graph by asset GUID: this graph's own GUID catches one that plays itself
+  plStringBuilder sGuid;
+  return plAudioGraphCompiler::Compile(graph, out_desc, out_issues, plAudioGraphResolver(&ResolveSubgraph), plConversionUtils::ToString(GetGuid(), sGuid));
 }
 
 void plAudioGraphAssetDocument::FindUsingEvents(plDynamicArray<plString>& out_names, plDynamicArray<plUuid>& out_guids) const

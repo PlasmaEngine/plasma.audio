@@ -177,6 +177,8 @@ void plAudioGraphController::GetNodeLook(const plDocumentObject* pNode, plVisual
     out_look.m_BadgeLines.PushBack({"a clip is not loaded or missing", plColorGammaUB(255, 138, 107)});
   if (uiProblems & plAudioGraphProblem::ClipStreamed)
     out_look.m_BadgeLines.PushBack({"a streamed clip: graphs play resident clips", plColorGammaUB(255, 138, 107)});
+  if (uiProblems & plAudioGraphProblem::ClipNotDecoded)
+    out_look.m_BadgeLines.PushBack({"needs a clip decompressed on load", plColorGammaUB(255, 138, 107)});
   if (uiProblems & plAudioGraphProblem::NoClip)
     out_look.m_BadgeLines.PushBack({"Play fired without a clip", plColorGammaUB(255, 138, 107)});
 
@@ -847,6 +849,11 @@ void plAudioGraphAssetDocumentWindow::OnWhySilent()
     if (uiProblems & plAudioGraphProblem::ClipStreamed)
     {
       AddMsg(m_pMessages, 0.0, plFmt("{}: a clip is streamed; graphs play resident clips only (set the clip's load mode).", node.m_szName), Kind::Warning);
+      ++uiFindings;
+    }
+    if (uiProblems & plAudioGraphProblem::ClipNotDecoded)
+    {
+      AddMsg(m_pMessages, 0.0, plFmt("{}: reads anywhere in its clip, so the clip must be decompressed on load (set the clip's load mode).", node.m_szName), Kind::Warning);
       ++uiFindings;
     }
     if (uiProblems & plAudioGraphProblem::NoClip)
