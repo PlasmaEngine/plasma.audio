@@ -17,6 +17,9 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioSpatialVoiceState
   plVec3 m_vListenerUp = plVec3(0, 0, 1); ///< in Plasma's coordinates, like the positions
   float m_fSpread = 0.0f; ///< degrees, 0..360 (plAudioEventDesc::m_fSpread)
   float m_fAudibility = 1.0f; ///< the voice manager's audibility of the event (0..1), to rank voices by
+
+  /// The event asks for the spatializer's best quality whatever its voice cap (plAudioEventSpatialMode::AlwaysHrtf).
+  bool m_bAlwaysBestQuality = false;
 };
 
 /// \brief A spatializer replaces miniaudio's panning for spatialized voices, e.g. with HRTF rendering.

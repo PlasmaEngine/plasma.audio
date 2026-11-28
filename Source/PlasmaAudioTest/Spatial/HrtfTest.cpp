@@ -539,6 +539,79 @@ PL_CREATE_SIMPLE_TEST(Hrtf, SpatializerRanksVoices)
   PL_TEST_INT(spatializer.TakeStats().m_uiVoices[plAudioHrtfTier::Full], 0);
 }
 
+PL_CREATE_SIMPLE_TEST(Hrtf, EventSpatialModes)
+{
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+
+  // one looping event per spatial mode
+  const char* szEvents[] = {"PlasmaAudioTest:HrtfModeAuto", "PlasmaAudioTest:HrtfModeAlways", "PlasmaAudioTest:HrtfModePanned"};
+  const plAudioEventSpatialMode::Enum modes[] = {plAudioEventSpatialMode::Auto, plAudioEventSpatialMode::AlwaysHrtf, plAudioEventSpatialMode::PannedOnly};
+  for (plUInt32 m = 0; m < 3; ++m)
+  {
+    plAudioTestUtils::CreateEventResource(szEvents[m], [&] {
+      plAudioEventResourceDescriptor res = plAudioTestUtils::MakeSingleInstrumentEvent(plAudioTestUtils::MakeCosineCycle(48000, 2000, 0.3f));
+      res.m_Desc.m_uiMaxInstances = 0;
+      res.m_Desc.m_eStealing = plAudioEventStealingMode::None;
+      res.m_Desc.m_bSpatialize = true;
+      res.m_Desc.m_eSpatialMode = modes[m];
+      res.m_Desc.m_eAttenuationCurve = plAudioAttenuationCurve::Linear;
+      res.m_Desc.m_fMinDistance = 1.0f;
+      res.m_Desc.m_fMaxDistance = 201.0f;
+      res.m_Desc.m_Instruments[0].m_bLoop = true;
+      return res;
+    }());
+  }
+
+  plAudioHrtfSpatializer spatializer;
+  if (!PL_TEST_RESULT(spatializer.Prepare(set, plOfflineAudioEngine::SampleRate, plOfflineAudioEngine::Channels, 256, 8)))
+    return;
+  spatializer.SetMaxFullVoices(1);
+
+  plAudioSpatializer::SetActive(&spatializer);
+  PL_SCOPE_EXIT(plAudioSpatializer::SetActive(nullptr));
+
+  plOfflineAudioEngine engine;
+  if (!PL_TEST_BOOL(engine.IsValid()))
+    return;
+
+  ma_engine_listener_set_direction(engine.GetEngine(), 0, 1.0f, 0.0f, 0.0f);
+  ma_engine_listener_set_world_up(engine.GetEngine(), 0, 0.0f, 0.0f, -1.0f);
+
+  // three Auto voices close by, two Always HRTF voices further away (less audible than all of them), one Panned only
+  const plUInt32 eventOf[] = {0, 0, 0, 1, 1, 2};
+  constexpr plUInt32 uiVoices = PL_ARRAY_SIZE(eventOf);
+
+  plPlasmaAudioEventManager manager;
+  plUniquePtr<plPlasmaAudioEntityData> entities[uiVoices];
+  plPlasmaAudioEventData events[uiVoices];
+  for (plUInt32 i = 0; i < uiVoices; ++i)
+  {
+    entities[i] = PL_DEFAULT_NEW(plPlasmaAudioEntityData, 200 + i);
+    entities[i]->m_LastTransform.m_vPosition = plVec3(0.0f, 4.0f + 20.0f * i, 0.0f);
+    PL_TEST_RESULT(manager.ActivateEvent(szEvents[eventOf[i]], entities[i].Borrow(), &events[i], engine.GetBusGraph(), engine.GetEngine()));
+  }
+
+  plDynamicArray<float> left, right;
+  engine.RenderBlocksStereo(60, &manager, left, right);
+
+  const plAudioHrtfSpatializer::Stats stats = spatializer.TakeStats();
+  HrtfReport("Hrtf/EventSpatialModes: %u Full, %u Lite, %u Pan in the spatializer for %u voices (cap 1)", stats.m_uiVoices[0], stats.m_uiVoices[1], stats.m_uiVoices[2], uiVoices);
+
+  // the closest Auto voice and both Always HRTF voices play at Full: Always HRTF is past the cap and takes none of it
+  PL_TEST_INT(stats.m_uiVoices[plAudioHrtfTier::Full], 3);
+  PL_TEST_INT(stats.m_uiVoices[plAudioHrtfTier::Lite], 2);
+
+  // the Panned only voice has no node: miniaudio pans it, and it still plays (on the right, like all of them)
+  PL_TEST_INT(stats.m_uiVoices[0] + stats.m_uiVoices[1] + stats.m_uiVoices[2], uiVoices - 1);
+  const plUInt32 uiTail = 20 * plOfflineAudioEngine::BlockFrames;
+  PL_TEST_BOOL(Rms(right, right.GetCount() - uiTail, right.GetCount()) > Rms(left, left.GetCount() - uiTail, left.GetCount()));
+
+  manager.StopAll(true);
+  engine.RenderBlocks(4, &manager, nullptr);
+}
+
 PL_CREATE_SIMPLE_TEST(Hrtf, ModeSwitchKeepsPlaying)
 {
   // a switch between headphones and speakers goes through device recovery: the voices are detached, the spatializer is

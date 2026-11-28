@@ -22,6 +22,7 @@ namespace
     desc.m_LoopStart = plTime::MakeFromMilliseconds(500);
     desc.m_LoopEnd = plTime::MakeFromMilliseconds(2500);
     desc.m_bSpatialize = false;
+    desc.m_eSpatialMode = plAudioEventSpatialMode::PannedOnly;
     desc.m_fMinDistance = 2.5f;
     desc.m_fMaxDistance = 40.0f;
     desc.m_fRolloff = 1.75f;
@@ -304,6 +305,9 @@ namespace
         }
       }
     }
+
+    // version 11: the spatial mode; older events play as Auto
+    PL_TEST_INT(loaded.m_eSpatialMode, (uiVersion >= 11 ? reference : defaults).m_eSpatialMode);
   }
 
   /// \brief Writes the desc in the field order of an older stream version (1..5), the way that version's Save did.
@@ -503,7 +507,7 @@ PL_CREATE_SIMPLE_TEST(Desc, EventRoundTrip)
     plAudioEventDesc loaded;
     PL_TEST_RESULT(loaded.Load(reader));
 
-    CompareEventDesc(loaded, reference, 9);
+    CompareEventDesc(loaded, reference, 11);
 
     // the whole stream was consumed
     plUInt8 uiExtra = 0;

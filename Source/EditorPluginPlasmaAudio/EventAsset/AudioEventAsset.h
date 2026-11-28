@@ -151,6 +151,7 @@ public:
 
   // spatializer
   bool m_bSpatialize = true;
+  plEnum<plAudioEventSpatialMode> m_eSpatialMode; ///< Auto, Always HRTF or Panned only, while headphone mode renders HRTF
   plString m_sAttenuation; ///< a shared Audio Attenuation asset; replaces the curve and distances below
   plEnum<plAudioAttenuationCurve> m_eCurve;
   float m_fMinDistance = 1.0f;

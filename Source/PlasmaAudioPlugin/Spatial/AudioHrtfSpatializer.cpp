@@ -116,6 +116,7 @@ ma_node* plAudioHrtfSpatializer::CreateVoiceNode(ma_engine* pEngine)
   pFree->m_bTierSet = false;
   pFree->m_fAudibility = 1.0f;
   pFree->m_fSpread = 0.0f;
+  pFree->m_bAlwaysFull = false;
   pFree->m_LastUpdate = GetClock(pEngine);
   return &pFree->m_Node.m_Base;
 }
@@ -172,11 +173,15 @@ plUInt8 plAudioHrtfSpatializer::ChooseTier(const Slot& slot, plTime now) const
   if (slot.m_fSpread >= FullSpreadDegrees)
     return plAudioHrtfTier::Pan;
 
+  // an event set to Always HRTF plays at Full past the cap, and takes none of its places
+  if (slot.m_bAlwaysFull)
+    return plAudioHrtfTier::Full;
+
   // the rank among the voices that are being updated; ties go to the earlier slot
   plUInt32 uiRank = 0;
   for (const auto& pOther : m_Slots)
   {
-    if (pOther.Borrow() == &slot || !pOther->m_bInUse || now - pOther->m_LastUpdate > StaleTime || pOther->m_fSpread >= FullSpreadDegrees)
+    if (pOther.Borrow() == &slot || !pOther->m_bInUse || now - pOther->m_LastUpdate > StaleTime || pOther->m_fSpread >= FullSpreadDegrees || pOther->m_bAlwaysFull)
       continue;
 
     if (pOther->m_fAudibility > slot.m_fAudibility || (pOther->m_fAudibility == slot.m_fAudibility && pOther.Borrow() < &slot))
@@ -207,6 +212,7 @@ void plAudioHrtfSpatializer::UpdateVoice(ma_node* pNode, const plAudioSpatialVoi
   const plTime now = GetClock(pSlot->m_pEngine);
   pSlot->m_fAudibility = state.m_fAudibility;
   pSlot->m_fSpread = state.m_fSpread;
+  pSlot->m_bAlwaysFull = state.m_bAlwaysBestQuality;
   pSlot->m_LastUpdate = now;
 
   const plUInt8 uiTier = ChooseTier(*pSlot, now);

@@ -19,7 +19,7 @@
 // version 8: attenuation curve, cone, spread, occlusion settings
 // version 9: seek speeds, automation targets' settings, nested events, markers, sustain points
 // version 10: music
-static constexpr plTypeVersion kAudioEventDescVersion = 10;
+static constexpr plTypeVersion kAudioEventDescVersion = 11;
 
 PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventResource, 1, plRTTIDefaultAllocator<plAudioEventResource>)
 PL_END_DYNAMIC_REFLECTED_TYPE;
@@ -35,6 +35,10 @@ PL_END_STATIC_REFLECTED_ENUM;
 
 PL_BEGIN_STATIC_REFLECTED_ENUM(plAudioEventStealingMode, 1)
   PL_ENUM_CONSTANTS(plAudioEventStealingMode::None, plAudioEventStealingMode::Oldest, plAudioEventStealingMode::Quietest)
+PL_END_STATIC_REFLECTED_ENUM;
+
+PL_BEGIN_STATIC_REFLECTED_ENUM(plAudioEventSpatialMode, 1)
+  PL_ENUM_CONSTANTS(plAudioEventSpatialMode::Auto, plAudioEventSpatialMode::AlwaysHrtf, plAudioEventSpatialMode::PannedOnly)
 PL_END_STATIC_REFLECTED_ENUM;
 
 PL_BEGIN_STATIC_REFLECTED_ENUM(plAudioEventVirtualMode, 1)
@@ -263,6 +267,9 @@ plResult plAudioEventDesc::Save(plStreamWriter& inout_stream) const
 
   m_Music.Save(inout_stream);
 
+  // version 11
+  inout_stream << static_cast<plUInt8>(m_eSpatialMode);
+
   return PL_SUCCESS;
 }
 
@@ -355,6 +362,7 @@ plResult plAudioEventDesc::Load(plStreamReader& inout_stream)
   m_Markers.Clear();
   m_SustainPoints.Clear();
   m_Music = plAudioMusicDesc();
+  m_eSpatialMode = plAudioEventSpatialMode::Auto; // what older events played with
 
   if (uiVersion < 9)
     return PL_SUCCESS;
@@ -391,6 +399,13 @@ plResult plAudioEventDesc::Load(plStreamReader& inout_stream)
 
   if (uiVersion >= 10)
     m_Music.Load(inout_stream);
+
+  if (uiVersion >= 11)
+  {
+    plUInt8 uiSpatialMode = 0;
+    inout_stream >> uiSpatialMode;
+    m_eSpatialMode = static_cast<plAudioEventSpatialMode::Enum>(plMath::Min<plUInt8>(uiSpatialMode, plAudioEventSpatialMode::PannedOnly));
+  }
 
   return PL_SUCCESS;
 }

@@ -672,6 +672,7 @@ void plPlasmaAudioEventInstance::UpdateSpatializer(Voice& ref_voice) const
   state.m_vListenerPosition = m_vListenerPos;
   state.m_fSpread = m_pResource->GetDescriptor().m_fSpread;
   state.m_fAudibility = m_fAudibility;
+  state.m_bAlwaysBestQuality = m_pResource->GetDescriptor().m_eSpatialMode == plAudioEventSpatialMode::AlwaysHrtf;
 
   // the listener miniaudio would spatialize against: the closest one. miniaudio's world up is Plasma's up negated
   // (plMiniAudioSingleton::ApplyListenerSlot), so it is turned back here.
@@ -1289,9 +1290,9 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
   // "PlasmaAudio/miniaudio" allocator for the backend's engine); the same callbacks uninitialize them.
   ma_node* pCurrent = reinterpret_cast<ma_node*>(&voice.m_Sound);
 
-  // an active spatializer places spatialized voices instead of miniaudio's panning
+  // an active spatializer places spatialized voices instead of miniaudio's panning, unless the event asks for panning
   plAudioSpatializer* pSpatializer = plAudioSpatializer::GetActive();
-  if (pSpatializer != nullptr && desc.m_bSpatialize && m_pEntity != nullptr && !m_pEntity->m_bGlobalEntity)
+  if (pSpatializer != nullptr && desc.m_bSpatialize && desc.m_eSpatialMode != plAudioEventSpatialMode::PannedOnly && m_pEntity != nullptr && !m_pEntity->m_bGlobalEntity)
   {
     if (ma_node* pNode = pSpatializer->CreateVoiceNode(m_pEngine))
     {

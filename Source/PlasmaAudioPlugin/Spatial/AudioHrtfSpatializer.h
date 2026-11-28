@@ -71,6 +71,7 @@ private:
     bool m_bInUse = false;
     float m_fAudibility = 1.0f;
     float m_fSpread = 0.0f;
+    bool m_bAlwaysFull = false; ///< the event is set to Always HRTF: Full past the cap
     plTime m_LastUpdate;
     plTime m_TierSince;
     plUInt8 m_uiTier = plAudioHrtfTier::Full;

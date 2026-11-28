@@ -35,6 +35,18 @@ down the ranking.
 A moving source changes its responses smoothly: a new direction crossfades from the old responses to the new ones over
 2.7 ms, and the interaural delay follows at a limited rate. The node adds 2.7 ms of latency at 48 kHz.
 
+### Per event: Spatial mode
+
+Every Audio Event with **Spatialize** on has a **Spatial mode** (in the Spatializer group):
+
+| Spatial mode | In headphone mode |
+| --- | --- |
+| Auto (default) | The voice is ranked with the others: Full while it is among the most audible, else Lite. |
+| Always HRTF | Always Full, also past the **Full voices** limit, and without taking one of its places. For dialogue and key cues. Costs a Full voice each. |
+| Panned only | Never the HRTF: miniaudio's panning, as on speakers. For music stingers, UI-like 3D sounds and anything that should stay "in the head". |
+
+On speakers the mode changes nothing. Events made before it play as Auto.
+
 > **Note:** Voices are mixed to mono before they are placed. Stereo ambiences should use a spread of 360Â° or stay 2D.
 
 ## Choosing the mode

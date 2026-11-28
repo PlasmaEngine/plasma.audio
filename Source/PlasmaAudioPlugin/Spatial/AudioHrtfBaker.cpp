@@ -6,15 +6,16 @@
 
 #include <cmath>
 
+// the plugin builds as unity: these names are prefixed so they do not meet other files' file-local helpers
 namespace
 {
-  struct Complex
+  struct BakeComplex
   {
     double m_fRe = 0.0;
     double m_fIm = 0.0;
   };
 
-  plUInt32 NextPowerOfTwo(plUInt32 uiValue)
+  plUInt32 BakeNextPowerOfTwo(plUInt32 uiValue)
   {
     plUInt32 uiResult = 1;
     while (uiResult < uiValue)
@@ -25,11 +26,11 @@ namespace
   /// In-place radix-2 FFT of a power-of-two length; the inverse divides by the length. Double precision: the bake
   /// takes cepstra, where single precision loses the small magnitudes. The twiddle factors come from a table per
   /// length, computed directly rather than by repeated multiplication so the error does not grow with the length.
-  void Fft(plArrayPtr<Complex> data, bool bInverse)
+  void BakeFft(plArrayPtr<BakeComplex> data, bool bInverse)
   {
     const plUInt32 n = data.GetCount();
 
-    plDynamicArray<Complex> twiddles;
+    plDynamicArray<BakeComplex> twiddles;
     twiddles.SetCount(n / 2);
     for (plUInt32 k = 0; k < n / 2; ++k)
     {
@@ -57,13 +58,13 @@ namespace
       {
         for (plUInt32 j = 0; j < uiHalf; ++j)
         {
-          const Complex& w = twiddles[j * uiStride];
+          const BakeComplex& w = twiddles[j * uiStride];
           const double fWr = w.m_fRe;
           const double fWi = bInverse ? -w.m_fIm : w.m_fIm;
 
-          const Complex u = data[i + j];
-          const Complex t = data[i + j + uiHalf];
-          const Complex v = {t.m_fRe * fWr - t.m_fIm * fWi, t.m_fRe * fWi + t.m_fIm * fWr};
+          const BakeComplex u = data[i + j];
+          const BakeComplex t = data[i + j + uiHalf];
+          const BakeComplex v = {t.m_fRe * fWr - t.m_fIm * fWi, t.m_fRe * fWi + t.m_fIm * fWr};
 
           data[i + j] = {u.m_fRe + v.m_fRe, u.m_fIm + v.m_fIm};
           data[i + j + uiHalf] = {u.m_fRe - v.m_fRe, u.m_fIm - v.m_fIm};
@@ -73,7 +74,7 @@ namespace
 
     if (bInverse)
     {
-      for (Complex& c : data)
+      for (BakeComplex& c : data)
       {
         c.m_fRe /= n;
         c.m_fIm /= n;
@@ -81,27 +82,27 @@ namespace
     }
   }
 
-  struct Vec3d
+  struct BakeVec3d
   {
     double x = 0.0, y = 0.0, z = 0.0;
 
-    Vec3d operator-(const Vec3d& o) const { return {x - o.x, y - o.y, z - o.z}; }
-    Vec3d operator+(const Vec3d& o) const { return {x + o.x, y + o.y, z + o.z}; }
-    Vec3d operator*(double f) const { return {x * f, y * f, z * f}; }
-    double Dot(const Vec3d& o) const { return x * o.x + y * o.y + z * o.z; }
-    Vec3d Cross(const Vec3d& o) const { return {y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x}; }
+    BakeVec3d operator-(const BakeVec3d& o) const { return {x - o.x, y - o.y, z - o.z}; }
+    BakeVec3d operator+(const BakeVec3d& o) const { return {x + o.x, y + o.y, z + o.z}; }
+    BakeVec3d operator*(double f) const { return {x * f, y * f, z * f}; }
+    double Dot(const BakeVec3d& o) const { return x * o.x + y * o.y + z * o.z; }
+    BakeVec3d Cross(const BakeVec3d& o) const { return {y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x}; }
     double Length() const { return std::sqrt(Dot(*this)); }
   };
 
   /// The vertices of an icosahedron subdivided uiSubdivisions times, on the unit sphere.
-  void GeodesicSphere(plUInt32 uiSubdivisions, plDynamicArray<Vec3d>& out_vertices)
+  void BakeGeodesicSphere(plUInt32 uiSubdivisions, plDynamicArray<BakeVec3d>& out_vertices)
   {
     const double t = (1.0 + std::sqrt(5.0)) / 2.0;
-    const Vec3d corners[] = {{-1, t, 0}, {1, t, 0}, {-1, -t, 0}, {1, -t, 0}, {0, -1, t}, {0, 1, t}, {0, -1, -t}, {0, 1, -t}, {t, 0, -1}, {t, 0, 1}, {-t, 0, -1}, {-t, 0, 1}};
+    const BakeVec3d corners[] = {{-1, t, 0}, {1, t, 0}, {-1, -t, 0}, {1, -t, 0}, {0, -1, t}, {0, 1, t}, {0, -1, -t}, {0, 1, -t}, {t, 0, -1}, {t, 0, 1}, {-t, 0, -1}, {-t, 0, 1}};
     const plUInt32 faces[][3] = {{0, 11, 5}, {0, 5, 1}, {0, 1, 7}, {0, 7, 10}, {0, 10, 11}, {1, 5, 9}, {5, 11, 4}, {11, 10, 2}, {10, 7, 6}, {7, 1, 8}, {3, 9, 4}, {3, 4, 2}, {3, 2, 6}, {3, 6, 8}, {3, 8, 9}, {4, 9, 5}, {2, 4, 11}, {6, 2, 10}, {8, 6, 7}, {9, 8, 1}};
 
     out_vertices.Clear();
-    for (const Vec3d& v : corners)
+    for (const BakeVec3d& v : corners)
       out_vertices.PushBack(v * (1.0 / v.Length()));
 
     plDynamicArray<plUInt32> tris;
@@ -121,7 +122,7 @@ namespace
         if (const plUInt32* pIndex = midpoints.GetValue(uiKey))
           return *pIndex;
 
-        const Vec3d m = out_vertices[a] + out_vertices[b];
+        const BakeVec3d m = out_vertices[a] + out_vertices[b];
         out_vertices.PushBack(m * (1.0 / m.Length()));
         midpoints[uiKey] = out_vertices.GetCount() - 1;
         return out_vertices.GetCount() - 1;
@@ -143,22 +144,22 @@ namespace
 
 void plAudioHrtfBaker::MakeMinimumPhase(const float* pIr, plUInt32 uiLength, plUInt32 uiTaps, float* out_pResult)
 {
-  const plUInt32 n = NextPowerOfTwo(plMath::Max(8192u, 4 * plMath::Max(uiLength, uiTaps)));
+  const plUInt32 n = BakeNextPowerOfTwo(plMath::Max(8192u, 4 * plMath::Max(uiLength, uiTaps)));
 
-  plDynamicArray<Complex> spectrum;
+  plDynamicArray<BakeComplex> spectrum;
   spectrum.SetCount(n);
   for (plUInt32 i = 0; i < uiLength; ++i)
     spectrum[i].m_fRe = pIr[i];
 
-  Fft(spectrum, false);
+  BakeFft(spectrum, false);
 
   // real cepstrum of the magnitude
-  for (Complex& c : spectrum)
+  for (BakeComplex& c : spectrum)
   {
     const double fMag = std::sqrt(c.m_fRe * c.m_fRe + c.m_fIm * c.m_fIm);
     c = {std::log(plMath::Max(fMag, 1e-9)), 0.0};
   }
-  Fft(spectrum, true);
+  BakeFft(spectrum, true);
 
   // fold the anti-causal part onto the causal part
   for (plUInt32 i = 0; i < n; ++i)
@@ -172,13 +173,13 @@ void plAudioHrtfBaker::MakeMinimumPhase(const float* pIr, plUInt32 uiLength, plU
       spectrum[i] = {0.0, 0.0};
   }
 
-  Fft(spectrum, false);
-  for (Complex& c : spectrum)
+  BakeFft(spectrum, false);
+  for (BakeComplex& c : spectrum)
   {
     const double fScale = std::exp(c.m_fRe);
     c = {fScale * std::cos(c.m_fIm), fScale * std::sin(c.m_fIm)};
   }
-  Fft(spectrum, true);
+  BakeFft(spectrum, true);
 
   for (plUInt32 i = 0; i < uiTaps; ++i)
     out_pResult[i] = static_cast<float>(spectrum[i].m_fRe);
@@ -193,9 +194,9 @@ void plAudioHrtfBaker::MakeMinimumPhase(const float* pIr, plUInt32 uiLength, plU
 
 double plAudioHrtfBaker::MeasureInterauralDelay(const float* pLeft, const float* pRight, plUInt32 uiLength, plUInt32 uiSampleRate)
 {
-  const plUInt32 n = NextPowerOfTwo(plMath::Max(4096u, 2 * uiLength));
+  const plUInt32 n = BakeNextPowerOfTwo(plMath::Max(4096u, 2 * uiLength));
 
-  plDynamicArray<Complex> left, right;
+  plDynamicArray<BakeComplex> left, right;
   left.SetCount(n);
   right.SetCount(n);
   for (plUInt32 i = 0; i < uiLength; ++i)
@@ -204,8 +205,8 @@ double plAudioHrtfBaker::MeasureInterauralDelay(const float* pLeft, const float*
     right[i].m_fRe = pRight[i];
   }
 
-  Fft(left, false);
-  Fft(right, false);
+  BakeFft(left, false);
+  BakeFft(right, false);
 
   // conj(L) * R below 1.5 kHz, where the delay dominates the difference between the ears
   for (plUInt32 k = 0; k < n; ++k)
@@ -217,11 +218,11 @@ double plAudioHrtfBaker::MeasureInterauralDelay(const float* pLeft, const float*
       continue;
     }
 
-    const Complex l = left[k];
-    const Complex r = right[k];
+    const BakeComplex l = left[k];
+    const BakeComplex r = right[k];
     left[k] = {l.m_fRe * r.m_fRe + l.m_fIm * r.m_fIm, l.m_fRe * r.m_fIm - l.m_fIm * r.m_fRe};
   }
-  Fft(left, true);
+  BakeFft(left, true);
 
   const plInt32 iMaxLag = static_cast<plInt32>(uiSampleRate / 1000);
   auto Value = [&](plInt32 iLag)
@@ -258,19 +259,19 @@ plResult plAudioHrtfBaker::Triangulate(plArrayPtr<const plVec3> points, plDynami
   // no unique triangulation and a coplanar point would not count as outside. Moving every point by a tiny,
   // deterministic amount along its radius puts each in general position; it stays a corner of the hull because
   // neighbouring directions are degrees apart, far more than the 1e-6 it moves.
-  plDynamicArray<Vec3d> p;
+  plDynamicArray<BakeVec3d> p;
   p.SetCount(uiCount);
   for (plUInt32 i = 0; i < uiCount; ++i)
   {
     const plVec3 v = points[i].GetNormalized();
     const double fJitter = 1.0 + 1e-6 * (static_cast<double>((i * 2654435761u) % 2001u) / 1000.0 - 1.0);
-    p[i] = Vec3d{v.x, v.y, v.z} * fJitter;
+    p[i] = BakeVec3d{v.x, v.y, v.z} * fJitter;
   }
 
   struct Face
   {
     plUInt32 v[3];
-    Vec3d n;
+    BakeVec3d n;
     double d = 0.0;
     bool bAlive = true;
     plUInt32 uiVisibleStamp = 0;
@@ -287,7 +288,7 @@ plResult plAudioHrtfBaker::Triangulate(plArrayPtr<const plVec3> points, plDynami
     f.v[0] = a;
     f.v[1] = b;
     f.v[2] = c;
-    Vec3d n = (p[b] - p[a]).Cross(p[c] - p[a]);
+    BakeVec3d n = (p[b] - p[a]).Cross(p[c] - p[a]);
     n = n * (1.0 / plMath::Max(n.Length(), 1e-300));
     f.n = n;
     f.d = n.Dot(p[a]);
@@ -312,7 +313,7 @@ plResult plAudioHrtfBaker::Triangulate(plArrayPtr<const plVec3> points, plDynami
   }
 
   fBest = -1.0;
-  const Vec3d line = p[i1] - p[i0];
+  const BakeVec3d line = p[i1] - p[i0];
   for (plUInt32 i = 0; i < uiCount; ++i)
   {
     const double f = line.Cross(p[i] - p[i0]).Length();
@@ -324,7 +325,7 @@ plResult plAudioHrtfBaker::Triangulate(plArrayPtr<const plVec3> points, plDynami
   }
 
   fBest = -1.0;
-  const Vec3d planeNormal = line.Cross(p[i2] - p[i0]);
+  const BakeVec3d planeNormal = line.Cross(p[i2] - p[i0]);
   for (plUInt32 i = 0; i < uiCount; ++i)
   {
     const double f = std::abs(planeNormal.Dot(p[i] - p[i0]));
@@ -347,7 +348,7 @@ plResult plAudioHrtfBaker::Triangulate(plArrayPtr<const plVec3> points, plDynami
     for (plUInt32 f = 0; f < 4; ++f)
     {
       plUInt32 a = tet[tetFaces[f][0]], b = tet[tetFaces[f][1]], c = tet[tetFaces[f][2]];
-      const Vec3d n = (p[b] - p[a]).Cross(p[c] - p[a]);
+      const BakeVec3d n = (p[b] - p[a]).Cross(p[c] - p[a]);
       if (n.Dot(p[tet[opposite[f]]] - p[a]) > 0.0)
         plMath::Swap(b, c);
       AddFace(a, b, c);
@@ -462,12 +463,12 @@ plStatus plAudioHrtfBaker::Bake(const plAudioHrtfMeasurements& measurements, con
   }
 
   // the measured direction closest to each geodesic vertex, once each, in measurement order
-  plDynamicArray<Vec3d> vertices;
-  GeodesicSphere(settings.m_uiSubdivisions, vertices);
+  plDynamicArray<BakeVec3d> vertices;
+  BakeGeodesicSphere(settings.m_uiSubdivisions, vertices);
 
   plDynamicArray<bool> keep;
   keep.SetCount(uiCount, false);
-  for (const Vec3d& v : vertices)
+  for (const BakeVec3d& v : vertices)
   {
     plUInt32 uiBest = 0;
     double fBest = -2.0;

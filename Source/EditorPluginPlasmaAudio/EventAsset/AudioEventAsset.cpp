@@ -126,6 +126,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetProperties, 1, plRTTIDefaultAll
     PL_MEMBER_PROPERTY("LoopStart", m_fLoopStart)->AddAttributes(new plClampValueAttribute(0.0f, 600.0f), new plSuffixAttribute(" sec")),
     PL_MEMBER_PROPERTY("LoopEnd", m_fLoopEnd)->AddAttributes(new plDefaultValueAttribute(1.0f), new plClampValueAttribute(0.0f, 600.0f), new plSuffixAttribute(" sec")),
     PL_MEMBER_PROPERTY("Spatialize", m_bSpatialize)->AddAttributes(new plGroupAttribute("Spatializer"), new plDefaultValueAttribute(true)),
+    PL_ENUM_MEMBER_PROPERTY("SpatialMode", plAudioEventSpatialMode, m_eSpatialMode),
     PL_MEMBER_PROPERTY("Attenuation", m_sAttenuation)->AddAttributes(new plAssetBrowserAttribute("CompatibleAsset_Audio_Attenuation", plDependencyFlags::Transform)),
     PL_ENUM_MEMBER_PROPERTY("Curve", plAudioAttenuationCurve, m_eCurve),
     PL_MEMBER_PROPERTY("MinDistance", m_fMinDistance)->AddAttributes(new plDefaultValueAttribute(1.0f), new plClampValueAttribute(0.01f, 10000.0f), new plSuffixAttribute(" m")),
@@ -193,6 +194,7 @@ void plAudioEventAssetProperties::PropertyMetaStateEventHandler(plPropertyMetaSt
     Show("ConeOuterAngle", bSpatialize);
     Show("ConeOuterVolume", bSpatialize);
     Show("Spread", bSpatialize);
+    Show("SpatialMode", bSpatialize);
     Show("DopplerFactor", bSpatialize);
     Show("OcclusionCutoff", bSpatialize);
     Show("OcclusionVolume", bSpatialize);
@@ -553,6 +555,7 @@ plStatus plAudioEventAssetDocument::BuildEventDesc(plAudioEventDesc& out_desc) c
   desc.m_LoopStart = plTime::MakeFromSeconds(plMath::Min(pProp->m_fLoopStart, pProp->m_fLoopEnd));
   desc.m_LoopEnd = plTime::MakeFromSeconds(plMath::Max(pProp->m_fLoopStart, pProp->m_fLoopEnd));
   desc.m_bSpatialize = pProp->m_bSpatialize;
+  desc.m_eSpatialMode = pProp->m_eSpatialMode;
   PL_SUCCEED_OR_RETURN(BuildAttenuation(desc));
   desc.m_fConeInnerAngle = plMath::Clamp(pProp->m_fConeInnerAngle, 0.0f, 360.0f);
   desc.m_fConeOuterAngle = plMath::Clamp(plMath::Max(pProp->m_fConeOuterAngle, pProp->m_fConeInnerAngle), 0.0f, 360.0f);

@@ -9,6 +9,12 @@ Audio_Clip;Audio Clip
 Audio_Clip_And_Event;Audio Clip + Audio Event
 Audio_HrtfSet;Audio HRTF Set
 
+# Spatial mode of events
+
+plAudioEventSpatialMode::Auto;Auto
+plAudioEventSpatialMode::AlwaysHrtf;Always HRTF
+plAudioEventSpatialMode::PannedOnly;Panned only
+
 # HRTF Set
 
 plAudioHrtfSetDensity::Coarse;Coarse (162 directions)

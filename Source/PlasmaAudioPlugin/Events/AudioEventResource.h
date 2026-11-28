@@ -87,6 +87,23 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventVirtualMode
 
 PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioEventVirtualMode);
 
+/// \brief How a spatialized event is placed while a spatializer (headphone mode's HRTF) is active.
+struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventSpatialMode
+{
+  using StorageType = plUInt8;
+
+  enum Enum : StorageType
+  {
+    Auto = 0,       ///< the spatializer decides: the most audible voices get the full HRTF, the others a cheaper tier
+    AlwaysHrtf = 1, ///< always the full HRTF, also past the spatializer's voice cap (dialogue, key cues)
+    PannedOnly = 2, ///< never the spatializer: miniaudio's panning, also in headphone mode (music stingers, UI-like 3D sounds)
+
+    Default = Auto
+  };
+};
+
+PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioEventSpatialMode);
+
 /// \brief One entry of an instrument playlist.
 ///
 /// An entry plays the nested event m_sEvent when set, else the audio clip m_sClip when set, otherwise the embedded sample
@@ -241,6 +258,7 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventDesc
 
   // spatializer
   bool m_bSpatialize = true;
+  plAudioEventSpatialMode::Enum m_eSpatialMode = plAudioEventSpatialMode::Default; ///< while a spatializer is active
   float m_fMinDistance = 1.0f;
   float m_fMaxDistance = 100.0f;
   float m_fRolloff = 1.0f; ///< Inverse curve only: how fast the gain falls past the min distance
