@@ -41,8 +41,8 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfTier
 /// with the distance, the stronger head shadow of a close source. The near ear keeps its level: the near field never
 /// makes a voice louder.
 ///
-/// Level: the Full tier applies the set's loudness gain and Lite and Pan are equal power, so every tier is as loud as
-/// miniaudio's panning. A new voice starts at full level on its first frame: fades are the event's Fade In and Fade Out.
+/// Level: the Full tier applies the set's loudness gain and Lite and Pan are equal power, and all are scaled by
+/// PanLawGain, so every tier is as loud as miniaudio's panning averaged over the sphere. A new voice starts at full level on its first frame: fades are the event's Fade In and Fade Out.
 ///
 /// Every buffer is allocated by plMiniAudioHrtf::PrepareNode(); processing does not allocate. The set must stay valid
 /// while the node is prepared.
@@ -56,6 +56,10 @@ struct plMaHrtfNode
   static constexpr float DirectionThresholdCos = 0.99985f; ///< about 1 degree: smaller moves keep the response
   static constexpr float NearFieldDistance = 1.0f;          ///< m: the near-field cues start here
   static constexpr float NearFieldClosest = 0.15f;          ///< m: and are full here
+
+  /// The tiers are equal power; miniaudio pans a channel with max((1 + cos) / 2, 0.2), which over the sphere averages
+  /// 0.677 of that power (-1.7 dB). Every tier is scaled by its square root, so headphones and speakers are as loud.
+  static constexpr float PanLawGain = 0.823f;
 
   ma_node_base m_Base; // must be first
   plUInt32 m_uiChannels = 2;

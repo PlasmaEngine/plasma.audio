@@ -584,12 +584,15 @@ private:
   /// audition. False for other global entities.
   bool GetListenerDistance(float& out_fDistance) const;
 
-  /// \brief The gain of the distance curve (including its fade before the max distance) and the occlusion volume, for
-  /// the closest listener. The distance part is 1 for a global entity without an audition distance or a 2D event.
+  /// \brief The gain of the distance curve (including its fade before the max distance), the occlusion volume and the
+  /// cone, for the closest listener. The distance part is 1 for a global entity without an audition distance or a 2D
+  /// event. It is the voices' volume, whether miniaudio pans them or a spatializer places them.
   float ComputeSpatialGain() const;
 
-  /// \brief The cone gain for the closest listener; 1 without a cone. miniaudio applies the cone to the sound itself,
-  /// so this only feeds the audibility.
+  /// \brief The angle in degrees between the emitter's forward direction and the closest listener; 0 without a cone.
+  float ComputeConeAngle() const;
+
+  /// \brief The cone gain for the closest listener; 1 without a cone.
   float ComputeConeGain() const;
 
   /// \brief Hands the voice's placement to its spatializer node, if it has one.

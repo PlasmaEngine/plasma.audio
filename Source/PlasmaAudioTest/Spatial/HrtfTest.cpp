@@ -615,6 +615,176 @@ PL_CREATE_SIMPLE_TEST(Hrtf, EventSpatialModes)
   engine.RenderBlocks(4, &manager, nullptr);
 }
 
+PL_CREATE_SIMPLE_TEST(Hrtf, Cones)
+{
+  // A sound cone: facing away the source is quieter by the outer volume and duller by the cone's low pass, the same
+  // whether miniaudio pans the voice or the HRTF places it (before, the HRTF path ignored cones).
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+
+  // the same cone with and without its low pass, so the gain and the filter are checked apart
+  for (plUInt32 uiEvent = 0; uiEvent < 2; ++uiEvent)
+  {
+    plAudioTestUtils::CreateEventResource(uiEvent == 0 ? "PlasmaAudioTest:HrtfCone" : "PlasmaAudioTest:HrtfConeOpen", [uiEvent] {
+      plDynamicArray<float> noise;
+      MakeWhiteNoise(noise, 48000, 51);
+      plAudioEventResourceDescriptor res = plAudioTestUtils::MakeSingleInstrumentEvent(noise);
+      res.m_Desc.m_uiMaxInstances = 0;
+      res.m_Desc.m_eStealing = plAudioEventStealingMode::None;
+      res.m_Desc.m_bSpatialize = true;
+      res.m_Desc.m_eAttenuationCurve = plAudioAttenuationCurve::Linear;
+      res.m_Desc.m_fMinDistance = 10.0f;
+      res.m_Desc.m_fMaxDistance = 100.0f;
+      res.m_Desc.m_fConeInnerAngle = 60.0f;
+      res.m_Desc.m_fConeOuterAngle = 120.0f;
+      res.m_Desc.m_fConeOuterGainDb = -12.0f;
+      res.m_Desc.m_fConeOuterCutoffHz = uiEvent == 0 ? 1000.0f : 22000.0f;
+      res.m_Desc.m_Instruments[0].m_bLoop = true;
+      return res;
+    }());
+  }
+
+  plAudioHrtfSpatializer spatializer;
+  if (!PL_TEST_RESULT(spatializer.Prepare(set, plOfflineAudioEngine::SampleRate, plOfflineAudioEngine::Channels, 256, 8)))
+    return;
+
+  for (plUInt32 uiPath = 0; uiPath < 2; ++uiPath)
+  {
+    plAudioSpatializer::SetActive(uiPath == 0 ? &spatializer : nullptr);
+    PL_SCOPE_EXIT(plAudioSpatializer::SetActive(nullptr));
+
+    double fRms[3] = {}, fHighShare[3] = {};
+    for (plUInt32 uiFacing = 0; uiFacing < 3; ++uiFacing) // facing, facing away, facing away without the low pass
+    {
+      plOfflineAudioEngine engine;
+      if (!PL_TEST_BOOL(engine.IsValid()))
+        return;
+      ma_engine_listener_set_direction(engine.GetEngine(), 0, 1.0f, 0.0f, 0.0f);
+      ma_engine_listener_set_world_up(engine.GetEngine(), 0, 0.0f, 0.0f, -1.0f);
+
+      // in front of the listener, facing it (0) or facing away (1)
+      plPlasmaAudioEventManager manager;
+      plPlasmaAudioEntityData entity(300 + uiFacing);
+      entity.m_LastTransform.m_vPosition = plVec3(4.0f, 0.0f, 0.0f);
+      entity.m_LastTransform.m_vForward = uiFacing == 0 ? plVec3(-1.0f, 0.0f, 0.0f) : plVec3(1.0f, 0.0f, 0.0f);
+      plPlasmaAudioEventData event;
+      PL_TEST_RESULT(manager.ActivateEvent(uiFacing == 2 ? "PlasmaAudioTest:HrtfConeOpen" : "PlasmaAudioTest:HrtfCone", &entity, &event, engine.GetBusGraph(), engine.GetEngine()));
+
+      plDynamicArray<float> left, right;
+      engine.RenderBlocksStereo(60, &manager, left, right);
+
+      const plUInt32 uiTail = 30 * plOfflineAudioEngine::BlockFrames;
+      const plUInt32 uiBegin = left.GetCount() - uiTail;
+      fRms[uiFacing] = 20.0 * std::log10(Rms(left, uiBegin, left.GetCount()) + Rms(right, uiBegin, right.GetCount()));
+      fHighShare[uiFacing] = MagnitudeDb(left, uiBegin, left.GetCount(), 8000.0) - MagnitudeDb(left, uiBegin, left.GetCount(), 300.0);
+
+      manager.StopAll(true);
+      engine.RenderBlocks(4, &manager, nullptr);
+    }
+
+    const double fGainDrop = fRms[0] - fRms[2];
+    const double fDuller = fHighShare[0] - fHighShare[1];
+    HrtfReport("Hrtf/Cones: %s: facing away %.1f dB quieter (%.1f dB with the low pass), 8 kHz against 300 Hz %.1f dB lower", uiPath == 0 ? "HRTF" : "panned", fGainDrop, fRms[0] - fRms[1], fDuller);
+    PL_TEST_FLOAT(static_cast<float>(fGainDrop), 12.0f, 1.0f);
+    PL_TEST_BOOL(fRms[0] - fRms[1] > fGainDrop + 3.0); // the low pass takes the treble on top
+    PL_TEST_BOOL(fDuller > 10.0);
+  }
+}
+
+PL_CREATE_SIMPLE_TEST(Hrtf, PannedVoices)
+{
+  // Without a spatializer miniaudio pans the voices: a source on the left is louder on the left, and the event's
+  // distance curve (in the voice volume) is heard. Reports the panned level next to the HRTF level of the same source.
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+
+  plAudioTestUtils::CreateEventResource("PlasmaAudioTest:PannedVoices", [] {
+    plDynamicArray<float> noise;
+    MakeWhiteNoise(noise, 48000, 53);
+    plAudioEventResourceDescriptor res = plAudioTestUtils::MakeSingleInstrumentEvent(noise);
+    res.m_Desc.m_uiMaxInstances = 0;
+    res.m_Desc.m_eStealing = plAudioEventStealingMode::None;
+    res.m_Desc.m_bSpatialize = true;
+    res.m_Desc.m_eAttenuationCurve = plAudioAttenuationCurve::Linear;
+    res.m_Desc.m_fMinDistance = 2.0f;
+    res.m_Desc.m_fMaxDistance = 20.0f;
+    res.m_Desc.m_Instruments[0].m_bLoop = true;
+    return res;
+  }());
+
+  plAudioHrtfSpatializer spatializer;
+  if (!PL_TEST_RESULT(spatializer.Prepare(set, plOfflineAudioEngine::SampleRate, plOfflineAudioEngine::Channels, 256, 8)))
+    return;
+
+  // left and right ear levels of a source at vPosition, panned or through the HRTF
+  auto Measure = [&](const plVec3& vPosition, bool bHrtf, double& out_fLeft, double& out_fRight)
+  {
+    plAudioSpatializer::SetActive(bHrtf ? &spatializer : nullptr);
+    PL_SCOPE_EXIT(plAudioSpatializer::SetActive(nullptr));
+
+    plOfflineAudioEngine engine;
+    if (!PL_TEST_BOOL(engine.IsValid()))
+      return;
+    ma_engine_listener_set_direction(engine.GetEngine(), 0, 1.0f, 0.0f, 0.0f);
+    ma_engine_listener_set_world_up(engine.GetEngine(), 0, 0.0f, 0.0f, -1.0f);
+
+    plPlasmaAudioEventManager manager;
+    plPlasmaAudioEntityData entity(400);
+    entity.m_LastTransform.m_vPosition = vPosition;
+    entity.m_LastTransform.m_vForward = plVec3(-1.0f, 0.0f, 0.0f);
+    plPlasmaAudioEventData event;
+    PL_TEST_RESULT(manager.ActivateEvent("PlasmaAudioTest:PannedVoices", &entity, &event, engine.GetBusGraph(), engine.GetEngine()));
+
+    plDynamicArray<float> left, right;
+    engine.RenderBlocksStereo(40, &manager, left, right);
+    const plUInt32 uiBegin = left.GetCount() - 20 * plOfflineAudioEngine::BlockFrames;
+    out_fLeft = 20.0 * std::log10(Rms(left, uiBegin, left.GetCount()) + 1e-9);
+    out_fRight = 20.0 * std::log10(Rms(right, uiBegin, right.GetCount()) + 1e-9);
+
+    manager.StopAll(true);
+    engine.RenderBlocks(4, &manager, nullptr);
+  };
+
+  double fFrontL = 0, fFrontR = 0, fLeftL = 0, fLeftR = 0, fFarL = 0, fFarR = 0, fHrtfL = 0, fHrtfR = 0;
+  Measure(plVec3(2.0f, 0.0f, 0.0f), false, fFrontL, fFrontR);
+  Measure(plVec3(0.0f, -2.0f, 0.0f), false, fLeftL, fLeftR); // Plasma: +y is right
+  Measure(plVec3(11.0f, 0.0f, 0.0f), false, fFarL, fFarR);   // half way along the linear curve: -6 dB
+  Measure(plVec3(2.0f, 0.0f, 0.0f), true, fHrtfL, fHrtfR);
+
+  auto Power = [](double fL, double fR) { return 10.0 * std::log10(std::pow(10.0, fL / 10.0) + std::pow(10.0, fR / 10.0)); };
+
+  HrtfReport("Hrtf/PannedVoices: front L %.1f R %.1f, left L %.1f R %.1f, at 11 m %.1f dB, HRTF front %.1f dB (panned front %.1f dB)", fFrontL, fFrontR, fLeftL, fLeftR,
+    Power(fFarL, fFarR) - Power(fFrontL, fFrontR), Power(fHrtfL, fHrtfR), Power(fFrontL, fFrontR));
+
+  PL_TEST_BOOL(plMath::Abs(fFrontL - fFrontR) < 0.5);
+  PL_TEST_BOOL(fLeftL - fLeftR > 6.0);
+  PL_TEST_FLOAT(static_cast<float>(Power(fFarL, fFarR) - Power(fFrontL, fFrontR)), -6.0f, 0.5f);
+
+  // headphones as loud as speakers: the HRTF and miniaudio's panning averaged over the sphere
+  plDynamicArray<plVec3> directions;
+  plAudioHrtfBaker::MakeEvenDirections(1, directions); // 42
+  double fAverage[2] = {};
+  double fLoudestHrtf = -1000.0;
+  for (const plVec3& vDirection : directions)
+  {
+    for (plUInt32 uiPath = 0; uiPath < 2; ++uiPath)
+    {
+      double fL = 0, fR = 0;
+      Measure(vDirection * 2.0f, uiPath == 1, fL, fR);
+      fAverage[uiPath] += std::pow(10.0, Power(fL, fR) / 10.0) / directions.GetCount();
+      if (uiPath == 1)
+        fLoudestHrtf = plMath::Max(fLoudestHrtf, Power(fL, fR));
+    }
+  }
+  const double fPannedDb = 10.0 * std::log10(fAverage[0]);
+  const double fHrtfDb = 10.0 * std::log10(fAverage[1]);
+  HrtfReport("Hrtf/PannedVoices: over 42 directions panned %.1f dB, HRTF %.1f dB, loudest HRTF direction %+.1f dB", fPannedDb, fHrtfDb, fLoudestHrtf - fPannedDb);
+  PL_TEST_BOOL(fHrtfDb - fPannedDb <= 0.5 && fHrtfDb - fPannedDb >= -1.0);
+  PL_TEST_BOOL(fLoudestHrtf - fPannedDb <= 4.0);
+}
+
 PL_CREATE_SIMPLE_TEST(Hrtf, ModeSwitchKeepsPlaying)
 {
   // a switch between headphones and speakers goes through device recovery: the voices are detached, the spatializer is

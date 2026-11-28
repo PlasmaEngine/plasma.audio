@@ -73,7 +73,9 @@ bool plAudioOrbitTest::Start(ma_engine* pEngine)
 
   m_pEngine = pEngine;
   ma_sound_set_looping(&m_Sound, MA_TRUE);
-  ma_sound_set_attenuation_model(&m_Sound, ma_attenuation_model_none);
+  // no distance gain, but panned: miniaudio's spatializer passes the input through unpanned with no attenuation model
+  ma_sound_set_attenuation_model(&m_Sound, ma_attenuation_model_linear);
+  ma_sound_set_rolloff(&m_Sound, 0.0f);
   ma_sound_set_doppler_factor(&m_Sound, 0.0f);
 
   // like an event voice: the active spatializer places it, else miniaudio pans it

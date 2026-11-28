@@ -606,7 +606,8 @@ float plPlasmaAudioEventInstance::ComputeSpatialGain() const
     fGain *= desc.GetDistanceGain(fDistance);
   }
 
-  return fGain;
+  // the cone too: one curve whether miniaudio pans the voice or a spatializer places it (miniaudio's cone is off)
+  return fGain * ComputeConeGain();
 }
 
 bool plPlasmaAudioEventInstance::GetListenerDistance(float& out_fDistance) const
@@ -642,7 +643,7 @@ bool plPlasmaAudioEventInstance::GetDebugEmitter(plAudioDebugEmitter& out_emitte
   out_emitter.m_fConeInnerAngle = desc.m_fConeInnerAngle;
   out_emitter.m_fConeOuterAngle = desc.m_fConeOuterAngle;
   out_emitter.m_fDistance = (m_pEntity->m_LastTransform.m_vPosition - m_vListenerPos).GetLength();
-  out_emitter.m_fGain = m_fCurrentSpatialGain * ComputeConeGain();
+  out_emitter.m_fGain = m_fCurrentSpatialGain; // distance, occlusion and cone
   out_emitter.m_fOcclusion = plMath::Clamp(m_pEntity->m_fCurrentOcclusion, 0.0f, 1.0f);
   out_emitter.m_fAudibility = m_fAudibility;
   out_emitter.m_bReal = GetRealVoiceCount() > 0;
@@ -685,21 +686,29 @@ void plPlasmaAudioEventInstance::UpdateSpatializer(Voice& ref_voice) const
   ref_voice.m_pSpatializer->UpdateVoice(ref_voice.m_pSpatializerNode, state);
 }
 
-float plPlasmaAudioEventInstance::ComputeConeGain() const
+float plPlasmaAudioEventInstance::ComputeConeAngle() const
 {
   if (m_pResource == nullptr || m_pEntity == nullptr || m_pEntity->m_bGlobalEntity)
-    return 1.0f;
+    return 0.0f;
 
   const auto& desc = m_pResource->GetDescriptor();
   if (!desc.m_bSpatialize || (desc.m_fConeInnerAngle >= 360.0f && desc.m_fConeOuterAngle >= 360.0f))
-    return 1.0f;
+    return 0.0f;
 
   plVec3 vForward = m_pEntity->m_LastTransform.m_vForward;
   plVec3 vToListener = m_vListenerPos - m_pEntity->m_LastTransform.m_vPosition;
   if (vForward.NormalizeIfNotZero(plVec3::MakeZero()).Failed() || vToListener.NormalizeIfNotZero(plVec3::MakeZero()).Failed())
+    return 0.0f;
+
+  return plMath::ACos(plMath::Clamp(vForward.Dot(vToListener), -1.0f, 1.0f)).GetDegree();
+}
+
+float plPlasmaAudioEventInstance::ComputeConeGain() const
+{
+  if (m_pResource == nullptr)
     return 1.0f;
 
-  return desc.GetConeGain(plMath::ACos(plMath::Clamp(vForward.Dot(vToListener), -1.0f, 1.0f)).GetDegree());
+  return m_pResource->GetDescriptor().GetConeGain(ComputeConeAngle());
 }
 
 void plPlasmaAudioEventInstance::SelectListener(plArrayPtr<const plVec3> listeners)
@@ -889,7 +898,14 @@ float plPlasmaAudioEventInstance::GetOcclusionCutoff() const
   if (m_pResource == nullptr)
     return 22000.0f;
 
-  return plMath::Min(m_pResource->GetDescriptor().GetOcclusionCutoff(fOcclusion), m_fAutomationCutoff);
+  // the lowest of the occlusion's, the cone's and the filter automations' cutoff
+  const auto& desc = m_pResource->GetDescriptor();
+  float fCutoff = plMath::Min(desc.GetOcclusionCutoff(fOcclusion), m_fAutomationCutoff);
+
+  if (desc.m_fConeOuterCutoffHz < 22000.0f)
+    fCutoff = plMath::Min(fCutoff, desc.GetConeCutoff(ComputeConeAngle()));
+
+  return fCutoff;
 }
 
 void plPlasmaAudioEventInstance::StartVoice(plUInt32 uiInstrument, plUInt32 uiSlot, plRandom& ref_rng, ma_uint64 uiStartFrame, ma_uint64 uiOffsetFrames, ma_uint64 uiEndFrame)
@@ -1254,12 +1270,13 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
   ma_sound_set_spatialization_enabled(&voice.m_Sound, desc.m_bSpatialize && (m_pEntity == nullptr || !m_pEntity->m_bGlobalEntity));
   ma_sound_set_doppler_factor(&voice.m_Sound, desc.m_fDopplerFactor);
 
-  // the distance gain is the event's attenuation curve (ComputeSpatialGain, in the voice volume), so miniaudio only
-  // pans, applies the Doppler shift and the cone
-  ma_sound_set_attenuation_model(&voice.m_Sound, ma_attenuation_model_none);
-  ma_sound_set_cone(&voice.m_Sound, plAngle::MakeFromDegree(plMath::Clamp(desc.m_fConeInnerAngle, 0.0f, 360.0f)).GetRadian(),
-    plAngle::MakeFromDegree(plMath::Clamp(plMath::Max(desc.m_fConeOuterAngle, desc.m_fConeInnerAngle), 0.0f, 360.0f)).GetRadian(),
-    plMath::Pow(10.0f, desc.m_fConeOuterGainDb / 20.0f));
+  // the distance curve and the cone are the event's (ComputeSpatialGain, in the voice volume, and the cone's low pass in
+  // the voice filter), the same for a spatializer's voices, so miniaudio only pans and applies the Doppler shift.
+  // A linear model without rolloff keeps miniaudio's distance gain at 1. Not ma_attenuation_model_none: with it
+  // miniaudio's spatializer copies the input through, without panning, Doppler or the sound's volume.
+  ma_sound_set_attenuation_model(&voice.m_Sound, ma_attenuation_model_linear);
+  ma_sound_set_rolloff(&voice.m_Sound, 0.0f);
+  ma_sound_set_cone(&voice.m_Sound, plMath::Pi<float>() * 2.0f, plMath::Pi<float>() * 2.0f, 1.0f);
 
   // spread: the smallest channel gain of the panning; miniaudio's default 0.2 pans a point, 1 is heard everywhere
   voice.m_Sound.engineNode.spatializer.minSpatializationChannelGain = plMath::Lerp(0.2f, 1.0f, plMath::Clamp(desc.m_fSpread / 360.0f, 0.0f, 1.0f));
@@ -1410,10 +1427,10 @@ bool plPlasmaAudioEventInstance::AdmitVoice(plUInt32 uiInstrument, plUInt32 uiSl
 float plPlasmaAudioEventInstance::ComputeAudibility(float fBaseVolume) const
 {
   // the gain the voice is heard with: the distance curve (0 at and beyond the max distance, so the voice is virtual
-  // whatever the budget), occlusion, the cone, the instance's modulation and the mixer
+  // whatever the budget), occlusion and the cone (ComputeSpatialGain), the instance's modulation and the mixer
   const float fBusGain = (m_pBusGraph != nullptr) ? m_pBusGraph->GetEffectiveBusGain(m_uiBus) : 1.0f;
 
-  return ComputeSpatialGain() * ComputeConeGain() * m_fCurrentVolumeMultiplier * fBaseVolume * fBusGain;
+  return ComputeSpatialGain() * m_fCurrentVolumeMultiplier * fBaseVolume * fBusGain;
 }
 
 bool plPlasmaAudioEventInstance::IsVoiceLooping(plUInt32 uiVoice) const

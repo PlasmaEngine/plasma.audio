@@ -161,6 +161,7 @@ public:
   float m_fConeInnerAngle = 360.0f;
   float m_fConeOuterAngle = 360.0f;
   float m_fConeOuterVolumeDb = -12.0f;
+  float m_fConeOuterCutoffHz = 22000.0f; ///< low pass outside the outer angle; 22000 = open
   float m_fSpread = 0.0f;
   float m_fDopplerFactor = 0.0f;
 

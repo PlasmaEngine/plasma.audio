@@ -139,6 +139,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetProperties, 2, plRTTIDefaultAll
     PL_MEMBER_PROPERTY("ConeInnerAngle", m_fConeInnerAngle)->AddAttributes(new plDefaultValueAttribute(360.0f), new plClampValueAttribute(0.0f, 360.0f), new plSuffixAttribute(" deg")),
     PL_MEMBER_PROPERTY("ConeOuterAngle", m_fConeOuterAngle)->AddAttributes(new plDefaultValueAttribute(360.0f), new plClampValueAttribute(0.0f, 360.0f), new plSuffixAttribute(" deg")),
     PL_MEMBER_PROPERTY("ConeOuterVolume", m_fConeOuterVolumeDb)->AddAttributes(new plDefaultValueAttribute(-12.0f), new plClampValueAttribute(-60.0f, 0.0f), new plSuffixAttribute(" dB")),
+    PL_MEMBER_PROPERTY("ConeOuterLowPass", m_fConeOuterCutoffHz)->AddAttributes(new plDefaultValueAttribute(22000.0f), new plClampValueAttribute(200.0f, 22000.0f), new plSuffixAttribute(" Hz")),
     PL_MEMBER_PROPERTY("Spread", m_fSpread)->AddAttributes(new plClampValueAttribute(0.0f, 360.0f), new plSuffixAttribute(" deg")),
     PL_MEMBER_PROPERTY("DopplerFactor", m_fDopplerFactor)->AddAttributes(new plClampValueAttribute(0.0f, 10.0f)),
     PL_MEMBER_PROPERTY("OcclusionCutoff", m_fOcclusionCutoff)->AddAttributes(new plGroupAttribute("Occlusion"), new plDefaultValueAttribute(250.0f), new plClampValueAttribute(20.0f, 22000.0f), new plSuffixAttribute(" Hz")),
@@ -228,6 +229,7 @@ void plAudioEventAssetProperties::PropertyMetaStateEventHandler(plPropertyMetaSt
     Show("ConeInnerAngle", bSpatialize);
     Show("ConeOuterAngle", bSpatialize);
     Show("ConeOuterVolume", bSpatialize);
+    Show("ConeOuterLowPass", bSpatialize);
     Show("Spread", bSpatialize);
     Show("SpatialMode", bSpatialize);
     Show("DopplerFactor", bSpatialize);
@@ -595,6 +597,7 @@ plStatus plAudioEventAssetDocument::BuildEventDesc(plAudioEventDesc& out_desc) c
   desc.m_fConeInnerAngle = plMath::Clamp(pProp->m_fConeInnerAngle, 0.0f, 360.0f);
   desc.m_fConeOuterAngle = plMath::Clamp(plMath::Max(pProp->m_fConeOuterAngle, pProp->m_fConeInnerAngle), 0.0f, 360.0f);
   desc.m_fConeOuterGainDb = pProp->m_fConeOuterVolumeDb;
+  desc.m_fConeOuterCutoffHz = plMath::Clamp(pProp->m_fConeOuterCutoffHz, 200.0f, 22000.0f);
   desc.m_fSpread = plMath::Clamp(pProp->m_fSpread, 0.0f, 360.0f);
   desc.m_fDopplerFactor = pProp->m_fDopplerFactor;
   desc.m_fOcclusionCutoffHz = pProp->m_fOcclusionCutoff;

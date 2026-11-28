@@ -17,7 +17,7 @@ While the output renders for headphones:
 - The output runs at two channels.
 - Every voice of an event with **Spatialize** on plays through an HRTF node instead of miniaudio's panning. The node
   mixes the voice to mono, delays each ear by the interaural delay of its direction, and filters it with the blended
-  responses of the three measured directions around it. Distance, cones, occlusion and Doppler work as before.
+  responses of the three measured directions around it. Distance, occlusion and Doppler work as before. A sound cone is the same on headphones and speakers: outside the outer angle the event is quieter by the cone's **Outer Volume** and, when **Cone Outer Low Pass** is below 22 kHz, duller through that low pass.
 - 2D events (and the editor's auditions without a distance) are not affected.
 
 Each voice renders at one of three tiers:
@@ -43,7 +43,7 @@ ear gets louder and the far ear quieter and darker as the source comes closer, u
 
 Headphone mode is never louder than speakers:
 
-- **Same level as panning.** Every tier plays as loud as miniaudio's panning, averaged over all directions: the Full tier applies the set's loudness gain (measured from its responses, so imported sets match too), and Lite and Pan are equal power. Switching between headphones and speakers does not jump in level.
+- **Same level as panning.** Every tier plays as loud as miniaudio's panning, averaged over all directions: the Full tier applies the set's loudness gain (measured from its responses, so imported sets match too), and Lite and Pan are equal power, all scaled to the average power of miniaudio's pan law (-1.7 dB). Switching between headphones and speakers does not jump in level.
 - **Near field shapes, never boosts.** Close sources change the difference between the ears; only the distance curve makes them louder.
 - **No automatic fades.** A sound starts at full level on its first sample and stops at once. Each Audio Event sets its own **Fade In (ms)** and **Fade Out (ms)** (the second applies when the event is stopped). Both default to 0, which means an instant start and an instant cut-off.
 - **Safety limiter.** While headphone mode renders, a limiter keeps the output under -1 dBFS, so a pile of loud voices never reaches the ears at full scale. In a balanced mix it never acts. `PlasmaAudio.HeadphoneLimiter` turns it off.

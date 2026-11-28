@@ -326,6 +326,10 @@ namespace
       if (p->m_uiFadeLeft > 0)
         --p->m_uiFadeLeft;
 
+      // down to the average level of miniaudio's panning, which the speakers get
+      fOut[0] *= plMaHrtfNode::PanLawGain;
+      fOut[1] *= plMaHrtfNode::PanLawGain;
+
       float* pFrame = pOutput + i * uiChannels;
       if (uiChannels == 1)
       {
