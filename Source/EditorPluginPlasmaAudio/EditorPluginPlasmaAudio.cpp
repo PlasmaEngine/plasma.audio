@@ -8,6 +8,7 @@
 #include <EditorPluginPlasmaAudio/Actions/MiniAudioActions.h>
 #include <EditorPluginPlasmaAudio/AttenuationAsset/AudioAttenuationAsset.h>
 #include <EditorPluginPlasmaAudio/AttenuationAsset/AudioAttenuationAssetWindow.h>
+#include <EditorPluginPlasmaAudio/HrtfSetAsset/AudioHrtfSetAssetWindow.h>
 #include <EditorPluginPlasmaAudio/BankAsset/AudioBankAssetWindow.h>
 #include <EditorPluginPlasmaAudio/ClipAsset/AudioClipAsset.h>
 #include <EditorPluginPlasmaAudio/ClipAsset/AudioClipAssetWindow.h>
@@ -191,6 +192,7 @@ static void SetPanelArrangements(bool bSet)
   plWindowContentProvider::SetDefaultArrangement("Audio Attenuation", bSet ? &plAudioAttenuationAssetDocumentWindow::ArrangePanels : nullptr);
   plWindowContentProvider::SetDefaultArrangement("Audio Bank", bSet ? &plAudioBankAssetDocumentWindow::ArrangePanels : nullptr);
   plWindowContentProvider::SetDefaultArrangement("Audio Music", bSet ? &plAudioMusicAssetDocumentWindow::ArrangePanels : nullptr);
+  plWindowContentProvider::SetDefaultArrangement("Audio HRTF Set", bSet ? &plAudioHrtfSetAssetDocumentWindow::ArrangePanels : nullptr);
 }
 
 void OnLoadPlugin()
@@ -252,7 +254,7 @@ void OnLoadPlugin()
   }
 
   // Audio Clip, Audio Bank, Audio Attenuation and Audio Music assets
-  for (const char* szAsset : {"AudioClipAsset", "AudioBankAsset", "AudioAttenuationAsset", "AudioMusicAsset"})
+  for (const char* szAsset : {"AudioClipAsset", "AudioBankAsset", "AudioAttenuationAsset", "AudioMusicAsset", "AudioHrtfSetAsset"})
   {
     plStringBuilder szMenuBar(szAsset, "MenuBar");
     plActionMapManager::RegisterActionMap(szMenuBar).IgnoreResult();

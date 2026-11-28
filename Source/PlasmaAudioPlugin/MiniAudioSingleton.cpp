@@ -38,7 +38,7 @@ plCVarFloat cvar_PlasmaAudioSuspendFadeMs("PlasmaAudio.SuspendFadeMs", 80.0f, pl
 // headphone mode: -1 and an empty set follow the platform profile until the player picks something
 plCVarInt cvar_PlasmaAudioHeadphoneMode("PlasmaAudio.HeadphoneMode", -1, plCVarFlags::Save, "Headphone mode: -1 = the platform profile's, 0 = Auto (ask the OS), 1 = Headphones (HRTF), 2 = Speakers");
 plCVarInt cvar_PlasmaAudioProfileHeadphoneMode("PlasmaAudio.ProfileHeadphoneMode", 0, plCVarFlags::Default, "The platform profile's headphone mode (0 = Auto, 1 = Headphones, 2 = Speakers), used while PlasmaAudio.HeadphoneMode is -1; set from the profile at startup and by the editor's Audio Platforms page");
-plCVarString cvar_PlasmaAudioHrtfSet("PlasmaAudio.HrtfSet", "", plCVarFlags::Save, "HRTF set for headphone mode (.plAudioHrtf file); empty = the platform profile's, else the built-in set");
+plCVarString cvar_PlasmaAudioHrtfSet("PlasmaAudio.HrtfSet", "", plCVarFlags::Save, "HRTF set for headphone mode: an HRTF Set asset's GUID or a .plAudioHrtf file; empty = the platform profile's, else the built-in set");
 plCVarInt cvar_PlasmaAudioHrtfQuality("PlasmaAudio.HrtfQuality", 1, plCVarFlags::Default, "HRTF quality: 0 = Low (128 taps), 1 = High (256 taps)");
 plCVarInt cvar_PlasmaAudioHrtfMaxVoices("PlasmaAudio.HrtfMaxVoices", 32, plCVarFlags::Default, "Voices rendered with the full HRTF; the less audible ones use the Lite tier");
 plCVarInt cvar_PlasmaAudioHrtfForceTier("PlasmaAudio.HrtfForceTier", -1, plCVarFlags::Default, "-1 = rank voices by audibility, 0 = every voice Full, 1 = Lite, 2 = Pan");
@@ -441,13 +441,9 @@ const plAudioHrtfSet* plMiniAudioSingleton::LoadHrtfSet()
   if (m_pHrtfSet != nullptr && m_pHrtfSet->IsValid() && m_sLoadedHrtfSet == sPath)
     return m_pHrtfSet.Borrow();
 
+  // a .plAudioHrtf file or the GUID of an HRTF Set asset
   auto TryLoad = [](plStringView sFile, plAudioHrtfSet& out_set) -> bool
-  {
-    plFileReader file;
-    if (file.Open(sFile).Failed())
-      return false;
-    return out_set.Read(file).Succeeded();
-  };
+  { return plAudioHrtfResource::ReadSetFile(sFile, out_set).Succeeded(); };
 
   plUniquePtr<plAudioHrtfSet> pSet = PL_DEFAULT_NEW(plAudioHrtfSet);
   if (!sPath.IsEmpty() && !TryLoad(sPath, *pSet))

@@ -1,5 +1,7 @@
 #include <PlasmaAudioPlugin/PlasmaAudioPluginPCH.h>
 
+#include <Foundation/IO/FileSystem/FileReader.h>
+#include <Foundation/IO/FileSystem/FileSystem.h>
 #include <Foundation/IO/MemoryStream.h>
 #include <Foundation/Utilities/AssetFileHeader.h>
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfResource.h>
@@ -46,13 +48,23 @@ plResourceLoadDesc plAudioHrtfResource::UpdateContent(plStreamReader* pStream)
   plString sAbsFilePath;
   (*pStream) >> sAbsFilePath;
 
+  if (ReadSet(*pStream, m_Set).Succeeded())
+    res.m_State = plResourceState::Loaded;
+
+  return res;
+}
+
+plResult plAudioHrtfResource::ReadSet(plStreamReader& inout_stream, plAudioHrtfSet& out_set)
+{
+  // a transformed asset starts with the asset file header, a baked file with the set's magic: read the first four
+  // bytes, then give the set reader a stream that starts with them again
   plDefaultMemoryStreamStorage storage;
   {
     plMemoryStreamWriter writer(&storage);
     plUInt8 buffer[4096];
     while (true)
     {
-      const plUInt64 uiRead = pStream->ReadBytes(buffer, sizeof(buffer));
+      const plUInt64 uiRead = inout_stream.ReadBytes(buffer, sizeof(buffer));
       if (uiRead == 0)
         break;
       writer.WriteBytes(buffer, uiRead).IgnoreResult();
@@ -61,7 +73,6 @@ plResourceLoadDesc plAudioHrtfResource::UpdateContent(plStreamReader* pStream)
 
   plMemoryStreamReader reader(&storage);
 
-  // a transformed asset starts with the asset file header, a baked file with the set's magic
   char magic[4] = {};
   if (storage.GetStorageSize64() >= 4)
   {
@@ -72,13 +83,24 @@ plResourceLoadDesc plAudioHrtfResource::UpdateContent(plStreamReader* pStream)
   if (plStringView(magic, magic + 4) != "PLHR")
   {
     plAssetFileHeader header;
-    header.Read(reader).IgnoreResult();
+    if (header.Read(reader).Failed())
+      return PL_FAILURE;
   }
 
-  if (m_Set.Read(reader).Succeeded())
-    res.m_State = plResourceState::Loaded;
+  return out_set.Read(reader);
+}
 
-  return res;
+plResult plAudioHrtfResource::ReadSetFile(plStringView sPathOrAssetGuid, plAudioHrtfSet& out_set)
+{
+  // an asset GUID goes to the transformed file; a plain path stays as it is
+  plStringBuilder sFile;
+  plFileSystem::ResolveAssetRedirection(sPathOrAssetGuid, sFile);
+
+  plFileReader file;
+  if (file.Open(sFile).Failed())
+    return PL_FAILURE;
+
+  return ReadSet(file, out_set);
 }
 
 void plAudioHrtfResource::UpdateMemoryUsage(MemoryUsage& out_NewMemoryUsage)

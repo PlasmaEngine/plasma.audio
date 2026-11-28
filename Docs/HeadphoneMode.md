@@ -24,9 +24,9 @@ Each voice renders at one of three tiers:
 
 | Tier | What it does | Cost |
 | --- | --- | --- |
-| Full | The full HRTF: front, back and height can be heard. | About 8 µs per 10 ms of audio on a desktop CPU |
-| Lite | The interaural delay and a head-shadow filter on the far ear: left and right only. | About 5 µs per 10 ms |
-| Pan | Equal-power stereo panning. Used for events with a spread of 360°. | Negligible |
+| Full | The full HRTF: front, back and height can be heard. | About 8 Âµs per 10 ms of audio on a desktop CPU |
+| Lite | The interaural delay and a head-shadow filter on the far ear: left and right only. | About 5 Âµs per 10 ms |
+| Pan | Equal-power stereo panning. Used for events with a spread of 360Â°. | Negligible |
 
 The most audible voices play at Full, up to the **Full voices** limit of the platform profile; the others play at Lite.
 A voice keeps its tier for at least 250 ms, and tier changes crossfade, so voices do not click when they move up or
@@ -35,7 +35,7 @@ down the ranking.
 A moving source changes its responses smoothly: a new direction crossfades from the old responses to the new ones over
 2.7 ms, and the interaural delay follows at a limited rate. The node adds 2.7 ms of latency at 48 kHz.
 
-> **Note:** Voices are mixed to mono before they are placed. Stereo ambiences should use a spread of 360° or stay 2D.
+> **Note:** Voices are mixed to mono before they are placed. Stereo ambiences should use a spread of 360Â° or stay 2D.
 
 ## Choosing the mode
 
@@ -61,7 +61,7 @@ re-initializes the output like a device change (every playing event carries on w
 - **Other platforms:** Auto picks Speakers.
 
 What decided the mode is shown in the output description, for example
-`WASAPI · Headset · 2 ch · 48000 Hz · 10.0 ms · Headphones (Auto: headset form factor), HRTF`. It appears on the
+`WASAPI Â· Headset Â· 2 ch Â· 48000 Hz Â· 10.0 ms Â· Headphones (Auto: headset form factor), HRTF`. It appears on the
 editor's **Audio Platforms** page and in the stat `PlasmaAudio/Output/Device`.
 
 > **Note:** Some USB DACs report themselves as speakers and some Bluetooth speakers as headsets. Auto is only a
@@ -86,9 +86,34 @@ other profile starts at Auto, High and 32.
 | Property | Default | Description |
 | --- | --- | --- |
 | HeadphoneMode | Auto | The mode while `PlasmaAudio.HeadphoneMode` is -1. |
-| HrtfSet | (empty) | A `.plAudioHrtf` file to use instead of the built-in set. |
+| HrtfSet | (empty) | An Audio HRTF Set asset to use instead of the built-in set (see [Using another HRTF set](#using-another-hrtf-set)). |
 | HrtfQuality | High | High uses 256-tap responses, Low 128 taps. |
 | HrtfMaxVoices | 32 | Voices rendered at the Full tier; the rest use Lite. |
+
+## Using another HRTF set
+
+The built-in set is one dummy head. A project can import any HRTF database published as a SOFA file (AES69,
+`SimpleFreeFieldHRIR`), for example another SADIE II subject, CIPIC, LISTEN or a measured head of your own.
+
+1. Put the `.sofa` file into the project and import it (drag it into the Asset Browser, or **Import** on the file).
+   This creates an **Audio HRTF Set** asset next to it.
+2. Open the asset and set:
+   - **Density**: how many of the measured directions to keep. Coarse keeps 162 directions, Standard 642 (the built-in
+     set's density) and Fine 2562. More directions are a smoother set and a larger file; the cost of playing it does not change.
+   - **Taps**: the length of the responses, 64 to 1024 frames. 256 is enough for any head; the profile's **3D quality**
+     still decides how many of them play.
+   - **Display Name**: shown in the editor and the logs. Empty uses the database and listener name of the file.
+3. Save. The asset transforms (Ctrl+E transforms it again): it reads the file, keeps the measured direction closest to
+   each point of an even grid, turns every response into its minimum-phase version, measures the interaural delays
+   and triangulates the directions, exactly as the built-in set was made.
+4. Pick the asset as **HrtfSet** of a platform profile (Audio Platforms page), or set `PlasmaAudio.HrtfSet` to its GUID.
+
+The asset's window shows what the set holds: every direction on a map (front in the middle, click one), and the left and
+right responses of the selected direction with their magnitudes and interaural delay. If the import fails, the window
+says why, for example a file with one ear or an unsupported layout.
+
+SOFA files are read in the editor only. Games load the baked set like the built-in one. The set's licence is the
+database's: keep its notice with your game, as you do for the built-in set.
 
 ## Giving players a setting
 
@@ -101,7 +126,7 @@ Settings screens set the cvars, directly or through the script functions of **Pl
 | `IsHeadphoneOutput()` | Whether the output renders for headphones right now (Auto resolved). |
 | `GetHeadphoneModeReason()` | Why, for example "Speakers (Auto: headset form factor, but the OS spatial sound is on)". Show it next to the setting. |
 | `SetHrtfQuality(Quality)` / `GetHrtfQuality()` | 0 = Low, 1 = High. |
-| `SetHrtfSet(File)` / `GetHrtfSet()` | A `.plAudioHrtf` file; empty uses the profile's set, else the built-in one. |
+| `SetHrtfSet(File)` / `GetHrtfSet()` | An HRTF Set asset GUID or a `.plAudioHrtf` file; empty uses the profile's set, else the built-in one. |
 
 A typical audio tab offers **Headphone mode** (Auto, Headphones, Speakers), shows the reason under it, and offers
 **3D audio quality** while `IsHeadphoneOutput()` is true.
@@ -111,7 +136,7 @@ A typical audio tab offers **Headphone mode** (Auto, Headphones, Speakers), show
 - **Audition with headphones**: in **Preferences > Plasma Audio**, turn on **Audition With Headphones** to render the
   editor's engine process for headphones whatever the profile says.
 - **Listening test**: set `PlasmaAudio.HrtfOrbitTest` to true in the console. Pink noise circles your head at 2 m,
-  once every `PlasmaAudio.HrtfOrbitSeconds`, rising and falling by 30°. Switch `PlasmaAudio.HeadphoneMode` between 1 and
+  once every `PlasmaAudio.HrtfOrbitSeconds`, rising and falling by 30Â°. Switch `PlasmaAudio.HeadphoneMode` between 1 and
   2 while it plays to compare HRTF with panning.
 - **Demo scene**: the `Samples/HrtfDemo` project in the package repository places seven sounds in front, behind,
   left, right, above, below and circling the listener. Each sound has a visible marker and a label with its tier.
@@ -126,7 +151,7 @@ A typical audio tab offers **Headphone mode** (Auto, Headphones, Speakers), show
 | --- | --- | --- |
 | `PlasmaAudio.HeadphoneMode` | -1 | See [Choosing the mode](#choosing-the-mode). Saved. |
 | `PlasmaAudio.ProfileHeadphoneMode` | 0 | The profile's mode (0 Auto, 1 Headphones, 2 Speakers), used while `PlasmaAudio.HeadphoneMode` is -1. Set from the profile at startup and by the Audio Platforms page, so a change there applies to the editor at once. Not saved. |
-| `PlasmaAudio.HrtfSet` | (empty) | A `.plAudioHrtf` file; empty = the profile's set, else the built-in one. Saved. |
+| `PlasmaAudio.HrtfSet` | (empty) | An HRTF Set asset GUID or a `.plAudioHrtf` file; empty = the profile's set, else the built-in one. Saved. |
 | `PlasmaAudio.HrtfQuality` | 1 | 0 = Low, 1 = High. Set from the profile at startup. |
 | `PlasmaAudio.HrtfMaxVoices` | 32 | Voices at the Full tier. Set from the profile at startup; changes apply at once. |
 | `PlasmaAudio.HrtfForceTier` | -1 | -1 ranks voices; 0, 1 or 2 renders every voice at Full, Lite or Pan. For A/B listening and profiling. |

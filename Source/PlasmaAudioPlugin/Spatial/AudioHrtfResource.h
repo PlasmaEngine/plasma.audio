@@ -29,6 +29,15 @@ public:
 
   const plAudioHrtfSet& GetSet() const { return m_Set; }
 
+  /// \brief Reads a set from a baked .plAudioHrtf file or a transformed HRTF Set asset.
+  ///
+  /// sPathOrAssetGuid is a file path or the GUID of an HRTF Set asset ("{ ... }"), which the data directories redirect
+  /// to the transformed file. Fails (and logs) when the file is missing or corrupt.
+  static plResult ReadSetFile(plStringView sPathOrAssetGuid, plAudioHrtfSet& out_set);
+
+  /// \brief Reads a set from a stream that starts with an asset file header (a transformed asset) or with the set.
+  static plResult ReadSet(plStreamReader& inout_stream, plAudioHrtfSet& out_set);
+
 private:
   virtual plResourceLoadDesc UnloadData(Unload WhatToUnload) override;
   virtual plResourceLoadDesc UpdateContent(plStreamReader* pStream) override;

@@ -7,6 +7,13 @@ MiniAudioSound;Sound (legacy)
 
 Audio_Clip;Audio Clip
 Audio_Clip_And_Event;Audio Clip + Audio Event
+Audio_HrtfSet;Audio HRTF Set
+
+# HRTF Set
+
+plAudioHrtfSetDensity::Coarse;Coarse (162 directions)
+plAudioHrtfSetDensity::Standard;Standard (642 directions)
+plAudioHrtfSetDensity::Fine;Fine (2562 directions)
 
 # Component Types
 

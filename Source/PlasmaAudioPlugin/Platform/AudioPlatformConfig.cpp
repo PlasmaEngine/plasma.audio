@@ -32,7 +32,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plPlasmaAudioPlatformConfig, 1, plRTTIDefaultAll
     PL_ENUM_MEMBER_PROPERTY("SuspendPolicy", plAudioSuspendPolicy, m_eSuspendPolicy),
     PL_MEMBER_PROPERTY("SuspendFade", m_fSuspendFadeMs)->AddAttributes(new plDefaultValueAttribute(80.0f), new plClampValueAttribute(0.0f, 2000.0f), new plSuffixAttribute(" ms")),
     PL_ENUM_MEMBER_PROPERTY("HeadphoneMode", plAudioHeadphoneMode, m_eHeadphoneMode),
-    PL_MEMBER_PROPERTY("HrtfSet", m_sHrtfSet)->AddAttributes(new plFileBrowserAttribute("Select HRTF Set", "*.plAudioHrtf")),
+    PL_MEMBER_PROPERTY("HrtfSet", m_sHrtfSet)->AddAttributes(new plAssetBrowserAttribute("CompatibleAsset_Audio_HrtfSet", plDependencyFlags::Package)),
     PL_ENUM_MEMBER_PROPERTY("HrtfQuality", plAudioHrtfQuality, m_eHrtfQuality),
     PL_MEMBER_PROPERTY("HrtfMaxVoices", m_uiHrtfMaxVoices)->AddAttributes(new plDefaultValueAttribute(32), new plClampValueAttribute(0, 256)),
   }
