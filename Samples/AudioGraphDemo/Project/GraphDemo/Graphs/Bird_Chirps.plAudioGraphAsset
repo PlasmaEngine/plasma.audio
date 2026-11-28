@@ -1,0 +1,307 @@
+HeaderV2
+{
+o
+{
+	Uuid %id{u4{6539174880649529984,6379898043174136017}}
+	s %t{"plAssetDocumentInfo"}
+	u3 %v{2}
+	s %n{"Header"}
+	p
+	{
+		s %AssetType{"Audio Graph"}
+		VarArray %Dependencies{}
+		Uuid %DocumentID{u4{6539174880649529984,6379898043174136017}}
+		u4 %Hash{50442663}
+		VarArray %MetaInfo
+		{
+			Uuid{u4{836952050610781591,6663177624510724520}}
+		}
+		VarArray %Outputs{}
+		VarArray %PackageDeps{}
+		VarArray %References{}
+	}
+}
+o
+{
+	Uuid %id{u4{836952050610781591,6663177624510724520}}
+	s %t{"plAudioGraphAssetMetaInfo"}
+	u3 %v{1}
+	p
+	{
+		VarArray %InputDefaults
+		{
+			f{0x3333B33E}
+		}
+		VarArray %InputNames
+		{
+			s{"Chance"}
+		}
+		VarArray %InputTypes
+		{
+			s{"Float"}
+		}
+		b %OneShot{0}
+		b %Stereo{0}
+	}
+}
+}
+Objects
+{
+o
+{
+	Uuid %id{u4{5734607189502638977,6780373793375291557}}
+	s %t{"plAudioGraphInputProperty"}
+	u3 %v{1}
+	p
+	{
+		s %Name{"Chance"}
+		s %Type{"plAudioGraphInputKind::Float"}
+		f %Default{0x3333B33E}
+		f %Min{0}
+		f %Max{0x0000803F}
+	}
+}
+o
+{
+	Uuid %id{u4{11235875034496293007,6025281350572074697}}
+	s %t{"plAudioGraphInputsNode"}
+	u3 %v{1}
+	p
+	{
+		VarArray %Inputs
+		{
+			Uuid{u4{5734607189502638977,6780373793375291557}}
+		}
+		Vec2 %Node::Pos{f{0,0}}
+	}
+}
+o
+{
+	Uuid %id{u4{8630898227183121045,6800949326961130561}}
+	s %t{"plAudioGraphNode_TriggerRepeat"}
+	u3 %v{1}
+	p
+	{
+		f %Period{0x3333333F}
+		Vec2 %Node::Pos{f{0x00008243,0x000070C2}}
+	}
+}
+o
+{
+	Uuid %id{u4{2371732209862177439,5775432728671704159}}
+	s %t{"plAudioGraphNode_TriggerRandom"}
+	u3 %v{1}
+	p
+	{
+		Vec2 %Node::Pos{f{0x00000244,0x000070C2}}
+	}
+}
+o
+{
+	Uuid %id{u4{12497932599632054965,6319626352340441917}}
+	s %t{"plAudioGraphNode_RandomFloat"}
+	u3 %v{1}
+	p
+	{
+		f %Min{0x0000E144}
+		f %Max{0x00004845}
+		Vec2 %Node::Pos{f{0x00004344,0x0000F0C2}}
+	}
+}
+o
+{
+	Uuid %id{u4{16951633117893182088,6229077530567979866}}
+	s %t{"plAudioGraphNode_Oscillator"}
+	u3 %v{1}
+	p
+	{
+		s %Shape{"plAudioGraphEnum_Oscillator_Shape::Sine"}
+		Vec2 %Node::Pos{f{0x00008244,0x0000F0C2}}
+	}
+}
+o
+{
+	Uuid %id{u4{10389038688315094663,5970611183662960270}}
+	s %t{"plAudioGraphNode_ADSREnvelope"}
+	u3 %v{1}
+	p
+	{
+		f %A{0xA69B443B}
+		f %D{0x0AD7A33D}
+		f %S{0}
+		Vec2 %Node::Pos{f{0x00008244,0x0000A042}}
+	}
+}
+o
+{
+	Uuid %id{u4{3598436159194782854,6410469056571140282}}
+	s %t{"plAudioGraphNode_MultiplyAudio"}
+	u3 %v{1}
+	p
+	{
+		Vec2 %Node::Pos{f{0x0080A244,0x0000A0C1}}
+	}
+}
+o
+{
+	Uuid %id{u4{9919681983617177788,6657042717189714942}}
+	s %t{"plAudioGraphOutputsNode"}
+	u3 %v{1}
+	p
+	{
+		b %OneShot{0}
+		b %Stereo{0}
+		Vec2 %Node::Pos{f{0x0000C344,0x0000A0C1}}
+	}
+}
+o
+{
+	Uuid %id{u4{11928832282087807672,6697402226769691230}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{11235875034496293007,6025281350572074697}}
+		s %SourcePin{"On Play"}
+		Uuid %Target{u4{8630898227183121045,6800949326961130561}}
+		s %TargetPin{"Start"}
+	}
+}
+o
+{
+	Uuid %id{u4{14813483799778717346,6117492432685005479}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{11235875034496293007,6025281350572074697}}
+		s %SourcePin{"Chance"}
+		Uuid %Target{u4{2371732209862177439,5775432728671704159}}
+		s %TargetPin{"Probability"}
+	}
+}
+o
+{
+	Uuid %id{u4{16147165087165263784,6820103115021805280}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{8630898227183121045,6800949326961130561}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{2371732209862177439,5775432728671704159}}
+		s %TargetPin{"In"}
+	}
+}
+o
+{
+	Uuid %id{u4{16435709231395633818,6799119125866770510}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{2371732209862177439,5775432728671704159}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{12497932599632054965,6319626352340441917}}
+		s %TargetPin{"Next"}
+	}
+}
+o
+{
+	Uuid %id{u4{11502477151792946077,6759566664274335170}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{12497932599632054965,6319626352340441917}}
+		s %SourcePin{"Value"}
+		Uuid %Target{u4{16951633117893182088,6229077530567979866}}
+		s %TargetPin{"Frequency"}
+	}
+}
+o
+{
+	Uuid %id{u4{5769833995078539967,6157580812034400485}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{2371732209862177439,5775432728671704159}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{10389038688315094663,5970611183662960270}}
+		s %TargetPin{"Attack"}
+	}
+}
+o
+{
+	Uuid %id{u4{13586627203531073711,6874342060048237258}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{16951633117893182088,6229077530567979866}}
+		s %SourcePin{"Audio"}
+		Uuid %Target{u4{3598436159194782854,6410469056571140282}}
+		s %TargetPin{"A"}
+	}
+}
+o
+{
+	Uuid %id{u4{9646308894934700969,6643927082252845032}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{10389038688315094663,5970611183662960270}}
+		s %SourcePin{"Envelope"}
+		Uuid %Target{u4{3598436159194782854,6410469056571140282}}
+		s %TargetPin{"B"}
+	}
+}
+o
+{
+	Uuid %id{u4{16834057355171624378,5834791841942220968}}
+	s %t{"plDocumentObject_ConnectionBase"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Source{u4{3598436159194782854,6410469056571140282}}
+		s %SourcePin{"Out"}
+		Uuid %Target{u4{9919681983617177788,6657042717189714942}}
+		s %TargetPin{"Out"}
+	}
+}
+o
+{
+	Uuid %id{u4{18096612296587978288,6449934965513159559}}
+	s %t{"plDocumentRoot"}
+	u3 %v{1}
+	s %n{"ObjectTree"}
+	p
+	{
+		VarArray %Children
+		{
+			Uuid{u4{11235875034496293007,6025281350572074697}}
+			Uuid{u4{8630898227183121045,6800949326961130561}}
+			Uuid{u4{2371732209862177439,5775432728671704159}}
+			Uuid{u4{12497932599632054965,6319626352340441917}}
+			Uuid{u4{16951633117893182088,6229077530567979866}}
+			Uuid{u4{10389038688315094663,5970611183662960270}}
+			Uuid{u4{3598436159194782854,6410469056571140282}}
+			Uuid{u4{9919681983617177788,6657042717189714942}}
+			Uuid{u4{11928832282087807672,6697402226769691230}}
+			Uuid{u4{14813483799778717346,6117492432685005479}}
+			Uuid{u4{16147165087165263784,6820103115021805280}}
+			Uuid{u4{16435709231395633818,6799119125866770510}}
+			Uuid{u4{11502477151792946077,6759566664274335170}}
+			Uuid{u4{5769833995078539967,6157580812034400485}}
+			Uuid{u4{13586627203531073711,6874342060048237258}}
+			Uuid{u4{9646308894934700969,6643927082252845032}}
+			Uuid{u4{16834057355171624378,5834791841942220968}}
+		}
+	}
+}
+}
+Types
+{
+}

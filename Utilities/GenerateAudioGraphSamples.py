@@ -21,6 +21,7 @@ import re
 import shutil
 import struct
 import uuid
+import zlib
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SPEC = os.path.join(ROOT, "Samples", "AudioGraphDemo", "Graphs.json")
@@ -111,13 +112,14 @@ def document(header_objects, objects):
     return "HeaderV2\n{\n%s\n}\nObjects\n{\n%s\n}\nTypes\n{\n}\n" % (header_objects, objects)
 
 
-def header(doc_id, asset_type, meta_id, package_deps, references):
+def header(doc_id, asset_type, meta_id, package_deps, references, content=""):
+    """content: the document's objects; its hash goes into the header, so a changed sample transforms again."""
     w = Writer()
     w.obj(doc_id, "plAssetDocumentInfo", 2, [
         's %%AssetType{"%s"}' % asset_type,
         var_array("Dependencies", ['s{%s}' % ddl_string(d) for d in references]),
         "Uuid %%DocumentID{%s}" % u4(doc_id),
-        "u4 %%Hash{%d}" % ((doc_id[0] ^ doc_id[1]) | 1),
+        "u4 %%Hash{%d}" % (((doc_id[0] ^ doc_id[1]) ^ zlib.crc32(content.encode("utf-8"))) & 0xFFFFFFFF | 1),
         var_array("MetaInfo", ["Uuid{%s}" % u4(meta_id)] if meta_id else []),
         "VarArray %Outputs{}",
         var_array("PackageDeps", ['s{%s}' % ddl_string(d) for d in package_deps]),
@@ -144,6 +146,7 @@ def graph_document(graph, clips):
     ids = {n["id"]: guid_pair("graph:%s:node:%s" % (name, n["id"])) for n in graph["nodes"]}
 
     used_clips = []
+    used_graphs = []
     objects = Writer()
     children = []
 
@@ -186,6 +189,11 @@ def graph_document(graph, clips):
                 guid = clips[value]
                 used_clips.append(guid)
                 props.append("s %s{%s}" % (prop_name(key), ddl_string(guid)))
+            elif node["type"] == "Subgraph" and key == "Graph":
+                # another sample graph, by name: its asset GUID (a transform dependency of this graph)
+                guid = pair_to_string(guid_pair("graph:" + value))
+                used_graphs.append(guid)
+                props.append("s %s{%s}" % (prop_name(key), ddl_string(guid)))
             else:
                 enum = "plAudioGraphEnum_%s_%s::%s" % (ident(node["type"]), ident(key), ident(value))
                 props.append("s %s{%s}" % (prop_name(key), ddl_string(enum)))
@@ -205,7 +213,7 @@ def graph_document(graph, clips):
     objects.obj(DOCUMENT_ROOT_ID, "plDocumentRoot", 1, [var_array("Children", ["Uuid{%s}" % u4(c) for c in children])], name="ObjectTree")
 
     used_clips = sorted(set(used_clips))
-    head = header(doc_id, "Audio Graph", meta_id, used_clips, [])
+    head = header(doc_id, "Audio Graph", meta_id, used_clips, sorted(set(used_graphs)), objects.text())
     inputs = graph.get("inputs", [])
     head.obj(meta_id, "plAudioGraphAssetMetaInfo", 1, [
         var_array("InputDefaults", ["f{%s}" % fhex(i.get("default", 0)) for i in inputs]),
@@ -291,7 +299,7 @@ def event_document(graph, graph_guid):
     ])
     objects.obj(DOCUMENT_ROOT_ID, "plDocumentRoot", 1, [var_array("Children", ["Uuid{%s}" % u4(props_id)])], name="ObjectTree")
 
-    head = header(doc_id, "Audio Event", meta_id, [graph_guid], [graph_guid])
+    head = header(doc_id, "Audio Event", meta_id, [graph_guid], [graph_guid], objects.text())
     head.obj(meta_id, "plAudioEventAssetMetaInfo", 1, [
         var_array("Parameters", ["s{%s}" % ddl_string(i["name"]) for i in graph.get("inputs", []) if i.get("type") != "Trigger"]),
         "VarArray %SwitchStates{}",
@@ -406,11 +414,15 @@ def main():
         graph_text, graph_guid = graph_document(graph, clips)
         write(os.path.join(out, "Graphs", graph["name"] + ".plAudioGraphAsset"), graph_text)
 
+        # a graph only other graphs play (as a Subgraph) has no event or station of its own
+        if graph.get("event") is False:
+            continue
+
         event_text, event_guid = event_document(graph, graph_guid)
         write(os.path.join(out, "Events", graph["name"] + ".plAudioEventAsset"), event_text)
 
         rtpcs = [(inp["name"], inp.get("default", 0)) for inp in graph.get("inputs", []) if inp.get("type") != "Trigger"]
-        stations.append((graph["name"], event_guid, rtpcs, colours[i % len(colours)]))
+        stations.append((graph["name"], event_guid, rtpcs, colours[len(stations) % len(colours)]))
 
     with open(os.path.join(args.project, "Scenes", "AudioTest.plScene"), encoding="utf-8") as f:
         template = f.read()

@@ -11,7 +11,7 @@ o
 		s %AssetType{"Audio Graph"}
 		VarArray %Dependencies{}
 		Uuid %DocumentID{u4{1293483284666988935,6239856959363134739}}
-		u4 %Hash{5146221196507712661}
+		u4 %Hash{54477589}
 		VarArray %MetaInfo
 		{
 			Uuid{u4{6143357618230645428,6280785430259983142}}
