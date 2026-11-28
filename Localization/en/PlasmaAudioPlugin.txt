@@ -15,6 +15,11 @@ plAudioEventSpatialMode::Auto;Auto
 plAudioEventSpatialMode::AlwaysHrtf;Always HRTF
 plAudioEventSpatialMode::PannedOnly;Panned only
 
+# Head model
+
+plAudioHrtfHeadModel::Measured;Measured head
+plAudioHrtfHeadModel::Parametric;Parametric head
+
 # HRTF Set
 
 plAudioHrtfSetDensity::Coarse;Coarse (162 directions)

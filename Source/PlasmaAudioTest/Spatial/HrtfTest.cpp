@@ -13,6 +13,7 @@
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfNode.h>
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfSpatializer.h>
 #include <PlasmaAudioPlugin/Spatial/AudioOrbitTest.h>
+#include <PlasmaAudioPlugin/Spatial/AudioParametricHead.h>
 #include <PlasmaAudioTest/Harness/OfflineAudio.h>
 #include <PlasmaAudioTest/Spatial/HrtfTestUtils.h>
 
@@ -201,10 +202,10 @@ namespace
     }
 
     /// Renders the whole signal from one direction in miniaudio-like chunks.
-    void Render(const plDynamicArray<float>& mono, const plVec3& vDirection, plDynamicArray<float>& out_left, plDynamicArray<float>& out_right, float fSpread = 0.0f)
+    void Render(const plDynamicArray<float>& mono, const plVec3& vDirection, plDynamicArray<float>& out_left, plDynamicArray<float>& out_right, float fSpread = 0.0f, float fDistance = 2.0f)
     {
       plMiniAudioHrtf::ResetNode(&m_Node);
-      SetPlacement(vDirection, 2.0f, fSpread);
+      SetPlacement(vDirection, fDistance, fSpread);
       out_left.Clear();
       out_right.Clear();
       plUInt32 uiPos = 0;
@@ -752,6 +753,185 @@ PL_CREATE_SIMPLE_TEST(Hrtf, BackendHeadphoneMode)
   PL_TEST_BOOL(!pBackend->IsHeadphoneOutput());
   PL_TEST_BOOL(plAudioSpatializer::GetActive() == nullptr);
   PL_TEST_BOOL(sSpeakers.FindSubString("Speakers (setting)") != nullptr);
+}
+
+PL_CREATE_SIMPLE_TEST(Hrtf, ParametricHead)
+{
+  // the spherical head, without data: built in milliseconds, played through the same node
+  plStopwatch timer;
+  plAudioHrtfSet set;
+  if (!PL_TEST_RESULT(plAudioParametricHead::MakeSet(plAudioParametricHead::AverageRadius, s_uiRate, set)))
+    return;
+  const double fBuildMs = timer.GetRunningTotal().GetMilliseconds();
+
+  PL_TEST_INT(set.GetNumDirections(), 642);
+  PL_TEST_INT(set.GetNumFaces(), 2 * 642 - 4);
+
+  NodeRig rig;
+  if (!PL_TEST_BOOL(rig.Prepare(set)))
+    return;
+
+  plDynamicArray<float> white, left, right, lowLeft, lowRight;
+  MakeWhiteNoise(white, s_uiRate, 21);
+  const plUInt32 uiBegin = 2400;
+
+  // The largest interaural delay is where the ear points (100 degrees). Below 1.5 kHz a sphere's delay lies between
+  // Woodworth's (pi / 2 + 1) a / c and the low-frequency limit 3 a / c (Kuhn); the head shadow filter puts it there.
+  const double fWoodworthMs = 1000.0 * (0.5 * plMath::Pi<double>() + 1.0) * plAudioParametricHead::AverageRadius / plAudioParametricHead::SpeedOfSound;
+  const double fKuhnMs = 1000.0 * 3.0 * plAudioParametricHead::AverageRadius / plAudioParametricHead::SpeedOfSound;
+  double fItdSideMs = 0.0, fIldSideDb = 0.0;
+  for (float fAzimuth : {100.0f, -100.0f, 0.0f})
+  {
+    rig.Render(white, Direction(fAzimuth), left, right);
+    const double fIldDb = 20.0 * std::log10(Rms(right, uiBegin, left.GetCount()) / Rms(left, uiBegin, left.GetCount()));
+
+    LowPass(left, lowLeft, 1500.0);
+    LowPass(right, lowRight, 1500.0);
+    plInt32 iLag = 0;
+    double fCoherence = 0.0;
+    CrossCorrelate(lowLeft, lowRight, uiBegin, left.GetCount() - 100, 60, iLag, fCoherence);
+    const double fItdMs = -1000.0 * iLag / s_uiRate; // positive = the left ear later
+
+    HrtfReport("Hrtf/ParametricHead: %+.0f deg: right - left %+.1f dB, left ear %+.3f ms later (Woodworth %.3f)", fAzimuth, fIldDb, fItdMs, fWoodworthMs);
+
+    if (fAzimuth == 0.0f)
+    {
+      PL_TEST_BOOL(plMath::Abs(fItdMs) <= 0.03);
+      PL_TEST_BOOL(plMath::Abs(fIldDb) <= 1.0);
+    }
+    else
+    {
+      const double fSide = fAzimuth > 0.0f ? 1.0 : -1.0;
+      PL_TEST_BOOL(fItdMs * fSide >= fWoodworthMs - 0.02 && fItdMs * fSide <= fKuhnMs + 0.02);
+      PL_TEST_BOOL(fIldDb * fSide >= 8.0);
+      fItdSideMs = fItdMs * fSide;
+      fIldSideDb = fIldDb * fSide;
+    }
+  }
+
+  // height: the pinna notch rises with the source; front/back: less treble from behind
+  auto Response = [&](float fAzimuth, float fElevation, plDynamicArray<float>& out_left)
+  {
+    plAudioHrtfBlend blend;
+    float fLeft[256], fRight[256], fDl, fDr;
+    set.Lookup(Direction(fAzimuth, fElevation), blend);
+    set.Blend(blend, 256, fLeft, fRight, fDl, fDr);
+    out_left.Clear();
+    for (float f : fLeft)
+      out_left.PushBack(f);
+  };
+
+  auto NotchHz = [&](const plDynamicArray<float>& ir)
+  {
+    double fBestHz = 0.0, fBestDb = 1000.0;
+    for (double fHz = 4000.0; fHz <= 13000.0; fHz += 100.0)
+    {
+      const double fDb = MagnitudeDb(ir, 0, ir.GetCount(), fHz);
+      if (fDb < fBestDb)
+      {
+        fBestDb = fDb;
+        fBestHz = fHz;
+      }
+    }
+    return fBestHz;
+  };
+
+  plDynamicArray<float> below, above, front, back;
+  Response(0.0f, -30.0f, below);
+  Response(0.0f, 45.0f, above);
+  Response(0.0f, 0.0f, front);
+  Response(180.0f, 0.0f, back);
+
+  double fFrontHf = 0.0, fBackHf = 0.0;
+  for (double fHz = 5000.0; fHz <= 15000.0; fHz += 1000.0)
+  {
+    fFrontHf += MagnitudeDb(front, 0, front.GetCount(), fHz) / 11.0;
+    fBackHf += MagnitudeDb(back, 0, back.GetCount(), fHz) / 11.0;
+  }
+
+  const double fNotchBelow = NotchHz(below), fNotchAbove = NotchHz(above);
+  HrtfReport("Hrtf/ParametricHead: built in %.1f ms; notch %.0f Hz at -30 deg, %.0f Hz at +45 deg; 5-15 kHz front %+.1f dB, back %+.1f dB", fBuildMs, fNotchBelow, fNotchAbove, fFrontHf, fBackHf);
+
+  PL_TEST_BOOL(fNotchAbove > fNotchBelow + 1500.0);
+  PL_TEST_BOOL(fFrontHf > fBackHf + 2.0);
+  PL_TEST_BOOL(fBuildMs < 500.0);
+}
+
+PL_CREATE_SIMPLE_TEST(Hrtf, NearField)
+{
+  // closer than a metre: a larger level difference, and the far ear darker
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+
+  NodeRig rig;
+  if (!PL_TEST_BOOL(rig.Prepare(set)))
+    return;
+
+  plDynamicArray<float> white, left, right;
+  MakeWhiteNoise(white, s_uiRate, 31);
+  const plUInt32 uiBegin = 2400;
+
+  double fIld[3] = {}, fFarTilt[3] = {};
+  const float fDistances[3] = {2.0f, 0.6f, plMaHrtfNode::NearFieldClosest};
+  for (plUInt32 i = 0; i < 3; ++i)
+  {
+    rig.Render(white, Direction(90.0f), left, right, 0.0f, fDistances[i]);
+    fIld[i] = 20.0 * std::log10(Rms(right, uiBegin, right.GetCount()) / Rms(left, uiBegin, left.GetCount()));
+    fFarTilt[i] = MagnitudeDb(left, uiBegin, left.GetCount(), 8000.0) - MagnitudeDb(left, uiBegin, left.GetCount(), 500.0);
+    HrtfReport("Hrtf/NearField: %.1f m: right - left %+.1f dB, far ear 8 kHz vs 500 Hz %+.1f dB", fDistances[i], fIld[i], fFarTilt[i]);
+  }
+
+  // nothing changes beyond a metre, the cues grow towards the head
+  PL_TEST_BOOL(fIld[1] > fIld[0] + 1.0);
+  PL_TEST_BOOL(fIld[2] > fIld[0] + 9.0);
+  PL_TEST_BOOL(fFarTilt[2] < fFarTilt[0] - 6.0);
+}
+
+PL_CREATE_SIMPLE_TEST(Hrtf, BackendParametricHead)
+{
+  // the parametric head as the profile's choice, and standing in while no measured set loads
+  plMiniAudioSingleton* pBackend = plMiniAudioSingleton::GetSingleton();
+  if (!PL_TEST_BOOL(pBackend != nullptr))
+    return;
+
+  plCVarInt* pMode = static_cast<plCVarInt*>(plCVar::FindCVarByName("PlasmaAudio.HeadphoneMode"));
+  plCVarInt* pModel = static_cast<plCVarInt*>(plCVar::FindCVarByName("PlasmaAudio.HrtfHeadModel"));
+  plCVarString* pSet = static_cast<plCVarString*>(plCVar::FindCVarByName("PlasmaAudio.HrtfSet"));
+  if (!PL_TEST_BOOL(pMode != nullptr && pModel != nullptr && pSet != nullptr))
+    return;
+
+  const int iOldMode = *pMode;
+  const int iOldModel = *pModel;
+  const plString sOldSet = *pSet;
+  PL_SCOPE_EXIT(*pMode = iOldMode; *pModel = iOldModel; *pSet = sOldSet);
+
+  *pMode = 1;
+
+  // chosen: no data needed
+  {
+    *pModel = 1;
+    pBackend->Startup();
+    const plString sDescription = pBackend->GetOutputDescription();
+    HrtfReport("Hrtf/BackendParametricHead: %s", sDescription.GetData());
+    PL_TEST_BOOL(pBackend->IsHeadphoneOutput());
+    PL_TEST_BOOL(plAudioSpatializer::GetActive() == pBackend->GetHrtfSpatializer());
+    PL_TEST_BOOL(sDescription.FindSubString("parametric head, HRTF") != nullptr);
+    pBackend->Shutdown();
+  }
+
+  // the measured set is wanted but missing (the test app does not mount the package's assets, and the file does not
+  // exist): headphone mode stays on with the parametric head instead of panning for speakers
+  {
+    *pModel = 0;
+    *pSet = "MissingHrtfSet/DoesNotExist.plAudioHrtf";
+    pBackend->Startup();
+    const plString sDescription = pBackend->GetOutputDescription();
+    HrtfReport("Hrtf/BackendParametricHead: %s", sDescription.GetData());
+    PL_TEST_BOOL(pBackend->IsHeadphoneOutput());
+    PL_TEST_BOOL(sDescription.FindSubString("parametric head until the measured set loads") != nullptr);
+    pBackend->Shutdown();
+  }
 }
 
 PL_CREATE_SIMPLE_TEST(Hrtf, OrbitTest)

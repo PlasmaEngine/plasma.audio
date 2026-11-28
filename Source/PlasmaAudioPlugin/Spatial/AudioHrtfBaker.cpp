@@ -431,6 +431,16 @@ plResult plAudioHrtfBaker::Triangulate(plArrayPtr<const plVec3> points, plDynami
   return PL_SUCCESS;
 }
 
+void plAudioHrtfBaker::MakeEvenDirections(plUInt32 uiSubdivisions, plDynamicArray<plVec3>& out_directions)
+{
+  plDynamicArray<BakeVec3d> vertices;
+  BakeGeodesicSphere(uiSubdivisions, vertices);
+
+  out_directions.SetCount(vertices.GetCount());
+  for (plUInt32 i = 0; i < vertices.GetCount(); ++i)
+    out_directions[i].Set(static_cast<float>(vertices[i].x), static_cast<float>(vertices[i].y), static_cast<float>(vertices[i].z));
+}
+
 plStatus plAudioHrtfBaker::Bake(const plAudioHrtfMeasurements& measurements, const plAudioHrtfBakeSettings& settings, plAudioHrtfSet& out_set)
 {
   const plUInt32 uiCount = measurements.m_Directions.GetCount();

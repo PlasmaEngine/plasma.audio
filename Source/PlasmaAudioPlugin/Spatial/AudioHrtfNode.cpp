@@ -90,6 +90,7 @@ namespace
   {
     float m_fDelay[2];
     float m_fEarGain[2];
+    float m_fNearCoeff[2];
     float m_fShadowCoeff[2];
     float m_fLiteGain[2];
     float m_fPanGain[2];
@@ -110,10 +111,20 @@ namespace
     const float fLeft = plMath::Max(0.0f, -vDirection.y);
     const float fBehind = plMath::Max(0.0f, -vDirection.x);
 
-    // near field: the near ear louder, the far ear quieter, growing from 0.5 m to 0.1 m
-    const float fNear = plMath::Clamp((0.5f - fDistance) / 0.4f, 0.0f, 1.0f);
-    out_t.m_fEarGain[0] = 1.0f + fNear * (0.5f * fLeft - 0.3f * fRight);
-    out_t.m_fEarGain[1] = 1.0f + fNear * (0.5f * fRight - 0.3f * fLeft);
+    // Near field, from NearFieldDistance to NearFieldClosest, growing with the inverse distance as the level
+    // difference of a close source does: the near ear up to +6 dB, the far ear down to -9 dB, from the side, and the
+    // far ear's low pass closing from 20 kHz to 2 kHz.
+    const float fNear = plMath::Clamp((1.0f / plMath::Max(fDistance, 0.01f) - 1.0f / plMaHrtfNode::NearFieldDistance) /
+                                        (1.0f / plMaHrtfNode::NearFieldClosest - 1.0f / plMaHrtfNode::NearFieldDistance),
+      0.0f, 1.0f);
+    const float fNearSide[2] = {fLeft, fRight}; // how much each ear faces the source
+    const float fFarSide[2] = {fRight, fLeft};
+    for (plUInt32 e = 0; e < 2; ++e)
+    {
+      out_t.m_fEarGain[e] = (1.0f + fNear * fNearSide[e]) * (1.0f - fNear * 0.645f * fFarSide[e]);
+      const float fCutoff = plMath::Lerp(20000.0f, 2000.0f, fNear * fFarSide[e]);
+      out_t.m_fNearCoeff[e] = fNear * fFarSide[e] > 0.0f ? std::exp(-2.0f * plMath::Pi<float>() * plMath::Min(fCutoff, 0.45f * p->m_uiSampleRate) / p->m_uiSampleRate) : 0.0f;
+    }
 
     // Lite: the head shadows the far ear (a low pass down to 1.8 kHz and up to -5 dB), a little more from behind
     const float fShadow[2] = {fRight, fLeft};
@@ -208,6 +219,7 @@ namespace
       {
         p->m_fDelay[e] = t.m_fDelay[e];
         p->m_fEarGain[e] = t.m_fEarGain[e];
+        p->m_fNearCoeff[e] = t.m_fNearCoeff[e];
         p->m_fShadowCoeff[e] = t.m_fShadowCoeff[e];
         p->m_fLiteGain[e] = t.m_fLiteGain[e];
         p->m_fPanGain[e] = t.m_fPanGain[e];
@@ -276,6 +288,11 @@ namespace
 
         const float fTier[3] = {fFull, fLite, fPan};
         fOut[e] = bFading ? plMath::Lerp(fTier[p->m_uiFadeFromTier], fTier[uiActive], fFade) : fTier[uiActive];
+
+        // near field: the far ear's low pass (the state runs while it is open, so it never steps in)
+        const float a = plMath::Lerp(p->m_fNearCoeff[e], t.m_fNearCoeff[e], r);
+        p->m_fNearState[e] = (1.0f - a) * fOut[e] + a * p->m_fNearState[e];
+        fOut[e] = p->m_fNearState[e];
       }
 
       if (bSpread)
@@ -312,6 +329,7 @@ namespace
     for (plUInt32 e = 0; e < 2; ++e)
     {
       p->m_fEarGain[e] = t.m_fEarGain[e];
+      p->m_fNearCoeff[e] = t.m_fNearCoeff[e];
       p->m_fShadowCoeff[e] = t.m_fShadowCoeff[e];
       p->m_fLiteGain[e] = t.m_fLiteGain[e];
       p->m_fPanGain[e] = t.m_fPanGain[e];
@@ -439,6 +457,8 @@ void plMiniAudioHrtf::ResetNode(plMaHrtfNode* pNode)
   pNode->m_bResponseApplied = false;
   pNode->m_bFirstChunk = true;
   pNode->m_fShadowState[0] = pNode->m_fShadowState[1] = 0.0f;
+  pNode->m_fNearState[0] = pNode->m_fNearState[1] = 0.0f;
+  pNode->m_fNearCoeff[0] = pNode->m_fNearCoeff[1] = 0.0f;
 
   pNode->m_fDirectionX.store(1.0f, std::memory_order_relaxed);
   pNode->m_fDirectionY.store(0.0f, std::memory_order_relaxed);

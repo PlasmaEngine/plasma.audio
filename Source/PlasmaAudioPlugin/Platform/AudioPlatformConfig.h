@@ -80,6 +80,22 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfQuality
 
 PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioHrtfQuality);
 
+/// \brief Where headphone mode's head comes from.
+struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfHeadModel
+{
+  using StorageType = plUInt8;
+
+  enum Enum : plUInt8
+  {
+    Measured,   ///< a measured HRTF set: the profile's or the player's, else the built-in SADIE II KEMAR set
+    Parametric, ///< a spherical head computed from its radius (plAudioParametricHead): no data, weaker height cues
+
+    Default = Measured
+  };
+};
+
+PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioHrtfHeadModel);
+
 /// \brief The PlasmaAudio output settings of a platform profile.
 ///
 /// Edited per profile (the editor's Audio Platforms page and the asset profiles dialog) and saved with the profile's
@@ -105,9 +121,15 @@ public:
   /// \name Headphones (runtime chunk version 2; a version 1 chunk keeps the defaults of SetPlatformDefaults)
   ///@{
   plEnum<plAudioHeadphoneMode> m_eHeadphoneMode; ///< until the player picks a mode (PlasmaAudio.HeadphoneMode)
-  plString m_sHrtfSet;                           ///< .plAudioHrtf file; empty = the built-in set
+  plString m_sHrtfSet;                           ///< HRTF Set asset; empty = the built-in set
   plEnum<plAudioHrtfQuality> m_eHrtfQuality;
   plUInt32 m_uiHrtfMaxVoices = 32; ///< voices at the Full tier; the rest play at Lite
+  ///@}
+
+  /// \name Head model (runtime chunk version 3; older chunks use the measured set and the average head)
+  ///@{
+  plEnum<plAudioHrtfHeadModel> m_eHrtfHeadModel;
+  float m_fHrtfHeadRadiusCm = 8.75f; ///< the parametric head's radius
   ///@}
 
   /// \brief The headphone defaults for a target platform: Android (standalone VR) starts at Headphones, Low and 12

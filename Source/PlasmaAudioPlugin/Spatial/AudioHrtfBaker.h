@@ -63,4 +63,7 @@ public:
   /// Every direction is a corner, also where four or more lie on one circle; only a near duplicate of another
   /// direction (within about 1e-6) is left out of the faces. Fails when the directions span no volume.
   static plResult Triangulate(plArrayPtr<const plVec3> points, plDynamicArray<plUInt16>& out_faces);
+
+  /// \brief Evenly spread directions: the vertices of an icosahedron subdivided uiSubdivisions times (3 = 642).
+  static void MakeEvenDirections(plUInt32 uiSubdivisions, plDynamicArray<plVec3>& out_directions);
 };

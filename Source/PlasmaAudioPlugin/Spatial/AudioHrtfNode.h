@@ -34,7 +34,11 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfTier
 /// new responses over one block (plAudioPartitionedConvolver); the interaural delays follow at a limited rate.
 ///
 /// The spread blends the point source into two decorrelated copies of the voice (allpass chains), heard everywhere at
-/// 360 degrees. Below 0.5 m the near ear gets louder and the far ear quieter.
+/// 360 degrees.
+///
+/// Near field: closer than NearFieldDistance a source is no longer "far" for the head, and the measured (far-field)
+/// responses no longer hold. The near ear gets louder and the far ear quieter (up to +6 and -9 dB at 0.15 m, from the
+/// side), and the far ear a low pass that closes with the distance, the stronger head shadow of a close source.
 ///
 /// Every buffer is allocated by plMiniAudioHrtf::PrepareNode(); processing does not allocate. The set must stay valid
 /// while the node is prepared.
@@ -46,6 +50,8 @@ struct plMaHrtfNode
   static constexpr plUInt32 NumDecorrelatorStages = 3;
   static constexpr float DelaySlewFramesPerFrame = 0.02f; ///< how fast the interaural delays may move (2 % pitch)
   static constexpr float DirectionThresholdCos = 0.99985f; ///< about 1 degree: smaller moves keep the response
+  static constexpr float NearFieldDistance = 1.0f;          ///< m: the near-field cues start here
+  static constexpr float NearFieldClosest = 0.15f;          ///< m: and are full here
 
   ma_node_base m_Base; // must be first
   plUInt32 m_uiChannels = 2;
@@ -100,6 +106,8 @@ struct plMaHrtfNode
   float m_fEarGain[2] = {1.0f, 1.0f};
   float m_fShadowCoeff[2] = {0.0f, 0.0f}; ///< Lite: one-pole low pass per ear (0 = open)
   float m_fShadowState[2] = {0.0f, 0.0f};
+  float m_fNearCoeff[2] = {0.0f, 0.0f}; ///< near field: one-pole low pass on each ear's output (0 = open)
+  float m_fNearState[2] = {0.0f, 0.0f};
   float m_fLiteGain[2] = {1.0f, 1.0f};
   float m_fPanGain[2] = {0.7071f, 0.7071f};
   float m_fSpreadMix = 0.0f;

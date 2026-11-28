@@ -38,6 +38,8 @@ namespace
     to.m_sHrtfSet = from.m_sHrtfSet;
     to.m_eHrtfQuality = from.m_eHrtfQuality;
     to.m_uiHrtfMaxVoices = from.m_uiHrtfMaxVoices;
+    to.m_eHrtfHeadModel = from.m_eHrtfHeadModel;
+    to.m_fHrtfHeadRadiusCm = from.m_fHrtfHeadRadiusCm;
   }
 
   /// "12:04:31  " in front of a log line.
@@ -289,6 +291,8 @@ void plAudioPlatformsDlg::PushActiveConfig()
   SendCVar(pConnection, "PlasmaAudio.ProfileHeadphoneMode", static_cast<plInt32>(pConfig->m_eHeadphoneMode.GetValue()));
   SendCVar(pConnection, "PlasmaAudio.HrtfQuality",static_cast<plInt32>(pConfig->m_eHrtfQuality.GetValue()));
   SendCVar(pConnection, "PlasmaAudio.HrtfMaxVoices", static_cast<plInt32>(pConfig->m_uiHrtfMaxVoices));
+  SendCVar(pConnection, "PlasmaAudio.HrtfHeadRadius", pConfig->m_fHrtfHeadRadiusCm);
+  SendCVar(pConnection, "PlasmaAudio.HrtfHeadModel", static_cast<plInt32>(pConfig->m_eHrtfHeadModel.GetValue()));
   SendCVar(pConnection, "PlasmaAudio.Backend", pConfig->m_sBackend);
 }
 

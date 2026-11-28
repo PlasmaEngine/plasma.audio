@@ -35,6 +35,24 @@ down the ranking.
 A moving source changes its responses smoothly: a new direction crossfades from the old responses to the new ones over
 2.7 ms, and the interaural delay follows at a limited rate. The node adds 2.7 ms of latency at 48 kHz.
 
+Closer than a metre a source is in the head's near field, where measured (far-field) responses no longer hold: the near
+ear gets louder and the far ear quieter and darker as the source comes closer, up to +6 and -9 dB from the side at
+15 cm. A whisper at the ear sounds at the ear.
+
+### The head: measured or parametric
+
+The **Head** of the platform profile picks what the responses come from:
+
+- **Measured head** (default): an HRTF set. The profile's **HrtfSet** or `PlasmaAudio.HrtfSet`, else the built-in
+  SADIE II KEMAR set.
+- **Parametric head**: a sphere computed from its radius (`PlasmaAudio.HrtfHeadRadius`, 8.75 cm by default). It needs no
+  data and is built in a few milliseconds. It gives the left/right delay and head shadow of a real head, and
+  front/back and height cues from a simple pinna model that are clearly weaker than a measured head's.
+
+If a measured set cannot be loaded (a missing file, or the package's assets not mounted yet), headphone mode carries on
+with the parametric head instead of falling back to speaker panning, and switches to the measured set once it loads.
+The output description says so: `..., parametric head until the measured set loads, HRTF`.
+
 ### Per event: Spatial mode
 
 Every Audio Event with **Spatialize** on has a **Spatial mode** (in the Spatializer group):
@@ -86,6 +104,7 @@ editor's **Audio Platforms** page and in the stat `PlasmaAudio/Output/Device`.
 3. Under **Headphones**, set:
    - **Mode**: how a game on this profile starts, until the player picks a mode.
    - **3D quality**: High (256-tap responses) or Low (128 taps).
+   - **Head**: Measured head (an HRTF set) or Parametric head (no data). See [The head](#the-head-measured-or-parametric).
    - **Full voices**: how many voices get the Full tier.
 4. Watch **Est. cost**: the estimated device-thread time of the Full voices per 10 ms period, against a budget of
    1.5 ms. It turns amber at 60 % and red at 90 % of the budget.
@@ -101,6 +120,8 @@ other profile starts at Auto, High and 32.
 | HrtfSet | (empty) | An Audio HRTF Set asset to use instead of the built-in set (see [Using another HRTF set](#using-another-hrtf-set)). |
 | HrtfQuality | High | High uses 256-tap responses, Low 128 taps. |
 | HrtfMaxVoices | 32 | Voices rendered at the Full tier; the rest use Lite. |
+| HrtfHeadModel | Measured | Measured (an HRTF set) or Parametric (a computed spherical head). |
+| HrtfHeadRadius | 8.75 cm | The parametric head's radius, 6 to 11 cm. |
 
 ## Using another HRTF set
 
@@ -166,6 +187,8 @@ A typical audio tab offers **Headphone mode** (Auto, Headphones, Speakers), show
 | `PlasmaAudio.HrtfSet` | (empty) | An HRTF Set asset GUID or a `.plAudioHrtf` file; empty = the profile's set, else the built-in one. Saved. |
 | `PlasmaAudio.HrtfQuality` | 1 | 0 = Low, 1 = High. Set from the profile at startup. |
 | `PlasmaAudio.HrtfMaxVoices` | 32 | Voices at the Full tier. Set from the profile at startup; changes apply at once. |
+| `PlasmaAudio.HrtfHeadModel` | 0 | 0 = Measured, 1 = Parametric. Set from the profile at startup. |
+| `PlasmaAudio.HrtfHeadRadius` | 8.75 | The parametric head's radius in cm. Set from the profile at startup. |
 | `PlasmaAudio.HrtfForceTier` | -1 | -1 ranks voices; 0, 1 or 2 renders every voice at Full, Lite or Pan. For A/B listening and profiling. |
 | `PlasmaAudio.HrtfOrbitTest` | false | Plays the listening test. |
 | `PlasmaAudio.HrtfOrbitSeconds` | 4 | Seconds per circle of the listening test. |
@@ -177,7 +200,7 @@ A typical audio tab offers **Headphone mode** (Auto, Headphones, Speakers), show
 | Auto picks Speakers on headphones. | The device does not report a headphone form factor, or Windows spatial sound is on. | Read the reason in the output description. Turn Windows spatial sound off, or pick Headphones. |
 | Sounds seem to be inside the head. | The built-in dummy head does not suit every listener. | Try another set (`PlasmaAudio.HrtfSet`). Sounds directly in front are the hardest to place for any HRTF. |
 | A voice sounds left/right only. | It plays at Lite: more voices are audible than **Full voices** allows. | Raise the limit if the cost allows it; check the **3D** column of the Audio Profiler. |
-| "HRTF unavailable" in the output description. | The HRTF set could not be loaded. | Check the log; a missing custom set falls back to the built-in one, a missing built-in set means the package's assets are not mounted. |
+| "parametric head until the measured set loads" in the output description. | No measured set could be loaded. | Check the log: a missing custom set falls back to the built-in one, a missing built-in set means the package's assets are not mounted. Headphone mode keeps working with the parametric head meanwhile. |
 
 ## See also
 

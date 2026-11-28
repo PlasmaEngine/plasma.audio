@@ -52,6 +52,9 @@ namespace
 
   constexpr const char* s_szHeadphoneModes[] = {"Auto (headphones when the OS reports them)", "Headphones (HRTF)", "Speakers"};
   constexpr const char* s_szHrtfQualities[] = {"Low (128 taps)", "High (256 taps)"};
+  constexpr const char* s_szHeadModels[] = {"Measured head", "Parametric head"};
+  constexpr float s_fHeadModelX = 220.0f; ///< the head dropdown, after the quality's on the same row
+  constexpr float s_fHeadModelWidth = 180.0f;
 
   constexpr const char* s_szSpeakers[] = {"Device", "Stereo", "5.1", "7.1"};
   constexpr plUInt32 s_uiRates[] = {0, 44100, 48000, 96000};
@@ -117,6 +120,8 @@ void plEditorUiAudioPlatformsView::SetConfig(const plPlasmaAudioPlatformConfig& 
   m_Config.m_sHrtfSet = config.m_sHrtfSet;
   m_Config.m_eHrtfQuality = config.m_eHrtfQuality;
   m_Config.m_uiHrtfMaxVoices = config.m_uiHrtfMaxVoices;
+  m_Config.m_eHrtfHeadModel = config.m_eHrtfHeadModel;
+  m_Config.m_fHrtfHeadRadiusCm = config.m_fHrtfHeadRadiusCm;
   m_bDrawDirty = true;
   RequestRedraw();
 }
@@ -260,6 +265,8 @@ void plEditorUiAudioPlatformsView::BuildDocument()
 
   plAudioEngineUi::HitButton(pRoot, plRectFloat(fControlX, GetRowY(s_uiRowHeadphoneMode), fControl, ControlHeight), "Pf.Headphones", "How a game starts out until the player picks a headphone mode (PlasmaAudio.HeadphoneMode)", pBoard);
   plAudioEngineUi::HitButton(pRoot, plRectFloat(fControlX, GetRowY(s_uiRowHrtfQuality), 200.0f, ControlHeight), "Pf.HrtfQuality", "The length of the head-related responses: longer ones keep more detail, shorter ones cost less", pBoard);
+  plAudioEngineUi::HitButton(pRoot, plRectFloat(fControlX + s_fHeadModelX, GetRowY(s_uiRowHrtfQuality), s_fHeadModelWidth, ControlHeight), "Pf.HeadModel",
+    "Measured: an HRTF set (the profile's HrtfSet, else the built-in KEMAR head). Parametric: a spherical head computed from its radius, no data; weaker height cues", pBoard);
 
   SetDocument(Finish(pRoot));
   m_bDrawDirty = true;
@@ -422,8 +429,9 @@ void plEditorUiAudioPlatformsView::DrawSettings()
   label(s_uiRowHeadphoneMode, "Mode");
   plAudioEngineUi::Dropdown(m_Writer, plRectFloat(fControlX, GetRowY(s_uiRowHeadphoneMode), fControl, ControlHeight), {}, s_szHeadphoneModes[plMath::Min<plUInt32>(m_Config.m_eHeadphoneMode.GetValue(), 2)]);
 
-  label(s_uiRowHrtfQuality, "3D quality");
+  label(s_uiRowHrtfQuality, "3D quality, head");
   plAudioEngineUi::Dropdown(m_Writer, plRectFloat(fControlX, GetRowY(s_uiRowHrtfQuality), 200.0f, ControlHeight), {}, s_szHrtfQualities[plMath::Min<plUInt32>(m_Config.m_eHrtfQuality.GetValue(), 1)]);
+  plAudioEngineUi::Dropdown(m_Writer, plRectFloat(fControlX + s_fHeadModelX, GetRowY(s_uiRowHrtfQuality), s_fHeadModelWidth, ControlHeight), {}, s_szHeadModels[plMath::Min<plUInt32>(m_Config.m_eHrtfHeadModel.GetValue(), 1)]);
 
   const float fVoices = m_DragSlider == Slider::HrtfVoices ? m_fDragValue : static_cast<float>(m_Config.m_uiHrtfMaxVoices);
   label(s_uiRowHrtfVoices, "Full voices");
@@ -578,13 +586,20 @@ void plEditorUiAudioPlatformsView::ShowMenu(plStringView sAction)
     for (plUInt32 i = 0; i < PL_ARRAY_SIZE(s_szHrtfQualities); ++i)
       menu.AddAction(s_szHrtfQualities[i], i);
   }
+  else if (sAction == "Pf.HeadModel")
+  {
+    uiRow = s_uiRowHrtfQuality;
+    for (plUInt32 i = 0; i < PL_ARRAY_SIZE(s_szHeadModels); ++i)
+      menu.AddAction(s_szHeadModels[i], i);
+  }
   else
   {
     return;
   }
 
+  const float fMenuX = sAction == "Pf.HeadModel" ? fControlX + s_fHeadModelX : fControlX;
   const plString sChosen = sAction;
-  plEditorUiMenuView::Show(*GetSurface(), plVec2(fControlX, GetRowY(uiRow) + plEditorUi::ControlHeight), menu, [this, sChosen](plUInt32 uiId)
+  plEditorUiMenuView::Show(*GetSurface(), plVec2(fMenuX, GetRowY(uiRow) + plEditorUi::ControlHeight), menu, [this, sChosen](plUInt32 uiId)
     {
       if (sChosen == "Pf.Backend")
         m_Config.m_sBackend = (uiId == 0 || uiId > m_Backends.GetCount()) ? plString() : m_Backends[uiId - 1];
@@ -598,6 +613,8 @@ void plEditorUiAudioPlatformsView::ShowMenu(plStringView sAction)
         m_Config.m_eHeadphoneMode = static_cast<plAudioHeadphoneMode::Enum>(plMath::Min<plUInt32>(uiId, plAudioHeadphoneMode::Speakers));
       else if (sChosen == "Pf.HrtfQuality")
         m_Config.m_eHrtfQuality = static_cast<plAudioHrtfQuality::Enum>(plMath::Min<plUInt32>(uiId, plAudioHrtfQuality::High));
+      else if (sChosen == "Pf.HeadModel")
+        m_Config.m_eHrtfHeadModel = static_cast<plAudioHrtfHeadModel::Enum>(plMath::Min<plUInt32>(uiId, plAudioHrtfHeadModel::Parametric));
 
       Changed();
     });
