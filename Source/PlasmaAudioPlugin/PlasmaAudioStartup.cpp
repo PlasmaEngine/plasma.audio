@@ -9,6 +9,7 @@
 #include <PlasmaAudioPlugin/Clips/AudioClipResource.h>
 #include <PlasmaAudioPlugin/Clips/AudioClipResourceLoader.h>
 #include <PlasmaAudioPlugin/Events/AudioEventResource.h>
+#include <PlasmaAudioPlugin/Graph/AudioGraphResource.h>
 #include <PlasmaAudioPlugin/MiniAudioMiddleware.h>
 #include <PlasmaAudioPlugin/MiniAudioSingleton.h>
 
@@ -47,6 +48,7 @@ ON_CORESYSTEMS_STARTUP
   plResourceManager::SetResourceTypeLoader<plAudioBankResource>(&s_AudioBankResourceLoader);
   plResourceManager::RegisterResourceForAssetType("Audio Clip", plGetStaticRTTI<plAudioClipResource>());
   plResourceManager::RegisterResourceForAssetType("Audio Bank", plGetStaticRTTI<plAudioBankResource>());
+  plResourceManager::RegisterResourceForAssetType("Audio Graph", plGetStaticRTTI<plAudioGraphResource>());
 }
 
 ON_CORESYSTEMS_SHUTDOWN

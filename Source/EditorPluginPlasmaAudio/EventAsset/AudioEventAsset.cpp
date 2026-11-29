@@ -14,6 +14,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventPlaylistEntry, 1, plRTTIDefaultAlloc
 {
   PL_BEGIN_PROPERTIES
   {
+    PL_MEMBER_PROPERTY("Graph", m_sGraph)->AddAttributes(new plAssetBrowserAttribute("CompatibleAsset_Audio_Graph", plDependencyFlags::Transform | plDependencyFlags::Package)),
     PL_MEMBER_PROPERTY("Event", m_sEvent)->AddAttributes(new plAssetBrowserAttribute("CompatibleAsset_Audio_Event", plDependencyFlags::Transform | plDependencyFlags::Package)),
     PL_MEMBER_PROPERTY("Clip", m_sClip)->AddAttributes(new plAssetBrowserAttribute("CompatibleAsset_Audio_Clip", plDependencyFlags::Transform | plDependencyFlags::Package)),
     PL_MEMBER_PROPERTY("File", m_sFile)->AddAttributes(new plFileBrowserAttribute("Select Sound", "*.wav;*.mp3")),
@@ -234,10 +235,13 @@ void plAudioEventAssetProperties::PropertyMetaStateEventHandler(plPropertyMetaSt
     auto& props = *e.m_pPropertyStates;
 
     // a nested event replaces the clip and the file; an embedded file is ignored once the entry references a clip
+    // a graph replaces all of them
+    const bool bHasGraph = !e.m_pObject->GetTypeAccessor().GetValue("Graph").ConvertTo<plString>().IsEmpty();
     const bool bHasEvent = !e.m_pObject->GetTypeAccessor().GetValue("Event").ConvertTo<plString>().IsEmpty();
     const bool bHasClip = !e.m_pObject->GetTypeAccessor().GetValue("Clip").ConvertTo<plString>().IsEmpty();
-    props["Clip"].m_Visibility = bHasEvent ? plPropertyUiState::Invisible : plPropertyUiState::Default;
-    props["File"].m_Visibility = (bHasEvent || bHasClip) ? plPropertyUiState::Invisible : plPropertyUiState::Default;
+    props["Event"].m_Visibility = bHasGraph ? plPropertyUiState::Invisible : plPropertyUiState::Default;
+    props["Clip"].m_Visibility = (bHasGraph || bHasEvent) ? plPropertyUiState::Invisible : plPropertyUiState::Default;
+    props["File"].m_Visibility = (bHasGraph || bHasEvent || bHasClip) ? plPropertyUiState::Invisible : plPropertyUiState::Default;
   }
 
   if (e.m_pObject->GetTypeAccessor().GetType() == plGetStaticRTTI<plAudioEventAutomation>())
@@ -620,6 +624,14 @@ plStatus plAudioEventAssetDocument::BuildEventDesc(plAudioEventDesc& out_desc) c
     {
       auto& entryDesc = instrumentDesc.m_Playlist.ExpandAndGetRef();
       entryDesc.m_fWeight = entry.m_fWeight;
+
+      // an Audio Graph, loaded by the runtime by its asset GUID string; its inputs bind to the event's parameters by name
+      if (!entry.m_sGraph.IsEmpty())
+      {
+        entryDesc.m_sGraph = entry.m_sGraph;
+        entryDesc.m_uiSample = plAudioEventSilenceSample;
+        continue;
+      }
 
       // a nested event, loaded by the runtime by its asset GUID string like a clip
       if (!entry.m_sEvent.IsEmpty())

@@ -15,6 +15,7 @@ class plAudioEventPlaylistEntry : public plReflectedClass
   PL_ADD_DYNAMIC_REFLECTION(plAudioEventPlaylistEntry, plReflectedClass);
 
 public:
+  plString m_sGraph; ///< asset GUID of an Audio Graph; replaces the event, clip and file
   plString m_sEvent; ///< asset GUID of an Audio Event played as a nested event
   plString m_sClip;  ///< asset GUID of an Audio Clip
   plString m_sFile;  ///< embedded sound file, used when m_sClip is empty
