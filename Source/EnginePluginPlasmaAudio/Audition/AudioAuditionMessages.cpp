@@ -25,6 +25,9 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioAuditionMsgToEngine, 1, plRTTIDefaultAllo
     PL_MEMBER_PROPERTY("Distance", m_fDistance)->AddAttributes(new plDefaultValueAttribute(-1.0f)),
     PL_ARRAY_MEMBER_PROPERTY("ParameterNames", m_ParameterNames),
     PL_ARRAY_MEMBER_PROPERTY("ParameterValues", m_ParameterValues),
+    PL_MEMBER_PROPERTY("GraphData", m_GraphData),
+    PL_MEMBER_PROPERTY("PreviewGain", m_fPreviewGain)->AddAttributes(new plDefaultValueAttribute(1.0f)),
+    PL_MEMBER_PROPERTY("GraphOutputCeiling", m_fGraphOutputCeiling),
   }
   PL_END_PROPERTIES;
 }
@@ -55,6 +58,10 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioAuditionStatusMsgToEditor, 1, plRTTIDefau
     PL_MEMBER_PROPERTY("MusicBeatsPerBar", m_uiMusicBeatsPerBar),
     PL_MEMBER_PROPERTY("MusicPendingState", m_uiMusicPendingState),
     PL_MEMBER_PROPERTY("MusicPendingIn", m_fMusicPendingIn),
+    PL_MEMBER_PROPERTY("Graph", m_bGraph),
+    PL_ARRAY_MEMBER_PROPERTY("GraphProbes", m_GraphProbes),
+    PL_ARRAY_MEMBER_PROPERTY("GraphProblems", m_GraphProblems),
+    PL_MEMBER_PROPERTY("GraphPeak", m_fGraphPeak),
     PL_MEMBER_PROPERTY("Error", m_sError),
   }
   PL_END_PROPERTIES;

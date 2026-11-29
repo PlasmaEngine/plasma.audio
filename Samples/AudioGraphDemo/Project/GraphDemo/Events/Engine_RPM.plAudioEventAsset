@@ -1,0 +1,186 @@
+HeaderV2
+{
+o
+{
+	Uuid %id{u4{11655828113308540545,6294143495219926781}}
+	s %t{"plAssetDocumentInfo"}
+	u3 %v{2}
+	s %n{"Header"}
+	p
+	{
+		s %AssetType{"Audio Event"}
+		VarArray %Dependencies
+		{
+			s{"{ e6f15844-3708-50d7-9eb4-6b971e9c74f0 }"}
+		}
+		Uuid %DocumentID{u4{11655828113308540545,6294143495219926781}}
+		u4 %Hash{1043822493}
+		VarArray %MetaInfo
+		{
+			Uuid{u4{7715984400281263488,6406263034235113308}}
+		}
+		VarArray %Outputs{}
+		VarArray %PackageDeps
+		{
+			s{"{ e6f15844-3708-50d7-9eb4-6b971e9c74f0 }"}
+		}
+		VarArray %References
+		{
+			s{"{ e6f15844-3708-50d7-9eb4-6b971e9c74f0 }"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{7715984400281263488,6406263034235113308}}
+	s %t{"plAudioEventAssetMetaInfo"}
+	u3 %v{1}
+	p
+	{
+		VarArray %Parameters
+		{
+			s{"RPM"}
+			s{"Load"}
+			s{"Demo Sweep"}
+		}
+		VarArray %SwitchStates{}
+	}
+}
+}
+Objects
+{
+o
+{
+	Uuid %id{u4{17982617466868787610,6714278625961827289}}
+	s %t{"plAudioEventPlaylistEntry"}
+	u3 %v{1}
+	p
+	{
+		s %Graph{"{ e6f15844-3708-50d7-9eb4-6b971e9c74f0 }"}
+		s %Event{""}
+		s %Clip{""}
+		s %File{""}
+		f %Weight{0x0000803F}
+	}
+}
+o
+{
+	Uuid %id{u4{14667451365583351720,6590011164394401890}}
+	s %t{"plAudioEventParameter"}
+	u3 %v{1}
+	p
+	{
+		s %Name{"RPM"}
+		f %Min{0x00004844}
+		f %Max{0x00C0DA45}
+		f %Default{0x0080BB44}
+		f %SeekSpeed{0}
+	}
+}
+o
+{
+	Uuid %id{u4{11050170650182965647,6153320259330857050}}
+	s %t{"plAudioEventParameter"}
+	u3 %v{1}
+	p
+	{
+		s %Name{"Load"}
+		f %Min{0}
+		f %Max{0x0000803F}
+		f %Default{0x9A99993E}
+		f %SeekSpeed{0}
+	}
+}
+o
+{
+	Uuid %id{u4{3660917952631710626,6755671981181148750}}
+	s %t{"plAudioEventParameter"}
+	u3 %v{1}
+	p
+	{
+		s %Name{"Demo Sweep"}
+		f %Min{0}
+		f %Max{0x0000803F}
+		f %Default{0x0000803F}
+		f %SeekSpeed{0}
+	}
+}
+o
+{
+	Uuid %id{u4{10331737934416847761,5916291821364402969}}
+	s %t{"plAudioEventInstrument"}
+	u3 %v{1}
+	p
+	{
+		b %Loop{1}
+		f %MaxRetriggerDelay{0}
+		f %MinRetriggerDelay{0}
+		b %Mute{0}
+		s %Name{"Engine_RPM"}
+		f %Pitch{0}
+		f %PitchRandomization{0}
+		VarArray %Playlist
+		{
+			Uuid{u4{17982617466868787610,6714278625961827289}}
+		}
+		s %PlaylistMode{"plAudioEventPlaylistMode::Random"}
+		f %StartDelay{0}
+		s %SwitchState{""}
+		f %Volume{0}
+		f %VolumeRandomization{0}
+	}
+}
+o
+{
+	Uuid %id{u4{18360397870021056170,6535152815482706464}}
+	s %t{"plAudioEventAssetProperties"}
+	u3 %v{1}
+	p
+	{
+		VarArray %Automations{}
+		f %Cooldown{0}
+		f %DopplerFactor{0}
+		f %FadeIn{0}
+		VarArray %Instruments
+		{
+			Uuid{u4{10331737934416847761,5916291821364402969}}
+		}
+		f %LoopEnd{0x0000803F}
+		b %LoopRegion{0}
+		f %LoopStart{0}
+		f %MaxDistance{0x0000C040}
+		u1 %MaxInstances{8}
+		f %MinDistance{0x0000803F}
+		s %OutputBus{"SFX"}
+		VarArray %Parameters
+		{
+			Uuid{u4{14667451365583351720,6590011164394401890}}
+			Uuid{u4{11050170650182965647,6153320259330857050}}
+			Uuid{u4{3660917952631710626,6755671981181148750}}
+		}
+		u1 %Priority{128}
+		f %Rolloff{0x0000803F}
+		b %Spatialize{1}
+		s %Stealing{"plAudioEventStealingMode::Oldest"}
+		f %StopFadeOut{0xCDCCCC3D}
+		s %VirtualMode{"plAudioEventVirtualMode::Resume"}
+	}
+}
+o
+{
+	Uuid %id{u4{18096612296587978288,6449934965513159559}}
+	s %t{"plDocumentRoot"}
+	u3 %v{1}
+	s %n{"ObjectTree"}
+	p
+	{
+		VarArray %Children
+		{
+			Uuid{u4{18360397870021056170,6535152815482706464}}
+		}
+	}
+}
+}
+Types
+{
+}

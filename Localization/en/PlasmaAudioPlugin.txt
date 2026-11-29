@@ -79,3 +79,17 @@ HrtfSet;HRTF Set
 HrtfQuality;3D Audio Quality
 HrtfMaxVoices;Full HRTF Voices
 AuditionWithHeadphones;Audition With Headphones
+
+# Audio Graph
+
+Audio Graph;Audio Graph
+plAudioGraphInputsNode;Graph Inputs
+plAudioGraphOutputsNode;Graph Outputs
+plAudioGraphInputProperty;Graph Input
+plAudioGraphInputKind::Float;Float
+plAudioGraphInputKind::Int;Int
+plAudioGraphInputKind::Bool;Bool
+plAudioGraphInputKind::Trigger;Trigger
+OneShot;One-Shot;The graph ends when On Finished fires (or after 2 s of silence); off, it plays until the event stops
+Stereo;Stereo;The graph plays Out (left) and Out R (right); under headphones (HRTF) it is heard in mono at its position
+Graph;Graph;An Audio Graph this entry plays; its inputs follow the event's parameters of the same name

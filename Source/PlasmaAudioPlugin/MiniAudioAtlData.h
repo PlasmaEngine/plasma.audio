@@ -58,6 +58,43 @@ public:
 
   plHybridArray<SwitchState, 2> m_SwitchStates;
 
+  /// \brief Event parameter values the game set on the entity (RTPC components, SetEventParameter). Events that start on
+  /// the entity later begin with them, as if they had been set on those events.
+  struct ParameterValue
+  {
+    plString m_sName;
+    float m_fValue = 0.0f;
+  };
+
+  plHybridArray<ParameterValue, 2> m_Parameters;
+
+  void SetParameter(plStringView sName, float fValue)
+  {
+    for (auto& value : m_Parameters)
+    {
+      if (value.m_sName == sName)
+      {
+        value.m_fValue = fValue;
+        return;
+      }
+    }
+    ParameterValue& value = m_Parameters.ExpandAndGetRef();
+    value.m_sName = sName;
+    value.m_fValue = fValue;
+  }
+
+  void ResetParameter(plStringView sName)
+  {
+    for (plUInt32 i = 0; i < m_Parameters.GetCount(); ++i)
+    {
+      if (m_Parameters[i].m_sName == sName)
+      {
+        m_Parameters.RemoveAtAndSwap(i);
+        return;
+      }
+    }
+  }
+
   /// \brief Sets the state of a switch group, replacing any previous state of that group.
   void SetSwitchState(plStringView sGroup, plStringView sFullName)
   {

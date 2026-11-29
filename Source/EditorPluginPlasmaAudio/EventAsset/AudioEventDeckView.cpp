@@ -5,6 +5,7 @@
 #include <EditorPluginPlasmaAudio/EngineUi/AudioEngineUi.h>
 #include <EditorPluginPlasmaAudio/EventAsset/AudioEventAsset.h>
 #include <EditorPluginPlasmaAudio/EventAsset/AudioEventDeckView.h>
+#include <EditorPluginPlasmaAudio/GraphAsset/AudioGraphAsset.h>
 #include <EditorUi/Drawings.h>
 #include <EditorUi/Menu.h>
 #include <EditorUi/Surface.h>
@@ -83,10 +84,65 @@ namespace
   /// The line a playlist entry shows, with its tooltip.
   void DescribeEntry(const plDocumentObject* pEntry, plString& out_sText, plString& out_sToolTip, bool& out_bSilence)
   {
+    const plString sGraph = pEntry->GetTypeAccessor().GetValue("Graph").ConvertTo<plString>();
     const plString sEvent = pEntry->GetTypeAccessor().GetValue("Event").ConvertTo<plString>();
     const plString sClip = pEntry->GetTypeAccessor().GetValue("Clip").ConvertTo<plString>();
     const plString sFile = pEntry->GetTypeAccessor().GetValue("File").ConvertTo<plString>();
     out_bSilence = false;
+
+    if (!sGraph.IsEmpty())
+    {
+      plAudioGraphAssetMetaInfo graphInfo;
+      plString sGraphName;
+      if (!plAudioGraphAssetMetaInfo::Find(sGraph, graphInfo, &sGraphName))
+      {
+        out_sText = "missing graph";
+        out_sToolTip = sGraph;
+        return;
+      }
+
+      // the event's parameters, for the bindings: a graph input follows the parameter of its name (read-only here)
+      plHybridArray<plString, 8> parameters;
+      if (pEntry->GetParent() != nullptr && pEntry->GetParent()->GetParent() != nullptr)
+      {
+        for (const plDocumentObject* pChild : pEntry->GetParent()->GetParent()->GetChildren())
+        {
+          if (pChild->GetParentProperty() == "Parameters")
+            parameters.PushBack(pChild->GetTypeAccessor().GetValue("Name").ConvertTo<plString>());
+        }
+      }
+
+      plStringBuilder sText("Graph: ", sGraphName);
+      plStringBuilder sTip;
+      sTip.SetFormat("Audio Graph '{}' ({}, {}). Its inputs bind to this event by name:", sGraphName, graphInfo.m_bStereo ? "stereo" : "mono", graphInfo.m_bOneShot ? "one-shot" : "looping");
+
+      plUInt32 uiUnbound = 0;
+      for (plUInt32 i = 0; i < graphInfo.m_InputNames.GetCount(); ++i)
+      {
+        const plString& sInput = graphInfo.m_InputNames[i];
+        const bool bTrigger = i < graphInfo.m_InputTypes.GetCount() && graphInfo.m_InputTypes[i] == "Trigger";
+        const bool bParameter = parameters.Contains(sInput);
+
+        if (bTrigger)
+          sTip.AppendFormat("\n  {} (trigger) <- the game sets a parameter '{}' (any value)", sInput, sInput);
+        else if (bParameter)
+          sTip.AppendFormat("\n  {} <- event parameter '{}'", sInput, sInput);
+        else
+        {
+          sTip.AppendFormat("\n  {} <- global parameter '{}', else its default {}", sInput, sInput, i < graphInfo.m_InputDefaults.GetCount() ? graphInfo.m_InputDefaults[i] : 0.0f);
+          ++uiUnbound;
+        }
+      }
+
+      if (graphInfo.m_InputNames.IsEmpty())
+        sTip.Append("\n  (the graph has no inputs)");
+      else if (uiUnbound > 0)
+        sText.AppendFormat(" \xC2\xB7 {} input(s) without an event parameter", uiUnbound);
+
+      out_sText = sText;
+      out_sToolTip = sTip;
+      return;
+    }
 
     if (!sEvent.IsEmpty())
     {

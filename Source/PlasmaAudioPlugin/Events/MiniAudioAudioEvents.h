@@ -247,6 +247,19 @@ public:
   /// current voice was stopped re-triggers right away (and plays again once the clip is reloaded).
   void OnClipUnloading(const plAudioClipResource* pClip);
 
+  /// \brief The graph resource is about to be unloaded: stops every voice that plays it.
+  void OnGraphUnloading(const plAudioGraphResource* pGraph);
+
+  /// \brief Live values of the first graph voice that plays (editor audition): the probes and problems of its instance,
+  /// its output peak and its desc. False when no graph voice is active.
+  bool ReadGraphProbes(plDynamicArray<float>& out_values, plDynamicArray<plUInt32>& out_problems, float& out_fPeak, const plAudioGraphDesc*& out_pDesc) const;
+
+  /// \brief Turns the per-output live values on for the graph voices of this instance (playing and future ones).
+  void EnableGraphProbes(bool bEnable);
+
+  /// \brief Limits the output of this instance's graph voices (playing and future ones) to a ceiling; 0 for none.
+  void SetGraphOutputCeiling(float fCeiling);
+
   /// \brief The event resource of the instance is about to be unloaded: stops all voices and releases the resource.
   /// The instance no longer reads it and finishes in the next Update.
   void OnEventUnloading();
@@ -385,7 +398,23 @@ private:
     plAudioClipVoiceSource* m_pClipSource = nullptr;
     plAudioClipResourceHandle m_hClip;       ///< the clip the voice plays; keeps the clip resource alive
     plAudioClipResource* m_pClip = nullptr;  ///< acquired from m_hClip while m_bClipSourceValid
-    ma_data_source* m_pInner = nullptr;      ///< the source the voice reads: m_Decoder or m_pClipSource->m_pSource
+    ma_data_source* m_pInner = nullptr;      ///< the source the voice reads: m_Decoder, m_pClipSource->m_pSource or m_GraphSource
+
+    /// \name Graph voices
+    /// A graph voice keeps its graph instance while its chain is torn down for a virtualization (the graph is
+    /// suspended: nothing renders it) or a device recovery; only StopVoice releases it.
+    ///@{
+    plAudioGraphInstance* m_pGraph = nullptr;       ///< one of the instance's m_GraphInstances, assigned on the slot's first graph start
+    plAudioGraphDataSource m_GraphSource = {};      ///< reads m_pGraph; valid while m_bGraphSourceValid
+    plAudioGraphResourceHandle m_hGraph;            ///< the graph the voice plays; keeps the graph resource alive
+    plAudioGraphResource* m_pGraphResource = nullptr; ///< acquired from m_hGraph while m_bGraphValid
+    plHybridArray<plUInt32, 4> m_GraphParameters;   ///< per graph input: the event parameter it follows, or plInvalidIndex
+    plHybridArray<plUInt64, 4> m_GraphGlobalHashes; ///< per graph input: name hash for the global parameter of that name
+    plHybridArray<float, 4> m_GraphSent;            ///< per graph input: the value last sent (NaN = none yet)
+    ma_uint64 m_uiGraphOriginFrame = 0;             ///< engine frame of graph frame 0 (moved by suspensions)
+    bool m_bGraphValid = false;
+    bool m_bGraphSourceValid = false;
+    ///@}
     plMaVoiceDataSource m_Source = {};       ///< feeds m_Sound from m_pInner
     ma_sound m_Sound = {};
     plMaFilterNode m_OcclusionFilter;        ///< low pass, initialized with the engine's allocation callbacks while m_bOcclusionLpfValid
@@ -533,6 +562,25 @@ private:
   /// \brief Sets up voice.m_pInner from the clip hClip. Returns PL_FAILURE when the clip cannot play;
   /// out_bNotLoaded is set when it only is not loaded yet.
   plResult InitClipSource(Voice& voice, const plAudioClipResourceHandle& hClip, bool& out_bNotLoaded);
+
+  /// \brief Sets up voice.m_pInner from the graph hGraph: a new graph instance on a fresh start, or the voice's suspended
+  /// one. Returns PL_FAILURE when the graph cannot play; out_bNotLoaded is set when it (or a clip of it) only is not
+  /// loaded yet.
+  plResult InitGraphSource(Voice& voice, const plAudioGraphResourceHandle& hGraph, bool& out_bNotLoaded);
+
+  /// \brief Releases the voice's graph instance and graph resource (the chain must be released already).
+  void ReleaseGraph(Voice& voice);
+
+  /// \brief Sends the graph's Float/Int/Bool inputs the values of the event or global parameters of the same name, when
+  /// they changed, and hands the graph's events to the game as markers. Audio thread, every Update of a real voice.
+  void UpdateGraphVoice(Voice& voice);
+
+  /// \brief Fires the trigger input sName of every graph voice that has one. Returns whether any graph had it.
+  bool FireGraphTrigger(plStringView sName);
+
+  /// \brief The graph frame that plays at engine frame uiEngineFrame (0 before the graph started).
+  PL_NODISCARD plUInt64 GraphFrameAt(const Voice& voice, ma_uint64 uiEngineFrame) const;
+
   void ApplyGlobalParameters();
 
   /// \brief Moves each parameter's value toward the value the game set, at the parameter's seek speed.
@@ -618,6 +666,13 @@ private:
   /// \brief Every clip source the instance allocated; the first m_uiClipSourcesAssigned are assigned to voices.
   plHybridArray<plUniquePtr<plAudioClipVoiceSource>, 4> m_ClipSources;
   plUInt32 m_uiClipSourcesAssigned = 0;
+
+  /// \brief Every graph instance the instance allocated; the first m_uiGraphInstancesAssigned are assigned to voices.
+  plHybridArray<plUniquePtr<plAudioGraphInstance>, 2> m_GraphInstances;
+  plUInt32 m_uiGraphInstancesAssigned = 0;
+  plUInt64 m_uiGraphSeed = 0; ///< advances with every graph start, so voices of the instance sound different
+  bool m_bGraphProbes = false;
+  float m_fGraphOutputCeiling = 0.0f;
 
   plHybridArray<Voice, 4> m_Voices;           // VoiceSlotsPerInstrument per instrument
   plHybridArray<InstrumentState, 2> m_Instruments;
@@ -766,6 +821,13 @@ public:
   /// loading), its timeline position in seconds, and per instrument whether it sounds and its parameter range gain.
   /// Returns false when nothing plays for the event data.
   bool GetEventState(const plPlasmaAudioEventData* pEventData, bool& out_bWaiting, double& out_fPosition, plDynamicArray<bool>& out_sounding, plDynamicArray<float>& out_rangeGains) const;
+
+  /// \brief Live values of the event's first graph voice (editor audition): per op output values, per op problems and
+  /// the output peak. Turns the live values on for the event's instances. False when no graph voice plays.
+  bool GetGraphProbes(const plPlasmaAudioEventData* pEventData, plDynamicArray<float>& out_values, plDynamicArray<plUInt32>& out_problems, float& out_fPeak);
+
+  /// \brief Limits the output of the event's Audio Graph voices to a ceiling (linear; 0 for none). Editor previews.
+  void SetGraphOutputCeiling(const plPlasmaAudioEventData* pEventData, float fCeiling);
 
   /// \brief Starts the activations whose events finished loading, then updates every instance and the voice manager.
   /// listeners holds the position of every listener that is heard.

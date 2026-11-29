@@ -12,6 +12,7 @@
 
 class plMiniAudioBusGraph;
 class plPlasmaAudioEventManager;
+class plPlasmaAudioEntityData;
 struct ma_engine;
 
 /// \brief What an audition plays: an event resource, with switch states, a seed and a start offset.
@@ -37,6 +38,13 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioAuditionRequest
   /// \brief The event is heard at this distance from the listener, with its attenuation curve and the built-in Distance
   /// parameter. Negative: unspatialized. SetParameters with "Distance" changes it while the event plays.
   float m_fDistance = -1.0f;
+
+  /// \brief Linear volume of the preview (the editor's preview volume and mute; 0 is silent). It scales only this
+  /// audition. SetParameters with plPlasmaAudioReservedParameter::Volume changes it while the event plays.
+  float m_fPreviewGain = 1.0f;
+
+  /// \brief A safety ceiling (linear) on the output of the audition's Audio Graph voices; 0 for none.
+  float m_fGraphOutputCeiling = 0.0f;
 };
 
 /// \brief State of an audition, refreshed by every audio update.
@@ -61,6 +69,12 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioAuditionStatus
   bool m_bMusic = false;
   plAudioMusicPlayer::Position m_Music;
   double m_fMusicPendingIn = -1.0; ///< seconds until the change lands; negative while none is decided
+
+  /// \brief An Audio Graph voice plays: its live values (see plAudioGraphInstance::ReadProbes / ReadProblems).
+  bool m_bGraph = false;
+  plDynamicArray<float> m_GraphProbes;
+  plDynamicArray<plUInt32> m_GraphProblems;
+  float m_fGraphPeak = 0.0f; ///< the graph's own output peak, before the voice chain
 };
 
 /// \brief Live state of the loaded mixer, for the editor's mixer console.
@@ -161,6 +175,9 @@ public:
 
   /// \brief The bank monitor status of the last audio update.
   void GetBankMonitor(plAudioBankMonitorStatus& out_status) const;
+
+  /// \brief Applies an audition's preview volume to the entity it plays on (every event on the entity follows it).
+  static void ApplyPreviewGain(plPlasmaAudioEntityData& ref_entity, float fGain);
 
 private:
   friend class plPlasmaAudioMiddleware;

@@ -307,11 +307,11 @@ namespace
       }
     }
 
-    // version 11: the spatial mode; older events play as Auto
-    PL_TEST_INT(loaded.m_eSpatialMode, (uiVersion >= 11 ? reference : defaults).m_eSpatialMode);
+    // version 12: the spatial mode; older events play as Auto
+    PL_TEST_INT(loaded.m_eSpatialMode, (uiVersion >= 12 ? reference : defaults).m_eSpatialMode);
 
-    // version 12: the cone's low pass; older events keep it open
-    PL_TEST_FLOAT(loaded.m_fConeOuterCutoffHz, (uiVersion >= 12 ? reference : defaults).m_fConeOuterCutoffHz, 0.0f);
+    // version 13: the cone's low pass; older events keep it open
+    PL_TEST_FLOAT(loaded.m_fConeOuterCutoffHz, (uiVersion >= 13 ? reference : defaults).m_fConeOuterCutoffHz, 0.0f);
   }
 
   /// \brief Writes the desc in the field order of an older stream version (1..5), the way that version's Save did.
@@ -511,7 +511,7 @@ PL_CREATE_SIMPLE_TEST(Desc, EventRoundTrip)
     plAudioEventDesc loaded;
     PL_TEST_RESULT(loaded.Load(reader));
 
-    CompareEventDesc(loaded, reference, 12);
+    CompareEventDesc(loaded, reference, 13);
 
     // the whole stream was consumed
     plUInt8 uiExtra = 0;
