@@ -19,7 +19,7 @@
 // version 8: attenuation curve, cone, spread, occlusion settings
 // version 9: seek speeds, automation targets' settings, nested events, markers, sustain points
 // version 10: music
-static constexpr plTypeVersion kAudioEventDescVersion = 11;
+static constexpr plTypeVersion kAudioEventDescVersion = 13;
 
 PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventResource, 1, plRTTIDefaultAllocator<plAudioEventResource>)
 PL_END_DYNAMIC_REFLECTED_TYPE;
@@ -35,6 +35,10 @@ PL_END_STATIC_REFLECTED_ENUM;
 
 PL_BEGIN_STATIC_REFLECTED_ENUM(plAudioEventStealingMode, 1)
   PL_ENUM_CONSTANTS(plAudioEventStealingMode::None, plAudioEventStealingMode::Oldest, plAudioEventStealingMode::Quietest)
+PL_END_STATIC_REFLECTED_ENUM;
+
+PL_BEGIN_STATIC_REFLECTED_ENUM(plAudioEventSpatialMode, 1)
+  PL_ENUM_CONSTANTS(plAudioEventSpatialMode::Auto, plAudioEventSpatialMode::AlwaysHrtf, plAudioEventSpatialMode::PannedOnly)
 PL_END_STATIC_REFLECTED_ENUM;
 
 PL_BEGIN_STATIC_REFLECTED_ENUM(plAudioEventVirtualMode, 1)
@@ -270,6 +274,12 @@ plResult plAudioEventDesc::Save(plStreamWriter& inout_stream) const
       inout_stream << entry.m_sGraph;
   }
 
+  // v12: the spatial mode
+  inout_stream << static_cast<plUInt8>(m_eSpatialMode);
+
+  // v13: the cone outer low pass
+  inout_stream << m_fConeOuterCutoffHz;
+
   return PL_SUCCESS;
 }
 
@@ -362,6 +372,8 @@ plResult plAudioEventDesc::Load(plStreamReader& inout_stream)
   m_Markers.Clear();
   m_SustainPoints.Clear();
   m_Music = plAudioMusicDesc();
+  m_eSpatialMode = plAudioEventSpatialMode::Auto; // what older events played with
+  m_fConeOuterCutoffHz = 22000.0f;
 
   if (uiVersion < 9)
     return PL_SUCCESS;
@@ -407,6 +419,16 @@ plResult plAudioEventDesc::Load(plStreamReader& inout_stream)
         inout_stream >> entry.m_sGraph;
     }
   }
+
+  if (uiVersion >= 12)
+  {
+    plUInt8 uiSpatialMode = 0;
+    inout_stream >> uiSpatialMode;
+    m_eSpatialMode = static_cast<plAudioEventSpatialMode::Enum>(plMath::Min<plUInt8>(uiSpatialMode, plAudioEventSpatialMode::PannedOnly));
+  }
+
+  if (uiVersion >= 13)
+    inout_stream >> m_fConeOuterCutoffHz;
 
   return PL_SUCCESS;
 }
@@ -473,20 +495,35 @@ float plAudioEventDesc::GetDistanceGain(float fDistance) const
   return plMath::Clamp(fGain, 0.0f, 1.0f) * fFade;
 }
 
-float plAudioEventDesc::GetConeGain(float fAngleDegrees) const
+float plAudioEventDesc::GetConeAmount(float fAngleDegrees) const
 {
   const float fInner = plMath::Clamp(m_fConeInnerAngle, 0.0f, 360.0f) * 0.5f;
   const float fOuter = plMath::Clamp(plMath::Max(m_fConeOuterAngle, m_fConeInnerAngle), 0.0f, 360.0f) * 0.5f;
   const float fAngle = plMath::Abs(fAngleDegrees);
 
   if (fAngle <= fInner)
+    return 0.0f;
+  if (fAngle >= fOuter)
     return 1.0f;
 
-  const float fOuterGain = plMath::Pow(10.0f, m_fConeOuterGainDb / 20.0f);
-  if (fAngle >= fOuter)
-    return fOuterGain;
+  // smoothstep: no kink in the level at either edge of the cone as the listener walks around the source
+  const float t = (fAngle - fInner) / plMath::Max(fOuter - fInner, 0.0001f);
+  return t * t * (3.0f - 2.0f * t);
+}
 
-  return plMath::Lerp(1.0f, fOuterGain, (fAngle - fInner) / plMath::Max(fOuter - fInner, 0.0001f));
+float plAudioEventDesc::GetConeGain(float fAngleDegrees) const
+{
+  // in dB, so the fade sounds even
+  return plMath::Pow(10.0f, m_fConeOuterGainDb * GetConeAmount(fAngleDegrees) / 20.0f);
+}
+
+float plAudioEventDesc::GetConeCutoff(float fAngleDegrees) const
+{
+  const float fCutoff = plMath::Clamp(m_fConeOuterCutoffHz, 20.0f, 22000.0f);
+  if (fCutoff >= 22000.0f)
+    return 22000.0f;
+
+  return 22000.0f * plMath::Pow(fCutoff / 22000.0f, GetConeAmount(fAngleDegrees));
 }
 
 float plAudioEventDesc::GetOcclusionCutoff(float fOcclusion) const

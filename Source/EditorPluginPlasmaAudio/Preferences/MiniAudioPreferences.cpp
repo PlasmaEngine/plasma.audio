@@ -11,6 +11,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plPlasmaAudioProjectPreferences, 1, plRTTIDefaul
     PL_MEMBER_PROPERTY("Mute", m_bMute),
     PL_MEMBER_PROPERTY("Volume", m_fMasterVolume)->AddAttributes(new plDefaultValueAttribute(1.0f), new plClampValueAttribute(0.0f, 1.0f)),
     PL_MEMBER_PROPERTY("AuditionMixer", m_sAuditionMixer)->AddAttributes(new plAssetBrowserAttribute("CompatibleAsset_Audio_Mixer")),
+    PL_ACCESSOR_PROPERTY("AuditionWithHeadphones", GetAuditionWithHeadphones, SetAuditionWithHeadphones),
     PL_MEMBER_PROPERTY("GraphPreviewVolume", m_fGraphPreviewVolumeDb)->AddAttributes(new plDefaultValueAttribute(-12.0f), new plClampValueAttribute(-60.0f, 0.0f), new plSuffixAttribute(" dB")),
     PL_MEMBER_PROPERTY("GraphPreviewMute", m_bGraphPreviewMute),
   }
@@ -44,6 +45,15 @@ void plPlasmaAudioProjectPreferences::SetVolume(float fVolume)
   SyncCVars();
 }
 
+void plPlasmaAudioProjectPreferences::SetAuditionWithHeadphones(bool bHeadphones)
+{
+  if (m_bAuditionWithHeadphones == bHeadphones)
+    return;
+
+  m_bAuditionWithHeadphones = bHeadphones;
+  SyncCVars();
+}
+
 void plPlasmaAudioProjectPreferences::SetGraphPreview(float fVolumeDb, bool bMute)
 {
   m_fGraphPreviewVolumeDb = plMath::Clamp(fVolumeDb, -60.0f, 0.0f);
@@ -59,6 +69,15 @@ float plPlasmaAudioProjectPreferences::GetGraphPreviewGain() const
 void plPlasmaAudioProjectPreferences::SyncCVars()
 {
   TriggerPreferencesChangedEvent();
+
+  {
+    // -1 follows the active profile's mode
+    plChangeCVarMsgToEngine msg;
+    msg.m_sCVarName = "PlasmaAudio.HeadphoneMode";
+    msg.m_NewValue = m_bAuditionWithHeadphones ? 1 : -1;
+
+    plEditorEngineProcessConnection::GetSingleton()->SendMessage(&msg);
+  }
 
   {
     plChangeCVarMsgToEngine msg;

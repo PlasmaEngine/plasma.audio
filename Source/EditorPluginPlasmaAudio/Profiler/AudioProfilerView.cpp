@@ -61,18 +61,36 @@ namespace
   constexpr const char* s_szDetailNames[] = {"Owner", "Entity id", "State", "Stop reason", "Priority", "Audibility", "Volume", "Distance", "Occlusion", "Bus", "Codec", "Age"};
 
   /// The voice table's columns; a width of 0 takes the remaining space.
-  constexpr const char* s_szVoiceColumns[] = {"Event", "Owner", "State", "Prio", "Audibility", "Volume", "Dist", "Bus", "Codec"};
-  constexpr float s_fVoiceColumnWidths[] = {0.0f, 110.0f, 156.0f, 50.0f, 92.0f, 100.0f, 70.0f, 96.0f, 120.0f};
-  constexpr bool s_bVoiceColumnRight[] = {false, false, false, true, false, true, true, false, false};
+  constexpr const char* s_szVoiceColumns[] = {"Event", "Owner", "State", "Prio", "Audibility", "Volume", "Dist", "3D", "Bus", "Codec"};
+  constexpr float s_fVoiceColumnWidths[] = {0.0f, 110.0f, 156.0f, 50.0f, 92.0f, 100.0f, 70.0f, 60.0f, 96.0f, 120.0f};
+  constexpr bool s_bVoiceColumnRight[] = {false, false, false, true, false, true, true, false, false, false};
   constexpr plAudioProfilerVoiceQuery::SortKey s_VoiceColumnKeys[] = {plAudioProfilerVoiceQuery::SortKey::Event, plAudioProfilerVoiceQuery::SortKey::Owner,
     plAudioProfilerVoiceQuery::SortKey::State, plAudioProfilerVoiceQuery::SortKey::Priority, plAudioProfilerVoiceQuery::SortKey::Audibility,
-    plAudioProfilerVoiceQuery::SortKey::Volume, plAudioProfilerVoiceQuery::SortKey::Distance, plAudioProfilerVoiceQuery::SortKey::Bus,
-    plAudioProfilerVoiceQuery::SortKey::Codec};
+    plAudioProfilerVoiceQuery::SortKey::Volume, plAudioProfilerVoiceQuery::SortKey::Distance, plAudioProfilerVoiceQuery::SortKey::Spatial,
+    plAudioProfilerVoiceQuery::SortKey::Bus, plAudioProfilerVoiceQuery::SortKey::Codec};
+
+  /// The 3D column: the HRTF tier a voice renders at; "-" for voices without one (2D voices, and every voice while the
+  /// output renders for speakers, which miniaudio pans).
+  plStringView SpatialText(const plAudioVoiceSnapshotEntry& voice)
+  {
+    switch (voice.m_uiSpatializerTier)
+    {
+      case 0:
+        return "Full";
+      case 1:
+        return "Lite";
+      case 2:
+        return "Pan";
+      default:
+        return "-";
+    }
+  }
   constexpr plUInt32 s_uiVoiceColumns = PL_ARRAY_SIZE(s_szVoiceColumns);
 
   /// The status row's values, and what each of them measures.
-  constexpr const char* s_szStatusLabels[7] = {"Real", "Virtual", "Instances", "Mix CPU", "Audio update", "Streams", "Audio data"};
-  constexpr const char* s_szStatusTips[7] = {
+  constexpr plUInt32 s_uiStatusItems = 8;
+  constexpr const char* s_szStatusLabels[s_uiStatusItems] = {"Real", "Virtual", "Instances", "Mix CPU", "Audio update", "Streams", "Audio data", "HRTF"};
+  constexpr const char* s_szStatusTips[s_uiStatusItems] = {
     "Real voices: decoded and mixed, against PlasmaAudio.MaxRealVoices. Counted on the audio thread at the snapshot.",
     "Virtual voices: tracked without decoding, against PlasmaAudio.MaxVirtualVoices. Counted on the audio thread at the snapshot.",
     "Event instances alive in the event manager. An instance can have several voices.",
@@ -80,6 +98,7 @@ namespace
     "Audio thread: wall time of the last PlasmaAudio update (voice ranking, spatialisation, parameters, streams). Measured around the update.",
     "Streamed clip voices reading from disk right now.",
     "Resident audio data: clip sample data, stream rings and the samples embedded in events. Miniaudio node and decoder state are not counted.",
+    "Headphone mode: device thread time of the HRTF voices per 10 ms of audio, averaged between snapshots, against the Full-voice cap (PlasmaAudio.HrtfMaxVoices). \"off\" while the output renders for speakers.",
   };
 
   /// The summary cards of the Voices tab: title, scope and what the card measures.
@@ -96,7 +115,7 @@ namespace
 
   /// The status row's values and where each label starts; out_xs[i + 1] is where item i ends (with its gap). Returns how
   /// many items fit into fWidth.
-  plUInt32 LayoutStatus(const plAudioProfilingSnapshot& s, bool bHasSnapshot, float fWidth, plStringBuilder out_values[7], float out_xs[8])
+  plUInt32 LayoutStatus(const plAudioProfilingSnapshot& s, bool bHasSnapshot, float fWidth, plStringBuilder out_values[s_uiStatusItems], float out_xs[s_uiStatusItems + 1])
   {
     using namespace plEditorUi;
 
@@ -109,16 +128,25 @@ namespace
       out_values[4].SetFormat("{} ms", plArgF(s.m_fUpdateMs, 2));
       out_values[5].SetFormat("{}", s.m_uiStreams);
       plAudioEngineUi::FormatBytes(s.m_uiMemoryBytes, out_values[6]);
+
+      plUInt32 uiFull = 0;
+      for (const plAudioVoiceSnapshotEntry& voice : s.m_Voices)
+        uiFull += voice.m_uiSpatializerTier == 0 ? 1 : 0;
+
+      if (s.m_bHeadphoneOutput)
+        out_values[7].SetFormat("{} us/10 ms, {}/{} Full", plArgF(s.m_fHrtfMicroseconds, 0), uiFull, s.m_uiHrtfMaxFullVoices);
+      else
+        out_values[7] = "off";
     }
     else
     {
-      for (plUInt32 i = 0; i < 7; ++i)
+      for (plUInt32 i = 0; i < s_uiStatusItems; ++i)
         out_values[i] = "-";
     }
 
     float x = 8.0f;
     plUInt32 uiShown = 0;
-    for (; uiShown < 7; ++uiShown)
+    for (; uiShown < s_uiStatusItems; ++uiShown)
     {
       const float fLabel = MeasureText(s_szStatusLabels[uiShown], FontSize - 1) + 5.0f;
       const float fValue = MeasureCodeText(out_values[uiShown], FontSize - 2) + 2.0f;
@@ -1640,8 +1668,9 @@ void plEditorUiAudioProfilerView::DrawVoices()
     else
       s = "-";
     m_Writer.Text(cell(6), s, text, FontSize - 2, plUiTextHAlign::Right, plUiTextVAlign::Center, true);
-    m_Writer.Text(cell(7), voice.m_sBus, text, FontSize - 1);
-    m_Writer.Text(cell(8), CodecText(voice), text, FontSize - 2, plUiTextHAlign::Left, plUiTextVAlign::Center, true);
+    m_Writer.Text(cell(7), SpatialText(voice), voice.m_uiSpatializerTier == 0 && !bEnded ? Accent() : text, FontSize - 2);
+    m_Writer.Text(cell(8), voice.m_sBus, text, FontSize - 1);
+    m_Writer.Text(cell(9), CodecText(voice), text, FontSize - 2, plUiTextHAlign::Left, plUiTextVAlign::Center, true);
   }
 
   m_Writer.PopClip();
@@ -2112,8 +2141,8 @@ void plEditorUiAudioProfilerView::DrawStatus()
   m_Writer.Rect(plRectFloat(0.0f, status.y, status.width, 1.0f), Line());
 
   // "Real 5/32" ... with the values in the code face; GetToolTipAt says what each one measures
-  plStringBuilder values[7];
-  float xs[8] = {};
+  plStringBuilder values[s_uiStatusItems];
+  float xs[s_uiStatusItems + 1] = {};
   const plUInt32 uiShown = LayoutStatus(m_Snapshot, m_bHasSnapshot, size.x, values, xs);
 
   for (plUInt32 i = 0; i < uiShown; ++i)
@@ -2328,8 +2357,8 @@ plString plEditorUiAudioProfilerView::GetToolTipAt(const plVec2& vLogical) const
   const plVec2 size = GetSurface()->GetLogicalSize();
   if (vLogical.y >= size.y - s_fStatus)
   {
-    plStringBuilder values[7];
-    float xs[8] = {};
+    plStringBuilder values[s_uiStatusItems];
+    float xs[s_uiStatusItems + 1] = {};
     const plUInt32 uiShown = LayoutStatus(m_Snapshot, m_bHasSnapshot, size.x, values, xs);
     for (plUInt32 i = 0; i < uiShown; ++i)
     {

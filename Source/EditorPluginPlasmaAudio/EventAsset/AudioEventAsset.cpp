@@ -5,6 +5,7 @@
 #include <EditorFramework/Assets/AssetCurator.h>
 #include <EditorPluginPlasmaAudio/EventAsset/AudioEventAsset.h>
 #include <Foundation/IO/FileSystem/FileReader.h>
+#include <Foundation/Serialization/GraphPatch.h>
 #include <Foundation/Utilities/AssetFileHeader.h>
 #include <GuiFoundation/PropertyGrid/PropertyMetaState.h>
 #include <ToolsFoundation/Object/ObjectCommandAccessor.h>
@@ -36,7 +37,8 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventInstrument, 1, plRTTIDefaultAllocato
     PL_MEMBER_PROPERTY("SwitchState", m_sSwitchState)->AddAttributes(new plDynamicStringEnumAttribute("AudioSystem.SwitchState")),
     PL_MEMBER_PROPERTY("MinRetriggerDelay", m_fMinRetriggerDelay)->AddAttributes(new plClampValueAttribute(0.0f, 300.0f), new plSuffixAttribute(" sec")),
     PL_MEMBER_PROPERTY("MaxRetriggerDelay", m_fMaxRetriggerDelay)->AddAttributes(new plClampValueAttribute(0.0f, 300.0f), new plSuffixAttribute(" sec")),
-    PL_MEMBER_PROPERTY("Volume", m_fVolumeDb)->AddAttributes(new plClampValueAttribute(-60.0f, 12.0f), new plSuffixAttribute(" dB")),
+    // new instruments start at a safe -12 dB (0.25), so a new sound never plays at full level the first time
+    PL_MEMBER_PROPERTY("Volume", m_fVolumeDb)->AddAttributes(new plDefaultValueAttribute(-12.0f), new plClampValueAttribute(-60.0f, 12.0f), new plSuffixAttribute(" dB")),
     PL_MEMBER_PROPERTY("VolumeRandomization", m_fVolumeRandDb)->AddAttributes(new plClampValueAttribute(0.0f, 24.0f), new plSuffixAttribute(" dB")),
     PL_MEMBER_PROPERTY("Pitch", m_fPitchSemitones)->AddAttributes(new plClampValueAttribute(-24.0f, 24.0f), new plSuffixAttribute(" st")),
     PL_MEMBER_PROPERTY("PitchRandomization", m_fPitchRandSemitones)->AddAttributes(new plClampValueAttribute(0.0f, 24.0f), new plSuffixAttribute(" st")),
@@ -111,7 +113,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAutomation, 1, plRTTIDefaultAllocato
 }
 PL_END_DYNAMIC_REFLECTED_TYPE;
 
-PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetProperties, 1, plRTTIDefaultAllocator<plAudioEventAssetProperties>)
+PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetProperties, 2, plRTTIDefaultAllocator<plAudioEventAssetProperties>)
 {
   PL_BEGIN_PROPERTIES
   {
@@ -121,12 +123,14 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetProperties, 1, plRTTIDefaultAll
     PL_MEMBER_PROPERTY("Priority", m_uiPriority)->AddAttributes(new plDefaultValueAttribute(128), new plClampValueAttribute(0, 255)),
     PL_ENUM_MEMBER_PROPERTY("VirtualMode", plAudioEventVirtualMode, m_eVirtualMode),
     PL_MEMBER_PROPERTY("Cooldown", m_fCooldown)->AddAttributes(new plGroupAttribute("Lifetime"), new plClampValueAttribute(0.0f, 60.0f), new plSuffixAttribute(" sec")),
-    PL_MEMBER_PROPERTY("FadeIn", m_fFadeIn)->AddAttributes(new plClampValueAttribute(0.0f, 60.0f), new plSuffixAttribute(" sec")),
-    PL_MEMBER_PROPERTY("StopFadeOut", m_fStopFadeOut)->AddAttributes(new plDefaultValueAttribute(0.1f), new plClampValueAttribute(0.0f, 60.0f), new plSuffixAttribute(" sec")),
+    // 0 = an instant start and an instant cut-off when the event stops; a duration fades in or out over that long
+    PL_MEMBER_PROPERTY("FadeIn", m_fFadeInMs)->AddAttributes(new plDefaultValueAttribute(0.0f), new plClampValueAttribute(0.0f, 60000.0f), new plSuffixAttribute(" ms")),
+    PL_MEMBER_PROPERTY("FadeOut", m_fFadeOutMs)->AddAttributes(new plDefaultValueAttribute(0.0f), new plClampValueAttribute(0.0f, 60000.0f), new plSuffixAttribute(" ms")),
     PL_MEMBER_PROPERTY("LoopRegion", m_bLoopRegion),
     PL_MEMBER_PROPERTY("LoopStart", m_fLoopStart)->AddAttributes(new plClampValueAttribute(0.0f, 600.0f), new plSuffixAttribute(" sec")),
     PL_MEMBER_PROPERTY("LoopEnd", m_fLoopEnd)->AddAttributes(new plDefaultValueAttribute(1.0f), new plClampValueAttribute(0.0f, 600.0f), new plSuffixAttribute(" sec")),
     PL_MEMBER_PROPERTY("Spatialize", m_bSpatialize)->AddAttributes(new plGroupAttribute("Spatializer"), new plDefaultValueAttribute(true)),
+    PL_ENUM_MEMBER_PROPERTY("SpatialMode", plAudioEventSpatialMode, m_eSpatialMode),
     PL_MEMBER_PROPERTY("Attenuation", m_sAttenuation)->AddAttributes(new plAssetBrowserAttribute("CompatibleAsset_Audio_Attenuation", plDependencyFlags::Transform)),
     PL_ENUM_MEMBER_PROPERTY("Curve", plAudioAttenuationCurve, m_eCurve),
     PL_MEMBER_PROPERTY("MinDistance", m_fMinDistance)->AddAttributes(new plDefaultValueAttribute(1.0f), new plClampValueAttribute(0.01f, 10000.0f), new plSuffixAttribute(" m")),
@@ -136,6 +140,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetProperties, 1, plRTTIDefaultAll
     PL_MEMBER_PROPERTY("ConeInnerAngle", m_fConeInnerAngle)->AddAttributes(new plDefaultValueAttribute(360.0f), new plClampValueAttribute(0.0f, 360.0f), new plSuffixAttribute(" deg")),
     PL_MEMBER_PROPERTY("ConeOuterAngle", m_fConeOuterAngle)->AddAttributes(new plDefaultValueAttribute(360.0f), new plClampValueAttribute(0.0f, 360.0f), new plSuffixAttribute(" deg")),
     PL_MEMBER_PROPERTY("ConeOuterVolume", m_fConeOuterVolumeDb)->AddAttributes(new plDefaultValueAttribute(-12.0f), new plClampValueAttribute(-60.0f, 0.0f), new plSuffixAttribute(" dB")),
+    PL_MEMBER_PROPERTY("ConeOuterLowPass", m_fConeOuterCutoffHz)->AddAttributes(new plDefaultValueAttribute(22000.0f), new plClampValueAttribute(200.0f, 22000.0f), new plSuffixAttribute(" Hz")),
     PL_MEMBER_PROPERTY("Spread", m_fSpread)->AddAttributes(new plClampValueAttribute(0.0f, 360.0f), new plSuffixAttribute(" deg")),
     PL_MEMBER_PROPERTY("DopplerFactor", m_fDopplerFactor)->AddAttributes(new plClampValueAttribute(0.0f, 10.0f)),
     PL_MEMBER_PROPERTY("OcclusionCutoff", m_fOcclusionCutoff)->AddAttributes(new plGroupAttribute("Occlusion"), new plDefaultValueAttribute(250.0f), new plClampValueAttribute(20.0f, 22000.0f), new plSuffixAttribute(" Hz")),
@@ -169,6 +174,38 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetDocument, 1, plRTTINoAllocator)
 PL_END_DYNAMIC_REFLECTED_TYPE;
 // clang-format on
 
+/// Version 1 had FadeIn and StopFadeOut in seconds; version 2 has FadeIn and FadeOut in milliseconds. Events keep the
+/// fades they had.
+class plAudioEventAssetPropertiesPatch_1_2 : public plGraphPatch
+{
+public:
+  plAudioEventAssetPropertiesPatch_1_2()
+    : plGraphPatch("plAudioEventAssetProperties", 2)
+  {
+  }
+
+  virtual void Patch(plGraphPatchContext& ref_context, plAbstractObjectGraph* pGraph, plAbstractObjectNode* pNode) const override
+  {
+    PL_IGNORE_UNUSED(ref_context);
+    PL_IGNORE_UNUSED(pGraph);
+
+    // version 1 wrote both values; a missing one had the version 1 default (0 s in, 0.1 s out)
+    float fFadeInSeconds = 0.0f;
+    float fStopFadeOutSeconds = 0.1f;
+    if (const auto* pProp = pNode->FindProperty("FadeIn"))
+      fFadeInSeconds = pProp->m_Value.ConvertTo<float>();
+    if (const auto* pProp = pNode->FindProperty("StopFadeOut"))
+      fStopFadeOutSeconds = pProp->m_Value.ConvertTo<float>();
+
+    pNode->RemoveProperty("FadeIn");
+    pNode->RemoveProperty("StopFadeOut");
+    pNode->AddProperty("FadeIn", fFadeInSeconds * 1000.0f);
+    pNode->AddProperty("FadeOut", fStopFadeOutSeconds * 1000.0f);
+  }
+};
+
+plAudioEventAssetPropertiesPatch_1_2 g_plAudioEventAssetPropertiesPatch_1_2;
+
 void plAudioEventAssetProperties::PropertyMetaStateEventHandler(plPropertyMetaStateEvent& e)
 {
   if (e.m_pObject->GetTypeAccessor().GetType() == plGetStaticRTTI<plAudioEventAssetProperties>())
@@ -193,7 +230,9 @@ void plAudioEventAssetProperties::PropertyMetaStateEventHandler(plPropertyMetaSt
     Show("ConeInnerAngle", bSpatialize);
     Show("ConeOuterAngle", bSpatialize);
     Show("ConeOuterVolume", bSpatialize);
+    Show("ConeOuterLowPass", bSpatialize);
     Show("Spread", bSpatialize);
+    Show("SpatialMode", bSpatialize);
     Show("DopplerFactor", bSpatialize);
     Show("OcclusionCutoff", bSpatialize);
     Show("OcclusionVolume", bSpatialize);
@@ -551,16 +590,18 @@ plStatus plAudioEventAssetDocument::BuildEventDesc(plAudioEventDesc& out_desc) c
   desc.m_uiPriority = pProp->m_uiPriority;
   desc.m_eVirtualMode = static_cast<plAudioEventVirtualMode::Enum>(pProp->m_eVirtualMode.GetValue());
   desc.m_Cooldown = plTime::MakeFromSeconds(pProp->m_fCooldown);
-  desc.m_FadeIn = plTime::MakeFromSeconds(pProp->m_fFadeIn);
-  desc.m_StopFadeOut = plTime::MakeFromSeconds(pProp->m_fStopFadeOut);
+  desc.m_FadeIn = plTime::MakeFromMilliseconds(plMath::Max(pProp->m_fFadeInMs, 0.0f));
+  desc.m_StopFadeOut = plTime::MakeFromMilliseconds(plMath::Max(pProp->m_fFadeOutMs, 0.0f));
   desc.m_bLoopRegion = pProp->m_bLoopRegion;
   desc.m_LoopStart = plTime::MakeFromSeconds(plMath::Min(pProp->m_fLoopStart, pProp->m_fLoopEnd));
   desc.m_LoopEnd = plTime::MakeFromSeconds(plMath::Max(pProp->m_fLoopStart, pProp->m_fLoopEnd));
   desc.m_bSpatialize = pProp->m_bSpatialize;
+  desc.m_eSpatialMode = pProp->m_eSpatialMode;
   PL_SUCCEED_OR_RETURN(BuildAttenuation(desc));
   desc.m_fConeInnerAngle = plMath::Clamp(pProp->m_fConeInnerAngle, 0.0f, 360.0f);
   desc.m_fConeOuterAngle = plMath::Clamp(plMath::Max(pProp->m_fConeOuterAngle, pProp->m_fConeInnerAngle), 0.0f, 360.0f);
   desc.m_fConeOuterGainDb = pProp->m_fConeOuterVolumeDb;
+  desc.m_fConeOuterCutoffHz = plMath::Clamp(pProp->m_fConeOuterCutoffHz, 200.0f, 22000.0f);
   desc.m_fSpread = plMath::Clamp(pProp->m_fSpread, 0.0f, 360.0f);
   desc.m_fDopplerFactor = pProp->m_fDopplerFactor;
   desc.m_fOcclusionCutoffHz = pProp->m_fOcclusionCutoff;

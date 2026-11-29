@@ -22,6 +22,7 @@ namespace
     desc.m_LoopStart = plTime::MakeFromMilliseconds(500);
     desc.m_LoopEnd = plTime::MakeFromMilliseconds(2500);
     desc.m_bSpatialize = false;
+    desc.m_eSpatialMode = plAudioEventSpatialMode::PannedOnly;
     desc.m_fMinDistance = 2.5f;
     desc.m_fMaxDistance = 40.0f;
     desc.m_fRolloff = 1.75f;
@@ -32,6 +33,7 @@ namespace
     desc.m_fConeInnerAngle = 60.0f;
     desc.m_fConeOuterAngle = 150.0f;
     desc.m_fConeOuterGainDb = -18.0f;
+    desc.m_fConeOuterCutoffHz = 1500.0f;
     desc.m_fSpread = 90.0f;
     desc.m_fOcclusionCutoffHz = 800.0f;
     desc.m_fOcclusionVolumeDb = -9.0f;
@@ -304,6 +306,12 @@ namespace
         }
       }
     }
+
+    // version 12: the spatial mode; older events play as Auto
+    PL_TEST_INT(loaded.m_eSpatialMode, (uiVersion >= 12 ? reference : defaults).m_eSpatialMode);
+
+    // version 13: the cone's low pass; older events keep it open
+    PL_TEST_FLOAT(loaded.m_fConeOuterCutoffHz, (uiVersion >= 13 ? reference : defaults).m_fConeOuterCutoffHz, 0.0f);
   }
 
   /// \brief Writes the desc in the field order of an older stream version (1..5), the way that version's Save did.
@@ -503,7 +511,7 @@ PL_CREATE_SIMPLE_TEST(Desc, EventRoundTrip)
     plAudioEventDesc loaded;
     PL_TEST_RESULT(loaded.Load(reader));
 
-    CompareEventDesc(loaded, reference, 9);
+    CompareEventDesc(loaded, reference, 13);
 
     // the whole stream was consumed
     plUInt8 uiExtra = 0;

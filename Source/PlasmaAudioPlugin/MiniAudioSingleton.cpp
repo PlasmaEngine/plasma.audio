@@ -7,7 +7,11 @@
 #include <Foundation/IO/FileSystem/FileSystem.h>
 #include <PlasmaAudioPlugin/MiniAudioSingleton.h>
 #include <PlasmaAudioPlugin/Platform/AudioBackends.h>
+#include <PlasmaAudioPlugin/Platform/AudioHeadphoneDetect.h>
 #include <PlasmaAudioPlugin/Platform/AudioPlatformConfig.h>
+#include <PlasmaAudioPlugin/Spatial/AudioHrtfResource.h>
+#include <PlasmaAudioPlugin/Spatial/AudioParametricHead.h>
+#include <PlasmaAudioPlugin/Spatial/AudioHrtfSpatializer.h>
 
 #if PL_ENABLED(PL_PLATFORM_WINDOWS)
 #  include <Foundation/Basics/Platform/Win/IncludeWindows.h>
@@ -31,6 +35,17 @@ plCVarBool cvar_PlasmaAudioFollowDefaultDevice("PlasmaAudio.FollowDefaultDevice"
 plCVarBool cvar_PlasmaAudioSuspend("PlasmaAudio.Suspend", false, plCVarFlags::Default, "Whether the application is suspended; the output follows PlasmaAudio.SuspendPolicy");
 plCVarInt cvar_PlasmaAudioSuspendPolicy("PlasmaAudio.SuspendPolicy", 0, plCVarFlags::Default, "While suspended: 0 = pause and resume where it was, 1 = keep playing, 2 = stop everything");
 plCVarFloat cvar_PlasmaAudioSuspendFadeMs("PlasmaAudio.SuspendFadeMs", 80.0f, plCVarFlags::Default, "Fade out before a suspend and in after the resume, in milliseconds");
+
+// headphone mode: -1 and an empty set follow the platform profile until the player picks something
+plCVarInt cvar_PlasmaAudioHeadphoneMode("PlasmaAudio.HeadphoneMode", -1, plCVarFlags::Save, "Headphone mode: -1 = the platform profile's, 0 = Auto (ask the OS), 1 = Headphones (HRTF), 2 = Speakers");
+plCVarInt cvar_PlasmaAudioProfileHeadphoneMode("PlasmaAudio.ProfileHeadphoneMode", 0, plCVarFlags::Default, "The platform profile's headphone mode (0 = Auto, 1 = Headphones, 2 = Speakers), used while PlasmaAudio.HeadphoneMode is -1; set from the profile at startup and by the editor's Audio Platforms page");
+plCVarString cvar_PlasmaAudioHrtfSet("PlasmaAudio.HrtfSet", "", plCVarFlags::Save, "HRTF set for headphone mode: an HRTF Set asset's GUID or a .plAudioHrtf file; empty = the platform profile's, else the built-in set");
+plCVarInt cvar_PlasmaAudioHrtfQuality("PlasmaAudio.HrtfQuality", 1, plCVarFlags::Default, "HRTF quality: 0 = Low (128 taps), 1 = High (256 taps)");
+plCVarInt cvar_PlasmaAudioHrtfMaxVoices("PlasmaAudio.HrtfMaxVoices", 32, plCVarFlags::Default, "Voices rendered with the full HRTF; the less audible ones use the Lite tier");
+plCVarBool cvar_PlasmaAudioHeadphoneLimiter("PlasmaAudio.HeadphoneLimiter", true, plCVarFlags::Default, "In headphone mode a safety limiter keeps the output under -1 dBFS");
+plCVarInt cvar_PlasmaAudioHrtfHeadModel("PlasmaAudio.HrtfHeadModel", 0, plCVarFlags::Default, "0 = a measured HRTF set (PlasmaAudio.HrtfSet, else the built-in one), 1 = the parametric spherical head");
+plCVarFloat cvar_PlasmaAudioHrtfHeadRadius("PlasmaAudio.HrtfHeadRadius", 8.75f, plCVarFlags::Default, "Radius of the parametric head in cm (6 to 11)");
+plCVarInt cvar_PlasmaAudioHrtfForceTier("PlasmaAudio.HrtfForceTier", -1, plCVarFlags::Default, "-1 = rank voices by audibility, 0 = every voice Full, 1 = Lite, 2 = Pan");
 
 PL_IMPLEMENT_SINGLETON(plMiniAudioSingleton);
 
@@ -184,7 +199,15 @@ void plMiniAudioSingleton::Startup()
   cvar_PlasmaAudioSampleRate.m_CVarEvents.AddEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnOutputSettingsCVarChanged, this));
   cvar_PlasmaAudioPeriodMs.m_CVarEvents.AddEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnOutputSettingsCVarChanged, this));
   cvar_PlasmaAudioFollowDefaultDevice.m_CVarEvents.AddEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnOutputSettingsCVarChanged, this));
+  cvar_PlasmaAudioHeadphoneMode.m_CVarEvents.AddEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnHeadphoneCVarChanged, this));
+  cvar_PlasmaAudioProfileHeadphoneMode.m_CVarEvents.AddEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnHeadphoneCVarChanged, this));
+  cvar_PlasmaAudioHrtfSet.m_CVarEvents.AddEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnHeadphoneCVarChanged, this));
+  cvar_PlasmaAudioHrtfQuality.m_CVarEvents.AddEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnHeadphoneCVarChanged, this));
+  cvar_PlasmaAudioHrtfHeadModel.m_CVarEvents.AddEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnHeadphoneCVarChanged, this));
+  cvar_PlasmaAudioHrtfHeadRadius.m_CVarEvents.AddEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnHeadphoneCVarChanged, this));
   m_bCVarHandlersRegistered = true;
+
+  m_pHrtf = PL_DEFAULT_NEW(plAudioHrtfSpatializer);
 
   if (InitEngine().Failed())
     return;
@@ -222,7 +245,24 @@ void plMiniAudioSingleton::Shutdown()
       cvar_PlasmaAudioSampleRate.m_CVarEvents.RemoveEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnOutputSettingsCVarChanged, this));
       cvar_PlasmaAudioPeriodMs.m_CVarEvents.RemoveEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnOutputSettingsCVarChanged, this));
       cvar_PlasmaAudioFollowDefaultDevice.m_CVarEvents.RemoveEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnOutputSettingsCVarChanged, this));
+      cvar_PlasmaAudioHeadphoneMode.m_CVarEvents.RemoveEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnHeadphoneCVarChanged, this));
+      cvar_PlasmaAudioProfileHeadphoneMode.m_CVarEvents.RemoveEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnHeadphoneCVarChanged, this));
+      cvar_PlasmaAudioHrtfSet.m_CVarEvents.RemoveEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnHeadphoneCVarChanged, this));
+      cvar_PlasmaAudioHrtfQuality.m_CVarEvents.RemoveEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnHeadphoneCVarChanged, this));
+      cvar_PlasmaAudioHrtfHeadModel.m_CVarEvents.RemoveEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnHeadphoneCVarChanged, this));
+      cvar_PlasmaAudioHrtfHeadRadius.m_CVarEvents.RemoveEventHandler(plMakeDelegate(&plMiniAudioSingleton::OnHeadphoneCVarChanged, this));
     }
+
+    // the engine and its voices are gone, so no node of the spatializer is left
+    if (plAudioSpatializer::GetActive() == m_pHrtf.Borrow())
+      plAudioSpatializer::SetActive(nullptr);
+    m_pHrtf.Clear();
+    m_pHrtfSet.Clear();
+    m_pPreparedHrtfSet = nullptr;
+    m_sLoadedHrtfSet.Clear();
+    m_bHrtfActive = false;
+    m_bHrtfSetMissing = false;
+    m_bParametricFallback = false;
 
     if (m_bContextInitialized)
     {
@@ -275,6 +315,10 @@ void plMiniAudioSingleton::TimedDataCallback(ma_device* pDevice, void* pOutput, 
   // the engine mixes in f32; the peak falls off like the bus meters'
   if (pDevice->playback.format == ma_format_f32)
   {
+    // headphones: nothing reaches the ears above the safety limiter's ceiling
+    if (pThis->m_bSafetyLimiterOn.load(std::memory_order_relaxed))
+      pThis->m_SafetyLimiter.Process(static_cast<float*>(pOutput), uiFrameCount, pDevice->playback.channels);
+
     const float* pSamples = static_cast<const float*>(pOutput);
     const ma_uint32 uiSamples = uiFrameCount * pDevice->playback.channels;
 
@@ -324,6 +368,204 @@ void plMiniAudioSingleton::OnOutputSettingsCVarChanged(const plCVarEvent& e)
   m_bDeviceChangeRequested = true;
 }
 
+void plMiniAudioSingleton::OnHeadphoneCVarChanged(const plCVarEvent& e)
+{
+  // the audio thread fades the output out first (UpdateSound), then re-initializes it like a device change
+  if (e.m_EventType == plCVarEvent::ValueChanged)
+    m_bHeadphoneSwitchRequested = true;
+}
+
+plAudioHeadphoneMode::Enum plMiniAudioSingleton::GetHeadphoneMode() const
+{
+  const int iMode = cvar_PlasmaAudioHeadphoneMode;
+  if (iMode < 0)
+    return static_cast<plAudioHeadphoneMode::Enum>(plMath::Clamp<int>(cvar_PlasmaAudioProfileHeadphoneMode, 0, plAudioHeadphoneMode::Speakers));
+
+  return static_cast<plAudioHeadphoneMode::Enum>(plMath::Clamp<int>(iMode, 0, plAudioHeadphoneMode::Speakers));
+}
+
+void plMiniAudioSingleton::SetHeadphoneMode(plAudioHeadphoneMode::Enum mode)
+{
+  cvar_PlasmaAudioHeadphoneMode = static_cast<int>(mode);
+}
+
+float plMiniAudioSingleton::GetOutputGain() const
+{
+  return cvar_MiniAudioMute ? 0.0f : cvar_MiniAudioMasterVolume * m_fSuspendGain * m_fSwitchGain;
+}
+
+void plMiniAudioSingleton::ResolveHeadphoneMode(const ma_device_id* pDeviceId)
+{
+  const plAudioHeadphoneMode::Enum mode = GetHeadphoneMode();
+  const plStringView sSource = cvar_PlasmaAudioHeadphoneMode < 0 ? "profile" : "setting";
+  plStringBuilder sReason;
+  const bool bWasMissing = m_bHrtfSetMissing;
+  m_bHrtfSetMissing = false; // set again below while headphones wait for a set
+
+  if (mode == plAudioHeadphoneMode::Headphones)
+  {
+    m_bHeadphonesResolved = true;
+    sReason.SetFormat("Headphones ({})", sSource);
+  }
+  else if (mode == plAudioHeadphoneMode::Speakers)
+  {
+    m_bHeadphonesResolved = false;
+    sReason.SetFormat("Speakers ({})", sSource);
+  }
+  else
+  {
+    // Auto: headphones only when the OS says so and does not spatialize the output itself
+    EnsureComOnThread();
+    const plAudioHeadphoneDetection detection = plAudioHeadphoneDetection::Detect(&m_pData->m_Context, pDeviceId);
+    if (detection.m_eKind == plAudioHeadphoneDetection::Kind::Headphones && detection.m_bOsSpatialSound)
+    {
+      m_bHeadphonesResolved = false;
+      sReason.SetFormat("Speakers (Auto: {}, but the OS spatial sound is on)", detection.m_sReason);
+    }
+    else if (detection.m_eKind == plAudioHeadphoneDetection::Kind::Headphones)
+    {
+      m_bHeadphonesResolved = true;
+      sReason.SetFormat("Headphones (Auto: {})", detection.m_sReason);
+    }
+    else
+    {
+      m_bHeadphonesResolved = false;
+      sReason.SetFormat("Speakers (Auto: {})", detection.m_sReason);
+    }
+  }
+
+  // without an HRTF set the output stays as it would be for speakers, channel count included
+  m_bHrtfSetMissing = bWasMissing && m_bHeadphonesResolved; // keeps the warning to once while it stays missing
+  if (m_bHeadphonesResolved && LoadHrtfSet() == nullptr)
+  {
+    m_bHeadphonesResolved = false;
+    sReason.Append(", but no HRTF set could be loaded");
+  }
+
+  m_sHeadphoneReason = sReason;
+}
+
+const plAudioHrtfSet* plMiniAudioSingleton::LoadHrtfSet()
+{
+  const float fRadiusCm = plMath::Clamp(cvar_PlasmaAudioHrtfHeadRadius.GetValue(), 6.0f, 11.0f);
+  plStringBuilder sParametricKey;
+  sParametricKey.SetFormat("<parametric {}>", plArgF(fRadiusCm, 2));
+
+  // the parametric head: computed, never missing
+  auto UseParametric = [&]() -> const plAudioHrtfSet*
+  {
+    if (m_pHrtfSet == nullptr || !m_pHrtfSet->IsValid() || m_sLoadedHrtfSet != sParametricKey)
+    {
+      plUniquePtr<plAudioHrtfSet> pSet = PL_DEFAULT_NEW(plAudioHrtfSet);
+      if (plAudioParametricHead::MakeSet(fRadiusCm * 0.01f, 48000, *pSet).Failed())
+      {
+        m_pHrtfSet.Clear();
+        m_sLoadedHrtfSet.Clear();
+        return nullptr;
+      }
+      m_pHrtfSet = std::move(pSet);
+      m_sLoadedHrtfSet = sParametricKey;
+    }
+    return m_pHrtfSet.Borrow();
+  };
+
+  if (cvar_PlasmaAudioHrtfHeadModel == static_cast<int>(plAudioHrtfHeadModel::Parametric))
+  {
+    m_bHrtfSetMissing = false;
+    m_bParametricFallback = false;
+    return UseParametric();
+  }
+
+  plString sPath = cvar_PlasmaAudioHrtfSet.GetValue();
+  if (sPath.IsEmpty())
+    sPath = m_sProfileHrtfSet;
+
+  if (m_pHrtfSet != nullptr && m_pHrtfSet->IsValid() && m_sLoadedHrtfSet == sPath)
+    return m_pHrtfSet.Borrow();
+
+  // a .plAudioHrtf file or the GUID of an HRTF Set asset
+  auto TryLoad = [](plStringView sFile, plAudioHrtfSet& out_set) -> bool
+  { return plAudioHrtfResource::ReadSetFile(sFile, out_set).Succeeded(); };
+
+  plUniquePtr<plAudioHrtfSet> pSet = PL_DEFAULT_NEW(plAudioHrtfSet);
+  if (!sPath.IsEmpty() && !TryLoad(sPath, *pSet) && !m_bHrtfSetMissing)
+  {
+    plLog::Warning("PlasmaAudio: HRTF set '{}' could not be loaded; using the built-in set.", sPath);
+  }
+
+  if (!pSet->IsValid() && !TryLoad(plAudioHrtfResource::BuiltInSetPath, *pSet))
+  {
+    // In the editor the audio starts before the project mounts the package's assets. Until a measured set loads (UpdateSound
+    // retries), the parametric head renders headphone mode instead of panning for speakers.
+    if (!m_bHrtfSetMissing)
+      plLog::Warning("PlasmaAudio: the built-in HRTF set '{}' could not be loaded yet (are the plasma.audio assets mounted?); the parametric head renders headphone mode until it can be.", plAudioHrtfResource::BuiltInSetPath);
+    m_bHrtfSetMissing = true;
+    m_bParametricFallback = true;
+    return UseParametric();
+  }
+
+  m_pHrtfSet = std::move(pSet);
+  m_sLoadedHrtfSet = sPath;
+  m_bHrtfSetMissing = false;
+  m_bParametricFallback = false;
+  return m_pHrtfSet.Borrow();
+}
+
+void plMiniAudioSingleton::ApplyHeadphoneMode()
+{
+  // a spatializer someone else activated (a test, another package) is left alone
+  plAudioSpatializer* pActive = plAudioSpatializer::GetActive();
+  const bool bOursOrNone = pActive == nullptr || pActive == m_pHrtf.Borrow();
+
+  m_bHrtfActive = false;
+  m_bSafetyLimiterOn.store(false, std::memory_order_relaxed);
+  if (m_pHrtf == nullptr || !bOursOrNone)
+    return;
+
+  if (!m_bHeadphonesResolved)
+  {
+    plAudioSpatializer::SetActive(nullptr);
+    return;
+  }
+
+  const plAudioHrtfSet* pSet = LoadHrtfSet();
+  const plUInt32 uiIrLength = plAudioHrtfQuality::GetIrLength(static_cast<plAudioHrtfQuality::Enum>(plMath::Clamp<int>(cvar_PlasmaAudioHrtfQuality, 0, plAudioHrtfQuality::High)));
+  const plUInt32 uiRate = ma_engine_get_sample_rate(&m_pData->m_Engine);
+  const plUInt32 uiChannels = ma_engine_get_channels(&m_pData->m_Engine);
+
+  // the pool is kept while the set, rate, channels and length stay the same
+  const bool bPrepared = m_pHrtf->IsPrepared() && m_pPreparedHrtfSet == pSet && m_uiPreparedHrtfKey[0] == uiRate && m_uiPreparedHrtfKey[1] == uiChannels && m_uiPreparedHrtfKey[2] == uiIrLength;
+
+  if (pSet == nullptr || (!bPrepared && m_pHrtf->Prepare(*pSet, uiRate, uiChannels, uiIrLength).Failed()))
+  {
+    plAudioSpatializer::SetActive(nullptr);
+    m_pPreparedHrtfSet = nullptr;
+    plStringBuilder sReason = m_sHeadphoneReason;
+    sReason.Append(", HRTF unavailable");
+    m_sHeadphoneReason = sReason;
+    return;
+  }
+
+  m_pPreparedHrtfSet = pSet;
+  m_uiPreparedHrtfKey[0] = uiRate;
+  m_uiPreparedHrtfKey[1] = uiChannels;
+  m_uiPreparedHrtfKey[2] = uiIrLength;
+
+  m_pHrtf->SetMaxFullVoices(static_cast<plUInt32>(plMath::Max<int>(cvar_PlasmaAudioHrtfMaxVoices, 0)));
+  m_pHrtf->SetForcedTier(cvar_PlasmaAudioHrtfForceTier);
+  plAudioSpatializer::SetActive(m_pHrtf.Borrow());
+  m_bHrtfActive = true;
+  m_bSafetyLimiterOn.store(cvar_PlasmaAudioHeadphoneLimiter.GetValue(), std::memory_order_relaxed);
+
+  // which head the output renders with, for the output description ("..., parametric head, HRTF")
+  plStringBuilder sReason = m_sHeadphoneReason;
+  if (m_bParametricFallback)
+    sReason.Append(", parametric head until the measured set loads");
+  else if (cvar_PlasmaAudioHrtfHeadModel == static_cast<int>(plAudioHrtfHeadModel::Parametric))
+    sReason.Append(", parametric head");
+  m_sHeadphoneReason = sReason;
+}
+
 void plMiniAudioSingleton::ApplyPlatformConfig()
 {
   plGameApplicationBase* pApp = plGameApplicationBase::GetGameApplicationBaseInstance();
@@ -342,6 +584,12 @@ void plMiniAudioSingleton::ApplyPlatformConfig()
     config.m_bFollowDefaultDevice = pConfig->m_bFollowDefaultDevice;
     config.m_eSuspendPolicy = pConfig->m_eSuspendPolicy;
     config.m_fSuspendFadeMs = pConfig->m_fSuspendFadeMs;
+    config.m_eHeadphoneMode = pConfig->m_eHeadphoneMode;
+    config.m_sHrtfSet = pConfig->m_sHrtfSet;
+    config.m_eHrtfQuality = pConfig->m_eHrtfQuality;
+    config.m_uiHrtfMaxVoices = pConfig->m_uiHrtfMaxVoices;
+    config.m_eHrtfHeadModel = pConfig->m_eHrtfHeadModel;
+    config.m_fHrtfHeadRadiusCm = pConfig->m_fHrtfHeadRadiusCm;
   }
   else
   {
@@ -367,6 +615,14 @@ void plMiniAudioSingleton::ApplyPlatformConfig()
   cvar_PlasmaAudioPeriodMs = static_cast<int>(config.m_uiPeriodMs);
   cvar_PlasmaAudioFollowDefaultDevice = config.m_bFollowDefaultDevice;
   SetSuspendPolicy(config.m_eSuspendPolicy, plTime::MakeFromMilliseconds(config.m_fSuspendFadeMs));
+
+  // the mode and set are the player's once chosen (Save cvars), so the profile's only fill in while they are unset
+  cvar_PlasmaAudioProfileHeadphoneMode = static_cast<int>(config.m_eHeadphoneMode.GetValue());
+  m_sProfileHrtfSet = config.m_sHrtfSet;
+  cvar_PlasmaAudioHrtfQuality = static_cast<int>(config.m_eHrtfQuality.GetValue());
+  cvar_PlasmaAudioHrtfMaxVoices = static_cast<int>(config.m_uiHrtfMaxVoices);
+  cvar_PlasmaAudioHrtfHeadModel = static_cast<int>(config.m_eHrtfHeadModel.GetValue());
+  cvar_PlasmaAudioHrtfHeadRadius = config.m_fHrtfHeadRadiusCm;
 }
 
 plResult plMiniAudioSingleton::InitContext()
@@ -426,15 +682,17 @@ plString plMiniAudioSingleton::GetOutputDescription() const
   if (m_bHeadless)
   {
     sDescription.Append(" \xC2\xB7 no playback device (silent)");
-    return sDescription;
+  }
+  else if (const ma_device* pDevice = ma_engine_get_device(const_cast<ma_engine*>(&m_pData->m_Engine)))
+  {
+    const double fPeriodMs = pDevice->playback.internalSampleRate > 0 ? 1000.0 * pDevice->playback.internalPeriodSizeInFrames / pDevice->playback.internalSampleRate : 0.0;
+    sDescription.AppendFormat(" \xC2\xB7 {} \xC2\xB7 {} ch \xC2\xB7 {} Hz \xC2\xB7 {} ms", pDevice->playback.name, pDevice->playback.channels, pDevice->sampleRate, plArgF(fPeriodMs, 1));
   }
 
-  const ma_device* pDevice = ma_engine_get_device(const_cast<ma_engine*>(&m_pData->m_Engine));
-  if (pDevice == nullptr)
-    return sDescription;
+  // e.g. "Headphones (Auto: headset form factor), HRTF"
+  if (!m_sHeadphoneReason.IsEmpty())
+    sDescription.AppendFormat(" \xC2\xB7 {}{}", m_sHeadphoneReason, m_bHrtfActive ? ", HRTF" : "");
 
-  const double fPeriodMs = pDevice->playback.internalSampleRate > 0 ? 1000.0 * pDevice->playback.internalPeriodSizeInFrames / pDevice->playback.internalSampleRate : 0.0;
-  sDescription.AppendFormat(" \xC2\xB7 {} \xC2\xB7 {} ch \xC2\xB7 {} Hz \xC2\xB7 {} ms", pDevice->playback.name, pDevice->playback.channels, pDevice->sampleRate, plArgF(fPeriodMs, 1));
   return sDescription;
 }
 
@@ -542,6 +800,11 @@ plResult plMiniAudioSingleton::InitEngine()
 
   // the output settings; 0 = the device's channel count, sample rate and period
   cfg.channels = plAudioSpeakerLayout::GetChannelCount(static_cast<plAudioSpeakerLayout::Enum>(plMath::Clamp<int>(cvar_PlasmaAudioSpeakers, 0, plAudioSpeakerLayout::Surround71)));
+
+  // headphones or speakers for this device; the binaural pair needs exactly two channels
+  ResolveHeadphoneMode(bDeviceFound ? &deviceId : nullptr);
+  if (m_bHeadphonesResolved)
+    cfg.channels = 2;
   cfg.sampleRate = static_cast<ma_uint32>(plMath::Clamp<int>(cvar_PlasmaAudioSampleRate, 0, 192000));
   // Keep event and music frame units stable while their graph is rebuilt. miniaudio converts to the device rate.
   // Changing the mixer rate itself requires a full restart; ordinary output changes preserve all timelines.
@@ -572,7 +835,8 @@ plResult plMiniAudioSingleton::InitEngine()
     ma_device* pDevice = ma_engine_get_device(&m_pData->m_Engine);
     m_OriginalDataCallback = pDevice->onData;
     pDevice->onData = &plMiniAudioSingleton::TimedDataCallback;
-    ma_engine_set_volume(&m_pData->m_Engine, cvar_MiniAudioMute ? 0.0f : cvar_MiniAudioMasterVolume * m_fSuspendGain);
+    m_SafetyLimiter.Prepare(pDevice->sampleRate);
+    ma_engine_set_volume(&m_pData->m_Engine, GetOutputGain());
 
     if (!m_bDeviceRecovery && !cvar_MiniAudioPause && !m_bSuspendStopped && ma_engine_start(&m_pData->m_Engine) != MA_SUCCESS)
     {
@@ -624,7 +888,7 @@ plResult plMiniAudioSingleton::InitEngine()
   m_bEnginePaused = m_bDeviceRecovery || cvar_MiniAudioPause || m_bSuspendStopped;
   m_LastReinitCheck = plTime::Now();
   m_bDeviceStopExpected = m_bEnginePaused;
-  ma_engine_set_volume(&m_pData->m_Engine, cvar_MiniAudioMute ? 0.0f : cvar_MiniAudioMasterVolume * m_fSuspendGain);
+  ma_engine_set_volume(&m_pData->m_Engine, GetOutputGain());
   if (m_bDeviceRecovery && m_uiRecoverySampleRate != 0)
   {
     const ma_uint32 uiRate = ma_engine_get_sample_rate(&m_pData->m_Engine);
@@ -649,6 +913,10 @@ plResult plMiniAudioSingleton::InitEngine()
     ApplyListenerSlot(i);
   }
   ApplyListenerEnabledStates();
+
+  // no voice exists yet (startup, or between the detach and the restore of a device recovery)
+  ApplyHeadphoneMode();
+  plLog::Info("PlasmaAudio: {}{}.", m_sHeadphoneReason, m_bHrtfActive ? ", HRTF on" : "");
 
   return PL_SUCCESS;
 }
@@ -861,10 +1129,70 @@ void plMiniAudioSingleton::UpdateSound(plTime delta)
 
   if (m_bDeviceRerouted.exchange(false))
   {
-    if (const ma_device* pDevice = ma_engine_get_device(&m_pData->m_Engine))
+    if (ma_device* pDevice = ma_engine_get_device(&m_pData->m_Engine))
     {
       plLog::Info("PlasmaAudio: output rerouted to '{0}'.", pDevice->playback.name);
+
+      // Auto decides again for the device the output moved to (a headset unplugged, a new default)
+      if (GetHeadphoneMode() == plAudioHeadphoneMode::Auto && !m_bHeadless)
+      {
+        ma_device_info info;
+        const bool bHaveId = ma_device_get_info(pDevice, ma_device_type_playback, &info) == MA_SUCCESS;
+        const bool bWasHeadphones = m_bHeadphonesResolved;
+        const plString sWasReason = m_sHeadphoneReason;
+        ResolveHeadphoneMode(bHaveId ? &info.id : nullptr);
+        if (m_bHeadphonesResolved != bWasHeadphones)
+          m_bHeadphoneSwitchRequested = true;
+        else
+          m_sHeadphoneReason = sWasReason;
+      }
     }
+  }
+
+  // a headphone mode switch: fade out, re-initialize like a device change, fade back in
+  const float fSwitchFadeSeconds = plMath::Max(static_cast<float>(cvar_PlasmaAudioSuspendFadeMs), 1.0f) / 1000.0f;
+  if (m_bHeadphoneSwitchRequested.exchange(false))
+  {
+    m_bSwitchFadingOut = true;
+    m_bSwitchFadingIn = false;
+  }
+
+  if (m_bSwitchFadingOut)
+  {
+    m_fSwitchGain = plMath::Max(0.0f, m_fSwitchGain - static_cast<float>(delta.GetSeconds()) / fSwitchFadeSeconds);
+    if (m_fSwitchGain <= 0.0f || m_bEnginePaused || m_bHeadless)
+    {
+      m_fSwitchGain = 0.0f;
+      m_bSwitchFadingOut = false;
+      m_bSwitchFadingIn = true;
+      m_bDeviceChangeRequested = true;
+    }
+  }
+  else if (m_bSwitchFadingIn && !m_bDeviceRecovery && !m_bDeviceChangeRequested)
+  {
+    m_fSwitchGain = plMath::Min(1.0f, m_fSwitchGain + static_cast<float>(delta.GetSeconds()) / fSwitchFadeSeconds);
+    if (m_fSwitchGain >= 1.0f)
+      m_bSwitchFadingIn = false;
+  }
+
+  // headphones were asked for but the set was not there yet (the editor mounts package assets after the audio starts):
+  // once it loads, switch over like any other mode change
+  if (m_bHrtfSetMissing && !m_bSwitchFadingOut && plTime::Now() - m_LastHrtfSetRetry > plTime::MakeFromSeconds(2.0))
+  {
+    m_LastHrtfSetRetry = plTime::Now();
+    LoadHrtfSet();
+    if (!m_bHrtfSetMissing)
+    {
+      plLog::Info("PlasmaAudio: the measured HRTF set is available now; switching over from the parametric head.");
+      m_bHeadphoneSwitchRequested = true;
+    }
+  }
+
+  // read live, without a re-init
+  if (m_pHrtf != nullptr)
+  {
+    m_pHrtf->SetMaxFullVoices(static_cast<plUInt32>(plMath::Max<int>(cvar_PlasmaAudioHrtfMaxVoices, 0)));
+    m_pHrtf->SetForcedTier(cvar_PlasmaAudioHrtfForceTier);
   }
 
   // a pause and a suspend both stop the device
@@ -895,14 +1223,7 @@ void plMiniAudioSingleton::UpdateSound(plTime delta)
     }
     m_bEnginePaused = false;
 
-    if (cvar_MiniAudioMute)
-    {
-      PL_MA_CHECK(ma_engine_set_volume(&m_pData->m_Engine, 0.0f));
-    }
-    else
-    {
-      PL_MA_CHECK(ma_engine_set_volume(&m_pData->m_Engine, cvar_MiniAudioMasterVolume * m_fSuspendGain));
-    }
+    PL_MA_CHECK(ma_engine_set_volume(&m_pData->m_Engine, GetOutputGain()));
 
     // without a device nothing pulls the graph; mixing here keeps the engine clock and voice ends moving
     if (m_bHeadless)

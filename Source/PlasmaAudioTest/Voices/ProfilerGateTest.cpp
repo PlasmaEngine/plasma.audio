@@ -765,7 +765,7 @@ PL_CREATE_SIMPLE_TEST(AudioProfilerGate, SnapshotVersion4)
 
   PL_TEST_BLOCK(plTestBlock::Enabled, "Round trip")
   {
-    PL_TEST_INT(data[0], 4);
+    PL_TEST_INT(data[0], plAudioProfilingSnapshot::kSnapshotVersion);
 
     plAudioProfilingSnapshot read;
     if (!PL_TEST_RESULT(Deserialize(data, read)))

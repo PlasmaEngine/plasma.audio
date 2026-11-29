@@ -55,6 +55,27 @@ void plOfflineAudioEngine::Render(ma_uint32 uiFrames, plDynamicArray<float>* pCh
   }
 }
 
+void plOfflineAudioEngine::RenderBlocksStereo(plUInt32 uiBlocks, plPlasmaAudioEventManager* pManager, plDynamicArray<float>& ref_left, plDynamicArray<float>& ref_right)
+{
+  for (plUInt32 b = 0; b < uiBlocks && m_bValid; ++b)
+  {
+    m_Scratch.SetCountUninitialized(BlockFrames * Channels);
+
+    ma_uint64 uiRead = 0;
+    PL_TEST_INT(ma_engine_read_pcm_frames(&m_Engine, m_Scratch.GetData(), BlockFrames, &uiRead), MA_SUCCESS);
+    for (ma_uint64 i = 0; i < BlockFrames; ++i)
+    {
+      ref_left.PushBack(i < uiRead ? m_Scratch[static_cast<plUInt32>(i * Channels)] : 0.0f);
+      ref_right.PushBack(i < uiRead ? m_Scratch[static_cast<plUInt32>(i * Channels + 1)] : 0.0f);
+    }
+
+    if (pManager != nullptr)
+    {
+      pManager->Update(GetBlockDuration(), plVec3::MakeZero());
+    }
+  }
+}
+
 void plOfflineAudioEngine::RenderBlocks(plUInt32 uiBlocks, plPlasmaAudioEventManager* pManager, plDynamicArray<float>* pChannel0)
 {
   for (plUInt32 i = 0; i < uiBlocks; ++i)

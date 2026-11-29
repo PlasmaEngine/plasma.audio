@@ -14,8 +14,12 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioSpatialVoiceState
   plVec3 m_vEmitterForward = plVec3::MakeZero(); ///< zero when the emitter has no direction
   plVec3 m_vListenerPosition = plVec3::MakeZero();
   plVec3 m_vListenerForward = plVec3(1, 0, 0);
-  plVec3 m_vListenerUp = plVec3(0, 0, 1);
+  plVec3 m_vListenerUp = plVec3(0, 0, 1); ///< in Plasma's coordinates, like the positions
   float m_fSpread = 0.0f; ///< degrees, 0..360 (plAudioEventDesc::m_fSpread)
+  float m_fAudibility = 1.0f; ///< the voice manager's audibility of the event (0..1), to rank voices by
+
+  /// The event asks for the spatializer's best quality whatever its voice cap (plAudioEventSpatialMode::AlwaysHrtf).
+  bool m_bAlwaysBestQuality = false;
 };
 
 /// \brief A spatializer replaces miniaudio's panning for spatialized voices, e.g. with HRTF rendering.
@@ -37,6 +41,9 @@ public:
 
   /// \brief The voice's current placement; called by every audio update while the voice is real.
   virtual void UpdateVoice(ma_node* pNode, const plAudioSpatialVoiceState& state) = 0;
+
+  /// \brief For the profiler: the quality tier a node renders at (spatializer-defined, 0 = best), or -1 without tiers.
+  virtual plInt32 GetVoiceTier(const ma_node* pNode) const { return -1; }
 
   /// \brief The spatializer new voices use; null (the default) uses miniaudio's panning.
   static void SetActive(plAudioSpatializer* pSpatializer);

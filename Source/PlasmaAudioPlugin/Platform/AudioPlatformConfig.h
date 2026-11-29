@@ -42,6 +42,60 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioSuspendPolicy
 
 PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioSuspendPolicy);
 
+/// \brief Whether spatialized voices are rendered for headphones (HRTF) or for speakers.
+struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHeadphoneMode
+{
+  using StorageType = plUInt8;
+
+  enum Enum : plUInt8
+  {
+    Auto,       ///< headphones when the OS reports a headset or headphones (and does not spatialize itself), else speakers
+    Headphones, ///< always HRTF; the output runs at 2 channels
+    Speakers,   ///< miniaudio's panning over the speaker layout
+
+    Default = Auto
+  };
+
+  static const char* GetName(Enum mode);
+};
+
+PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioHeadphoneMode);
+
+/// \brief How much the HRTF rendering may cost.
+struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfQuality
+{
+  using StorageType = plUInt8;
+
+  enum Enum : plUInt8
+  {
+    Low,  ///< 128-tap responses
+    High, ///< 256-tap responses
+
+    Default = High
+  };
+
+  /// \brief The response length the quality uses, in taps at 48 kHz.
+  static plUInt32 GetIrLength(Enum quality);
+};
+
+PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioHrtfQuality);
+
+/// \brief Where headphone mode's head comes from.
+struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfHeadModel
+{
+  using StorageType = plUInt8;
+
+  enum Enum : plUInt8
+  {
+    Measured,   ///< a measured HRTF set: the profile's or the player's, else the built-in SADIE II KEMAR set
+    Parametric, ///< a spherical head computed from its radius (plAudioParametricHead): no data, weaker height cues
+
+    Default = Measured
+  };
+};
+
+PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioHrtfHeadModel);
+
 /// \brief The PlasmaAudio output settings of a platform profile.
 ///
 /// Edited per profile (the editor's Audio Platforms page and the asset profiles dialog) and saved with the profile's
@@ -63,6 +117,24 @@ public:
 
   plEnum<plAudioSuspendPolicy> m_eSuspendPolicy;
   float m_fSuspendFadeMs = 80.0f; ///< fade out before a suspend and in after the resume
+
+  /// \name Headphones (runtime chunk version 2; a version 1 chunk keeps the defaults of SetPlatformDefaults)
+  ///@{
+  plEnum<plAudioHeadphoneMode> m_eHeadphoneMode; ///< until the player picks a mode (PlasmaAudio.HeadphoneMode)
+  plString m_sHrtfSet;                           ///< HRTF Set asset; empty = the built-in set
+  plEnum<plAudioHrtfQuality> m_eHrtfQuality;
+  plUInt32 m_uiHrtfMaxVoices = 32; ///< voices at the Full tier; the rest play at Lite
+  ///@}
+
+  /// \name Head model (runtime chunk version 3; older chunks use the measured set and the average head)
+  ///@{
+  plEnum<plAudioHrtfHeadModel> m_eHrtfHeadModel;
+  float m_fHrtfHeadRadiusCm = 8.75f; ///< the parametric head's radius
+  ///@}
+
+  /// \brief The headphone defaults for a target platform: Android (standalone VR) starts at Headphones, Low and 12
+  /// voices, everything else at Auto, High and 32.
+  void SetPlatformDefaults(plStringView sTargetPlatform);
 
   virtual void SaveRuntimeData(plChunkStreamWriter& inout_stream) const override;
   virtual void LoadRuntimeData(plChunkStreamReader& inout_stream) override;

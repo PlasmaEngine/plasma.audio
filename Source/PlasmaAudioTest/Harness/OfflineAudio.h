@@ -37,6 +37,9 @@ public:
   /// \brief Renders uiBlocks blocks of BlockFrames frames, updating pManager after each block.
   void RenderBlocks(plUInt32 uiBlocks, plPlasmaAudioEventManager* pManager, plDynamicArray<float>* pChannel0);
 
+  /// \brief Like RenderBlocks, appending channel 0 and channel 1.
+  void RenderBlocksStereo(plUInt32 uiBlocks, plPlasmaAudioEventManager* pManager, plDynamicArray<float>& ref_left, plDynamicArray<float>& ref_right);
+
   static plTime GetBlockDuration() { return plTime::MakeFromSeconds(static_cast<double>(BlockFrames) / SampleRate); }
 
 private:

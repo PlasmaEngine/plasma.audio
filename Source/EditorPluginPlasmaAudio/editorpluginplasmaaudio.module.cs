@@ -10,6 +10,9 @@ public class EditorPluginPlasmaAudioModule : ModuleRules
 
         PlasmaPackageSdk.ConfigureEditorSdkConsumer(this, context);
         PublicDependencies.Add("MiniAudioModule");
+
+        // the HRTF Set asset reads SOFA files; libmysofa (with miniz) is compiled into the editor plugin only
+        PrivateDependencies.Add("LibmysofaModule");
         PlasmaPackageSdk.AddPackagePluginImport(this, context, "Source/PlasmaAudioPlugin", "plPlasmaAudioPlugin");
 
         // the audition messages exchanged with the engine process

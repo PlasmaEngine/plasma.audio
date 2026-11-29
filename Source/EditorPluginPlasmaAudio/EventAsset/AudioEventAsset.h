@@ -36,7 +36,7 @@ public:
   plString m_sSwitchState;   // optional "Group/State" filter, e.g. "Surface/Grass"
   float m_fMinRetriggerDelay = 0.0f; // seconds, loop/scatterer gap
   float m_fMaxRetriggerDelay = 0.0f;
-  float m_fVolumeDb = 0.0f;
+  float m_fVolumeDb = -12.0f; ///< new instruments start at a safe level
   float m_fVolumeRandDb = 0.0f;
   float m_fPitchSemitones = 0.0f;
   float m_fPitchRandSemitones = 0.0f;
@@ -144,14 +144,15 @@ public:
 
   // lifetime
   float m_fCooldown = 0.0f;    // seconds
-  float m_fFadeIn = 0.0f;      // seconds
-  float m_fStopFadeOut = 0.1f; // seconds
+  float m_fFadeInMs = 0.0f;  ///< 0 = an instant start
+  float m_fFadeOutMs = 0.0f; ///< when the event stops; 0 = an instant cut-off
   bool m_bLoopRegion = false;
   float m_fLoopStart = 0.0f; // seconds
   float m_fLoopEnd = 1.0f;   // seconds
 
   // spatializer
   bool m_bSpatialize = true;
+  plEnum<plAudioEventSpatialMode> m_eSpatialMode; ///< Auto, Always HRTF or Panned only, while headphone mode renders HRTF
   plString m_sAttenuation; ///< a shared Audio Attenuation asset; replaces the curve and distances below
   plEnum<plAudioAttenuationCurve> m_eCurve;
   float m_fMinDistance = 1.0f;
@@ -161,6 +162,7 @@ public:
   float m_fConeInnerAngle = 360.0f;
   float m_fConeOuterAngle = 360.0f;
   float m_fConeOuterVolumeDb = -12.0f;
+  float m_fConeOuterCutoffHz = 22000.0f; ///< low pass outside the outer angle; 22000 = open
   float m_fSpread = 0.0f;
   float m_fDopplerFactor = 0.0f;
 

@@ -21,6 +21,7 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioProfilerVoiceQuery
     Distance,
     Bus,
     Codec,
+    Spatial, ///< the spatializer tier (Full, Lite, Pan), then voices miniaudio pans
   };
 
   /// Which states are shown, indexed by plAudioVoiceSnapshotEntry::State (real, virtual, stopping, ended).

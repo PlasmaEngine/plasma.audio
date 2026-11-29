@@ -137,6 +137,123 @@ PL_CREATE_SIMPLE_TEST(Scheduler, FadeInReachesVoiceVolume)
   PL_TEST_FLOAT(fFaded, fNoFade, 1e-4f);
 }
 
+namespace
+{
+  struct FadeRun
+  {
+    plDynamicArray<float> m_Output;
+    plUInt32 m_uiOnset = plInvalidIndex; ///< first audible frame
+    plUInt32 m_uiStop = 0;               ///< frame at which the event was stopped
+    float m_fSteady = 0.0f;              ///< the level just before the stop
+    bool m_bReleased = false;            ///< no instance and no voice left after the stop
+  };
+
+  /// \brief Plays a DC event with the given Fade In and Fade Out, stops it after 20 blocks and renders 20 more.
+  FadeRun RunFades(plStringView sEventId, plTime fadeIn, plTime fadeOut)
+  {
+    FadeRun run;
+    plOfflineAudioEngine engine;
+    if (!PL_TEST_BOOL(engine.IsValid()))
+      return run;
+
+    plAudioEventResourceDescriptor res = plAudioTestUtils::MakeSingleInstrumentEvent(plAudioTestUtils::MakeDc(48000, 0.5f));
+    res.m_Desc.m_FadeIn = fadeIn;
+    res.m_Desc.m_StopFadeOut = fadeOut;
+    const plAudioEventResourceHandle hEvent = plAudioTestUtils::CreateEventResource(sEventId, std::move(res));
+
+    plPlasmaAudioEventData eventData;
+    plPlasmaAudioEventManager manager;
+    PL_TEST_RESULT(manager.ActivateEvent(sEventId, nullptr, &eventData, engine.GetBusGraph(), engine.GetEngine()));
+
+    engine.RenderBlocks(20, &manager, &run.m_Output);
+    run.m_uiOnset = plAudioTestUtils::FindFirstAbove(run.m_Output, SilenceThreshold);
+    run.m_uiStop = run.m_Output.GetCount();
+    run.m_fSteady = run.m_Output[run.m_uiStop - 1];
+
+    PL_TEST_RESULT(manager.StopEvent(&eventData, false));
+    engine.RenderBlocks(20, &manager, &run.m_Output);
+
+    run.m_bReleased = !manager.IsEventPlaying(&eventData) && manager.GetInstanceCount() == 0 && manager.GetRealVoiceCount() == 0 && manager.GetVirtualVoiceCount() == 0;
+    return run;
+  }
+
+  /// \brief The first frame at or after uiStart whose level is below fLevel, or plInvalidIndex.
+  plUInt32 FindFirstBelow(const plDynamicArray<float>& samples, float fLevel, plUInt32 uiStart)
+  {
+    for (plUInt32 i = uiStart; i < samples.GetCount(); ++i)
+    {
+      if (plMath::Abs(samples[i]) < fLevel)
+        return i;
+    }
+    return plInvalidIndex;
+  }
+} // namespace
+
+PL_CREATE_SIMPLE_TEST(Scheduler, EventFades)
+{
+  // Fade In and Fade Out are the event's own: 0 starts at full level on the first sample and cuts off at once, a
+  // duration ramps linearly over that long, and a faded-out event still releases its voice
+  constexpr plUInt32 uiFadeFrames = 960; // 20 ms
+
+  PL_TEST_BLOCK(plTestBlock::Enabled, "0 / 0: instant start, instant cut-off")
+  {
+    const FadeRun run = RunFades("PlasmaAudioTest:Fades_0_0", plTime::MakeZero(), plTime::MakeZero());
+    if (!PL_TEST_BOOL(run.m_uiOnset != plInvalidIndex))
+      return;
+
+    const float fFirst = run.m_Output[run.m_uiOnset];
+    const plUInt32 uiCut = FindFirstBelow(run.m_Output, SilenceThreshold, run.m_uiStop);
+    float fAfterCut = 0.0f;
+    for (plUInt32 i = uiCut; i != plInvalidIndex && i < run.m_Output.GetCount(); ++i)
+      fAfterCut = plMath::Max(fAfterCut, plMath::Abs(run.m_Output[i]));
+
+    plStringBuilder sMsg;
+    sMsg.SetFormat("EventFades 0/0: first audible frame {} at {} (steady {}); stopped at {}, silent from {} (+{} frames), peak after {}, released {}", run.m_uiOnset, fFirst, run.m_fSteady,
+      run.m_uiStop, uiCut, uiCut - run.m_uiStop, fAfterCut, run.m_bReleased);
+    Report(sMsg);
+
+    PL_TEST_BOOL(run.m_fSteady > 0.1f);
+    PL_TEST_FLOAT(fFirst, run.m_fSteady, 1e-4f);
+    PL_TEST_BOOL(uiCut == run.m_uiStop);
+    PL_TEST_BOOL(fAfterCut < SilenceThreshold);
+    PL_TEST_BOOL(run.m_bReleased);
+  }
+
+  PL_TEST_BLOCK(plTestBlock::Enabled, "20 ms fade-in, 20 ms fade-out")
+  {
+    const FadeRun run = RunFades("PlasmaAudioTest:Fades_20_20", plTime::MakeFromMilliseconds(20), plTime::MakeFromMilliseconds(20));
+    if (!PL_TEST_BOOL(run.m_uiOnset != plInvalidIndex))
+      return;
+
+    // the ramp up: about half way through at half the level, full at the end
+    const float fInHalf = run.m_Output[run.m_uiOnset + uiFadeFrames / 2] / run.m_fSteady;
+    const float fInEnd = run.m_Output[run.m_uiOnset + uiFadeFrames + 8] / run.m_fSteady;
+
+    // the ramp down from the frame the level starts to fall
+    const plUInt32 uiFall = FindFirstBelow(run.m_Output, 0.999f * run.m_fSteady, run.m_uiStop);
+    const bool bFell = uiFall != plInvalidIndex && uiFall + uiFadeFrames + 8 < run.m_Output.GetCount();
+    const float fOutHalf = bFell ? run.m_Output[uiFall + uiFadeFrames / 2] / run.m_fSteady : 1.0f;
+    float fAfterFade = 0.0f;
+    for (plUInt32 i = bFell ? uiFall + uiFadeFrames + 8 : 0; bFell && i < run.m_Output.GetCount(); ++i)
+      fAfterFade = plMath::Max(fAfterFade, plMath::Abs(run.m_Output[i]));
+
+    plStringBuilder sMsg;
+    sMsg.SetFormat("EventFades 20/20: fade-in at half {}, at the end {}; stopped at {}, falls from {} (+{} frames), fade-out at half {}, peak after it {}, released {}", fInHalf, fInEnd,
+      run.m_uiStop, uiFall, uiFall - run.m_uiStop, fOutHalf, fAfterFade, run.m_bReleased);
+    Report(sMsg);
+
+    PL_TEST_FLOAT(fInHalf, 0.5f, 0.05f);
+    PL_TEST_FLOAT(fInEnd, 1.0f, 1e-3f);
+    if (PL_TEST_BOOL(bFell))
+    {
+      PL_TEST_BOOL(uiFall - run.m_uiStop <= plOfflineAudioEngine::BlockFrames);
+      PL_TEST_FLOAT(fOutHalf, 0.5f, 0.05f);
+      PL_TEST_BOOL(fAfterFade < SilenceThreshold);
+    }
+    PL_TEST_BOOL(run.m_bReleased);
+  }
+}
+
 PL_CREATE_SIMPLE_TEST(Scheduler, StartDelayExact)
 {
   // the voice -> bus -> endpoint chain delays every voice by a constant number of frames; a zero-delay

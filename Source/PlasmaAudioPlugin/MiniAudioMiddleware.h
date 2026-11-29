@@ -12,6 +12,7 @@
 #include <PlasmaAudioPlugin/Platform/AudioSuspend.h>
 #include <PlasmaAudioPlugin/PlasmaAudioPluginDLL.h>
 #include <PlasmaAudioPlugin/Profiling/AudioProfilingSnapshot.h>
+#include <PlasmaAudioPlugin/Spatial/AudioOrbitTest.h>
 #include <PlasmaAudioPlugin/Streaming/AudioStreamService.h>
 
 #include <atomic>
@@ -314,6 +315,7 @@ private:
   void PublishOutputStats();
 
   plAudioSuspendController m_SuspendController;
+  plAudioOrbitTest m_OrbitTest; ///< PlasmaAudio.HrtfOrbitTest
   plString m_sPublishedDevice;
   plAudioOutputState::Enum m_PublishedOutputState = static_cast<plAudioOutputState::Enum>(0xFF);
 
@@ -330,6 +332,7 @@ private:
   plAudioProfilingSnapshot m_ProfilingSnapshot;
   plDataBuffer m_ProfilingScratch;
   plTime m_LastProfilingSnapshot;
+  plTime m_LastHrtfStatsTime; ///< when the snapshot last took the HRTF spatializer's cost
   bool m_bEndedVoicesEnabled = false; ///< audio thread: what the event manager was last told
 
   /// A snapshot carries the event log entries added since the last ProfilingLogOverlap snapshots, so a reader that

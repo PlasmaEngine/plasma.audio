@@ -1397,8 +1397,9 @@ void plEditorUiAudioEventTimeline::DrawLanes(plUInt32 uiInstruments, const plUui
   // fade in from 0, stop fade back from the end; the handles are draggable
   if (pProps != nullptr)
   {
-    const double fFadeIn = GetMarkerValue("FadeIn", DragHandle::FadeIn);
-    const double fFadeOut = GetMarkerValue("StopFadeOut", DragHandle::FadeOut);
+    // the properties are in milliseconds, the timeline in seconds
+    const double fFadeIn = GetMarkerValue("FadeIn", DragHandle::FadeIn) * 0.001;
+    const double fFadeOut = GetMarkerValue("FadeOut", DragHandle::FadeOut) * 0.001;
     const double fEnd = GetTimeExtent();
 
     const plColorGammaUB fadeInColor = Axis(1);
@@ -1733,11 +1734,11 @@ plEditorUiAudioEventTimeline::DragHandle plEditorUiAudioEventTimeline::PickHandl
   // fade handles live in the logic row
   if (bInLogicRow)
   {
-    if (plMath::Abs(vPos.x - TimeToX(accessor.GetValue("FadeIn").ConvertTo<double>())) <= s_fHandleGrab)
+    if (plMath::Abs(vPos.x - TimeToX(accessor.GetValue("FadeIn").ConvertTo<double>() * 0.001)) <= s_fHandleGrab)
       return DragHandle::FadeIn;
 
     const double fEnd = GetTimeExtent();
-    if (plMath::Abs(vPos.x - TimeToX(plMath::Max(fEnd - accessor.GetValue("StopFadeOut").ConvertTo<double>(), 0.0))) <= s_fHandleGrab)
+    if (plMath::Abs(vPos.x - TimeToX(plMath::Max(fEnd - accessor.GetValue("FadeOut").ConvertTo<double>() * 0.001, 0.0))) <= s_fHandleGrab)
       return DragHandle::FadeOut;
   }
 
@@ -1769,14 +1770,14 @@ void plEditorUiAudioEventTimeline::ApplyHandleDrag(DragHandle handle, float x, b
       break;
 
     case DragHandle::FadeIn:
-      szProperty = "FadeIn";
-      fValue = static_cast<float>(plMath::Max(fTime, 0.0));
+      szProperty = "FadeIn"; // milliseconds
+      fValue = static_cast<float>(plMath::Max(fTime, 0.0) * 1000.0);
       break;
 
     case DragHandle::FadeOut:
-      // the handle is the fade's start, so the stored duration is measured back from the end
-      szProperty = "StopFadeOut";
-      fValue = static_cast<float>(plMath::Clamp(GetTimeExtent() - fTime, 0.0, 60.0));
+      // the handle is the fade's start, so the stored duration is measured back from the end; milliseconds
+      szProperty = "FadeOut";
+      fValue = static_cast<float>(plMath::Clamp(GetTimeExtent() - fTime, 0.0, 60.0) * 1000.0);
       break;
 
     default:

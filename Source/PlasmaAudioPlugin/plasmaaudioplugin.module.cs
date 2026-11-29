@@ -12,5 +12,8 @@ public class PlasmaAudioPluginModule : ModuleRules
 
         // libopus is compiled into the plugin; no public header of the plugin includes it
         PrivateDependencies.Add("OpusModule");
+
+        // pffft is compiled into the plugin for plAudioFft; no public header of the plugin includes it
+        PrivateDependencies.Add("PffftModule");
     }
 }

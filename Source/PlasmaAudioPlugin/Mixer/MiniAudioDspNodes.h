@@ -129,6 +129,10 @@ struct plMaFilterNode
   plAtomicInteger32 m_iGeneration;
   plAtomicInteger32 m_iBypass; ///< non-zero passes the input through unchanged
 
+  /// Low pass only, set before the node is attached: at this cutoff (Hz) or above, the input passes through unchanged
+  /// while the filter keeps running on it, so it takes over without a jump when the cutoff drops. 0 = always filter.
+  float m_fPassThroughAboveHz = 0.0f;
+
   // device thread
   plInt32 m_iAppliedGeneration = 0;
   plUInt32 m_uiAppliedOrder = 0;

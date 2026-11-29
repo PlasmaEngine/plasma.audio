@@ -138,7 +138,9 @@ PL_CREATE_SIMPLE_TEST(Spatial, ConeAndOcclusion)
   const float fOuter = plMath::Pow(10.0f, -12.0f / 20.0f);
   PL_TEST_FLOAT(desc.GetConeGain(0.0f), 1.0f, 0.0f);
   PL_TEST_FLOAT(desc.GetConeGain(45.0f), 1.0f, 0.0f);
-  PL_TEST_FLOAT(desc.GetConeGain(67.5f), plMath::Lerp(1.0f, fOuter, 0.5f), 0.0001f);
+  // halfway the smoothstep is at half, and the gain blends in dB: -6 dB
+  PL_TEST_FLOAT(desc.GetConeGain(67.5f), plMath::Pow(10.0f, -6.0f / 20.0f), 0.0001f);
+  PL_TEST_BOOL(desc.GetConeGain(50.0f) > desc.GetConeGain(60.0f) && desc.GetConeGain(60.0f) > desc.GetConeGain(80.0f));
   PL_TEST_FLOAT(desc.GetConeGain(90.0f), fOuter, 0.0001f);
   PL_TEST_FLOAT(desc.GetConeGain(-170.0f), fOuter, 0.0001f);
 

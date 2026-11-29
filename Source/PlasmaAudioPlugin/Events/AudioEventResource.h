@@ -88,6 +88,23 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventVirtualMode
 
 PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioEventVirtualMode);
 
+/// \brief How a spatialized event is placed while a spatializer (headphone mode's HRTF) is active.
+struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventSpatialMode
+{
+  using StorageType = plUInt8;
+
+  enum Enum : StorageType
+  {
+    Auto = 0,       ///< the spatializer decides: the most audible voices get the full HRTF, the others a cheaper tier
+    AlwaysHrtf = 1, ///< always the full HRTF, also past the spatializer's voice cap (dialogue, key cues)
+    PannedOnly = 2, ///< never the spatializer: miniaudio's panning, also in headphone mode (music stingers, UI-like 3D sounds)
+
+    Default = Auto
+  };
+};
+
+PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioEventSpatialMode);
+
 /// \brief One entry of an instrument playlist.
 ///
 /// An entry plays the nested event m_sEvent when set, else the audio clip m_sClip when set, otherwise the embedded sample
@@ -248,6 +265,7 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventDesc
 
   // spatializer
   bool m_bSpatialize = true;
+  plAudioEventSpatialMode::Enum m_eSpatialMode = plAudioEventSpatialMode::Default; ///< while a spatializer is active
   float m_fMinDistance = 1.0f;
   float m_fMaxDistance = 100.0f;
   float m_fRolloff = 1.0f; ///< Inverse curve only: how fast the gain falls past the min distance
@@ -261,10 +279,14 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventDesc
   plHybridArray<plVec2, 6> m_AttenuationPoints;
 
   /// \brief Sound cone around the emitter's forward direction, in degrees: full volume inside the inner angle, the outer
-  /// gain outside the outer angle, blended between. 360 for both means no cone.
+  /// gain outside the outer angle, blended between on a smooth curve. 360 for both means no cone.
   float m_fConeInnerAngle = 360.0f;
   float m_fConeOuterAngle = 360.0f;
   float m_fConeOuterGainDb = -12.0f;
+
+  /// \brief The low-pass cutoff outside the outer angle (version 12): behind a speaker a sound is duller as well as
+  /// quieter. 22000 Hz or more leaves it open.
+  float m_fConeOuterCutoffHz = 22000.0f;
 
   /// \brief How wide the source sounds, in degrees: 0 pans as a point, 360 is heard from all around.
   float m_fSpread = 0.0f;
@@ -277,8 +299,15 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventDesc
   /// curve, which also fades to silence over the last 15 % before the max distance (no hard cut).
   PL_NODISCARD float GetDistanceGain(float fDistance) const;
 
-  /// \brief The cone gain for a listener at the angle (degrees) from the emitter's forward direction.
+  /// \brief How far outside the cone a listener at the angle (degrees) from the emitter's forward direction is: 0 inside
+  /// the inner angle, 1 outside the outer angle, a smoothstep between.
+  PL_NODISCARD float GetConeAmount(float fAngleDegrees) const;
+
+  /// \brief The cone gain for a listener at the angle (degrees): the outer gain in dB, scaled by GetConeAmount().
   PL_NODISCARD float GetConeGain(float fAngleDegrees) const;
+
+  /// \brief The cone's low-pass cutoff for a listener at the angle (degrees): open inside, m_fConeOuterCutoffHz outside.
+  PL_NODISCARD float GetConeCutoff(float fAngleDegrees) const;
 
   /// \brief The occlusion low-pass cutoff and the volume factor at an occlusion amount (0..1).
   PL_NODISCARD float GetOcclusionCutoff(float fOcclusion) const;

@@ -9,10 +9,13 @@
 #include <PlasmaAudioPlugin/Mixer/MiniAudioDspNodes.h>
 #include <PlasmaAudioPlugin/Platform/AudioPlatformConfig.h>
 #include <PlasmaAudioPlugin/PlasmaAudioPluginDLL.h>
+#include <PlasmaAudioPlugin/Spatial/AudioSafetyLimiter.h>
 
 #include <atomic>
 
 struct plCVarEvent;
+class plAudioHrtfSet;
+class plAudioHrtfSpatializer;
 
 /// \brief Owns the miniaudio context and engine: output device selection, master volume / mute / pause,
 /// legacy sound groups and the listener slots.
@@ -74,8 +77,34 @@ public:
   /// \brief Names of the playback devices the context currently reports.
   void GetPlaybackDeviceNames(plDynamicArray<plString>& out_names) const;
 
-  /// \brief What the output runs on, e.g. "WASAPI · Speakers · 2 ch · 48000 Hz · 10.0 ms".
+  /// \brief What the output runs on, e.g. "WASAPI · Speakers · 2 ch · 48000 Hz · 10.0 ms · Speakers (Auto: speakers
+  /// form factor)".
   plString GetOutputDescription() const;
+
+  /// \name Headphone mode
+  /// PlasmaAudio.HeadphoneMode (a Save cvar; -1 = the platform profile's mode) chooses between HRTF rendering for
+  /// headphones and panning for speakers. Auto asks the OS about the output device when it opens, and again when the
+  /// output is rerouted. In headphone mode the output runs at 2 channels and plAudioHrtfSpatializer places every
+  /// spatialized voice. A change fades the output out, re-initializes it like a device change (voices keep playing
+  /// where they were) and fades back in.
+  ///@{
+
+  /// \brief The mode the player or the profile asks for.
+  plAudioHeadphoneMode::Enum GetHeadphoneMode() const;
+
+  /// \brief Sets PlasmaAudio.HeadphoneMode; the output switches within a fade.
+  void SetHeadphoneMode(plAudioHeadphoneMode::Enum mode);
+
+  /// \brief Whether the output currently renders for headphones (Auto resolved).
+  bool IsHeadphoneOutput() const { return m_bHrtfActive; }
+
+  /// \brief Why the output renders the way it does, e.g. "Auto: headset form factor".
+  const plString& GetHeadphoneModeReason() const { return m_sHeadphoneReason; }
+
+  /// \brief The HRTF spatializer, or null before startup. Active only while IsHeadphoneOutput().
+  plAudioHrtfSpatializer* GetHrtfSpatializer() { return m_pHrtf.Borrow(); }
+
+  ///@}
 
   /// \name Suspend
   /// The middleware takes the output through a suspend (see plAudioSuspendController) and applies the result here.
@@ -199,9 +228,22 @@ private:
 
   void OnOutputDeviceCVarChanged(const plCVarEvent& e);
   void OnOutputSettingsCVarChanged(const plCVarEvent& e);
+  void OnHeadphoneCVarChanged(const plCVarEvent& e);
 
   /// Copies the platform profile's plPlasmaAudioPlatformConfig into the output and suspend cvars.
   void ApplyPlatformConfig();
+
+  /// Decides headphones or speakers for the device about to be opened (null = the default device).
+  void ResolveHeadphoneMode(const ma_device_id* pDeviceId);
+
+  /// After the engine exists: prepares and activates the HRTF spatializer in headphone mode, deactivates it otherwise.
+  void ApplyHeadphoneMode();
+
+  /// The HRTF set PlasmaAudio.HrtfSet or the profile names, else the built-in one; loaded once per path.
+  const plAudioHrtfSet* LoadHrtfSet();
+
+  /// Master volume, mute, suspend fade and the headphone switch fade combined.
+  float GetOutputGain() const;
 
   /// Creates the context on the backend PlasmaAudio.Backend names, else the usual ones.
   plResult InitContext();
@@ -224,6 +266,24 @@ private:
   plUInt8 m_uiNumListeners = 1;
   ListenerSlot m_Listeners[MaxListeners];
 
+  // headphone mode
+  plUniquePtr<plAudioHrtfSpatializer> m_pHrtf;
+  plUniquePtr<plAudioHrtfSet> m_pHrtfSet;
+  plString m_sLoadedHrtfSet; ///< the path m_pHrtfSet was loaded for ("" = built-in)
+  bool m_bHrtfSetMissing = false; ///< headphones want a measured set that did not load; UpdateSound retries
+  bool m_bParametricFallback = false; ///< the parametric head stands in while m_bHrtfSetMissing
+  plTime m_LastHrtfSetRetry;
+  const plAudioHrtfSet* m_pPreparedHrtfSet = nullptr; ///< the set m_pHrtf was prepared from, with the rate, channels and length
+  plUInt32 m_uiPreparedHrtfKey[3] = {};
+  plString m_sProfileHrtfSet;
+  bool m_bHeadphonesResolved = false; ///< what ResolveHeadphoneMode decided for the device being opened
+  bool m_bHrtfActive = false;
+  plString m_sHeadphoneReason;
+  float m_fSwitchGain = 1.0f;        ///< fades the output around a headphone mode switch
+  bool m_bSwitchFadingOut = false;   ///< fading out; the device change follows at 0
+  bool m_bSwitchFadingIn = false;
+  std::atomic<bool> m_bHeadphoneSwitchRequested = false;
+
   // written by the device notification callback (device thread) and the cvar handler (main thread)
   std::atomic<bool> m_bDeviceLost = false;
   std::atomic<bool> m_bDeviceRerouted = false;
@@ -238,6 +298,8 @@ private:
   std::atomic<float> m_fDspLoad = 0.0f;
   std::atomic<float> m_fLastMixMicroseconds = 0.0f;
   std::atomic<float> m_fOutputPeak = 0.0f;
+  std::atomic<bool> m_bSafetyLimiterOn = false; ///< headphone mode renders; read by the device thread
+  plAudioSafetyLimiter m_SafetyLimiter;          ///< device thread; prepared before the device starts
 
   /// the engine's device data callback, called by TimedDataCallback; set before the device starts
   ma_device_data_proc m_OriginalDataCallback = nullptr;
