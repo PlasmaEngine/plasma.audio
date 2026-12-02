@@ -101,7 +101,15 @@ namespace
 
   plHashTable<const plRTTI*, plUInt32> s_TypeToIndex;
   plDynamicArray<const plRTTI*> s_IndexToType;
-  plDynamicArray<const plRTTI*> s_PhantomTypes; ///< registered by Register(), node types and enums
+
+  /// The phantom types Register() added, by name. Not by pointer: plPhantomRttiManager deletes every phantom type when
+  /// any plugin starts to unload, which is before this plugin's own unload callback runs.
+  struct PhantomTypeEntry
+  {
+    plString m_sTypeName;
+    bool m_bIsEnum = false;
+  };
+  plDynamicArray<PhantomTypeEntry> s_PhantomTypes;
 
   /// "Multiply (Audio)" -> "MultiplyAudio"
   void AppendIdentifier(plStringBuilder& inout_s, plStringView sName)
@@ -239,7 +247,7 @@ void plAudioGraphNodeTypes::Register()
             }
 
             const plRTTI* pEnum = plPhantomRttiManager::RegisterType(descEnum);
-            s_PhantomTypes.PushBack(pEnum);
+            s_PhantomTypes.PushBack({pEnum->GetTypeName(), true});
 
             prop.m_sType = pEnum->GetTypeName();
             prop.m_Flags = plPropertyFlags::Phantom | plPropertyFlags::IsEnum;
@@ -286,7 +294,7 @@ void plAudioGraphNodeTypes::Register()
     desc.m_Attributes.PushBack(PL_DEFAULT_NEW(plCategoryAttribute, node.m_szCategory));
 
     const plRTTI* pType = plPhantomRttiManager::RegisterType(desc);
-    s_PhantomTypes.PushBack(pType);
+    s_PhantomTypes.PushBack({pType->GetTypeName(), false});
     s_IndexToType[i] = pType;
     s_TypeToIndex[pType] = i;
   }
@@ -294,16 +302,26 @@ void plAudioGraphNodeTypes::Register()
 
 void plAudioGraphNodeTypes::Unregister()
 {
-  // node types first, then the enums their properties use
+  // Node types first, then the enums their properties use. A type that is gone was already deleted by
+  // plPhantomRttiManager, which removes every phantom type before a plugin unloads (editor shutdown included).
+  auto UnregisterIfPresent = [](const PhantomTypeEntry& entry)
+  {
+    const plRTTI* pType = plRTTI::FindTypeByName(entry.m_sTypeName);
+
+    if (pType != nullptr && pType->GetTypeFlags().IsSet(plTypeFlags::Phantom))
+      plPhantomRttiManager::UnregisterType(pType);
+  };
+
   for (plUInt32 i = s_PhantomTypes.GetCount(); i > 0; --i)
   {
-    if (!s_PhantomTypes[i - 1]->GetTypeFlags().IsSet(plTypeFlags::IsEnum))
-      plPhantomRttiManager::UnregisterType(s_PhantomTypes[i - 1]);
+    if (!s_PhantomTypes[i - 1].m_bIsEnum)
+      UnregisterIfPresent(s_PhantomTypes[i - 1]);
   }
+
   for (plUInt32 i = s_PhantomTypes.GetCount(); i > 0; --i)
   {
-    if (s_PhantomTypes[i - 1]->GetTypeFlags().IsSet(plTypeFlags::IsEnum))
-      plPhantomRttiManager::UnregisterType(s_PhantomTypes[i - 1]);
+    if (s_PhantomTypes[i - 1].m_bIsEnum)
+      UnregisterIfPresent(s_PhantomTypes[i - 1]);
   }
 
   s_PhantomTypes.Clear();
