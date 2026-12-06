@@ -8,7 +8,7 @@
 PackageInfo
 {
 	string %Id{"plasma.audio"}
-	string %Version{"2.3.0"}
+	string %Version{"2.3.1"}
 	string %Publisher{"PlasmaTechnology"}
 	string %License{"MIT"}
 	string %Homepage{"https://plasmagameengine.com"}

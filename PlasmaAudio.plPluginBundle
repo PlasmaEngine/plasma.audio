@@ -12,7 +12,7 @@ PluginInfo
 	string %RuntimePlugins{"plPlasmaAudioPlugin"}
 	string %PackageDependencies{}
 	string %RequiredPlugins{}
-	string %ExclusiveFeatures{"Sound"}
+	string %ExclusiveFeatures{"AudioEngine"}
 	string %EnabledInTemplates{"General2D", "General3D"}
 	string %PlasmaBuildTargetName{"PlasmaAudioPlugin"}
 }
