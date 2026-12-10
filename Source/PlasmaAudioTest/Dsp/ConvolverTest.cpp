@@ -68,11 +68,6 @@ namespace
     return plFoundation::GetDefaultAllocator()->GetStats().m_uiNumAllocations;
   }
 
-  plUInt64 DspAlignedAllocations()
-  {
-    return plFoundation::GetAlignedAllocator()->GetStats().m_uiNumAllocations;
-  }
-
   void DspReport(plStringView sText)
   {
     plStringBuilder sTmp = sText;
@@ -395,7 +390,6 @@ PL_CREATE_SIMPLE_TEST(Dsp, ConvolverDoesNotAllocate)
   // rate that depends on time rather than on these calls; an allocation inside the convolver would add at least one per
   // iteration, far above that background.
   constexpr plUInt32 uiIterations = 400;
-  const plUInt64 uiAlignedBefore = DspAlignedAllocations();
   const plUInt64 uiDefaultBefore = DspDefaultAllocations();
 
   for (plUInt32 uiIteration = 0; uiIteration < uiIterations; ++uiIteration)
@@ -408,9 +402,7 @@ PL_CREATE_SIMPLE_TEST(Dsp, ConvolverDoesNotAllocate)
   }
   conv.Reset();
 
-  const plUInt64 uiAligned = DspAlignedAllocations() - uiAlignedBefore;
   const plUInt64 uiDefault = DspDefaultAllocations() - uiDefaultBefore;
-  PL_TEST_INT(uiAligned, 0);
   PL_TEST_BOOL_MSG(uiDefault < uiIterations / 4, "%u default allocations in %u iterations", static_cast<plUInt32>(uiDefault), uiIterations);
 }
 

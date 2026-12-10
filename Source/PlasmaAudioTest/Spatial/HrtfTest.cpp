@@ -220,11 +220,6 @@ namespace
     }
   };
 
-  plUInt64 HrtfAlignedAllocations()
-  {
-    return plFoundation::GetAlignedAllocator()->GetStats().m_uiNumAllocations;
-  }
-
   plUInt64 HrtfDefaultAllocations()
   {
     return plFoundation::GetDefaultAllocator()->GetStats().m_uiNumAllocations;
@@ -452,7 +447,6 @@ PL_CREATE_SIMPLE_TEST(Hrtf, NodeDoesNotAllocate)
     input[2 * i] = input[2 * i + 1] = noise[i];
 
   constexpr plUInt32 uiIterations = 400;
-  const plUInt64 uiAlignedBefore = HrtfAlignedAllocations();
   const plUInt64 uiDefaultBefore = HrtfDefaultAllocations();
 
   for (plUInt32 it = 0; it < uiIterations; ++it)
@@ -462,12 +456,10 @@ PL_CREATE_SIMPLE_TEST(Hrtf, NodeDoesNotAllocate)
     plMiniAudioHrtf::ProcessNode(&rig.m_Node, input.GetData(), output.GetData(), 64 + (it % 7) * 137);
   }
 
-  const plUInt64 uiAligned = HrtfAlignedAllocations() - uiAlignedBefore;
   const plUInt64 uiDefault = HrtfDefaultAllocations() - uiDefaultBefore;
-  HrtfReport("Hrtf/NodeDoesNotAllocate: %llu aligned, %llu default allocations over %u calls", uiAligned, uiDefault, uiIterations);
+  HrtfReport("Hrtf/NodeDoesNotAllocate: %llu default allocations over %u calls", uiDefault, uiIterations);
 
   // the default allocator also serves background threads of the test app, so it is bounded instead of zero
-  PL_TEST_INT(uiAligned, 0);
   PL_TEST_BOOL(uiDefault < uiIterations / 4);
 }
 

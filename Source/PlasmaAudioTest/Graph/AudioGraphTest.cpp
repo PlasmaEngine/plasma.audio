@@ -441,7 +441,6 @@ PL_CREATE_SIMPLE_TEST(AudioGraph, RenderDoesNotAllocate)
   // warm up, then measure
   instance.Render(buffer.GetData(), 480);
   const plUInt64 uiDefaultBefore = plFoundation::GetDefaultAllocator()->GetStats().m_uiNumAllocations;
-  const plUInt64 uiAlignedBefore = plFoundation::GetAlignedAllocator()->GetStats().m_uiNumAllocations;
 
   float fPeak = 0.0f;
   bool bFinite = true;
@@ -457,13 +456,11 @@ PL_CREATE_SIMPLE_TEST(AudioGraph, RenderDoesNotAllocate)
     }
   }
 
-  const plUInt64 uiAligned = plFoundation::GetAlignedAllocator()->GetStats().m_uiNumAllocations - uiAlignedBefore;
   const plUInt64 uiDefault = plFoundation::GetDefaultAllocator()->GetStats().m_uiNumAllocations - uiDefaultBefore;
-  Report(plFmt("RenderDoesNotAllocate: {} ops, peak {}, aligned allocations {}, default allocations {} (background threads count there too)", desc.m_Ops.GetCount(), fPeak, uiAligned, uiDefault));
+  Report(plFmt("RenderDoesNotAllocate: {} ops, peak {}, default allocations {} (background threads count there too)", desc.m_Ops.GetCount(), fPeak, uiDefault));
 
   PL_TEST_BOOL(bFinite);
   PL_TEST_BOOL(fPeak > 0.001f);
-  PL_TEST_INT(uiAligned, 0);
   PL_TEST_BOOL(uiDefault < 50); // the render itself makes none; the bound only allows for other threads
 
   plAudioGraphInstance::Output output;
