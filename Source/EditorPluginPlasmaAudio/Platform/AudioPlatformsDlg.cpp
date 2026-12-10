@@ -105,7 +105,7 @@ plAudioPlatformsDlg::~plAudioPlatformsDlg()
     EndSimulatedSuspend();
 
   if (m_pBenchmark != nullptr)
-    plTaskSystem::WaitForGroup(m_BenchmarkTask);
+    m_BenchmarkTask.Wait();
 }
 
 plEngineDialog::Result plAudioPlatformsDlg::Run()
@@ -345,11 +345,12 @@ void plAudioPlatformsDlg::RunBenchmark()
   m_pBenchmark = PL_DEFAULT_NEW(BenchmarkJob);
 
   plSharedPtr<BenchmarkJob> pJob = m_pBenchmark;
-  plSharedPtr<plDelegateTask<void>> pTask = PL_DEFAULT_NEW(plDelegateTask<void>, "AudioDecodeBenchmark", plTaskNesting::Never, [pJob]()
+  m_BenchmarkTask = Plasma::JobSystem::DispatchTracked(
+    [pJob]()
     {
       pJob->m_bSucceeded = plAudioCodecBenchmark::Run(kBenchmarkBudget, pJob->m_Result).Succeeded();
-      pJob->m_bDone = true; });
-  m_BenchmarkTask = plTaskSystem::StartSingleTask(pTask, plTaskPriority::LongRunning);
+      pJob->m_bDone = true; },
+    Plasma::JobLane::Background, Plasma::JobFlags::Leaf, "AudioDecodeBenchmark");
 
   m_pView->SetBenchmarkRunning(true);
 }
