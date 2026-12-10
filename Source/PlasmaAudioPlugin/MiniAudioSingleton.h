@@ -309,7 +309,7 @@ private:
     Data();
 
     /// declared first so it is destroyed last: the context and engine free into it until they are uninitialized
-    plAllocatorWithPolicy<plAllocPolicyProxy, plAllocatorTrackingMode::AllocationStats> m_Allocator;
+    plProxyAllocator m_Allocator;
     ma_allocation_callbacks m_AllocationCallbacks;
 
     plMutex m_Mutex;

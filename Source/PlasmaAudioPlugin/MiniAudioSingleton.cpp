@@ -159,7 +159,7 @@ namespace
 } // namespace
 
 plMiniAudioSingleton::Data::Data()
-  : m_Allocator("PlasmaAudio/miniaudio", plFoundation::GetDefaultAllocator())
+  : m_Allocator("PlasmaAudio/miniaudio", plFoundation::GetDefaultAllocator(), plAllocatorTrackingMode::AllocationStats)
 {
   m_AllocationCallbacks.pUserData = &m_Allocator;
   m_AllocationCallbacks.onMalloc = &MaMalloc;

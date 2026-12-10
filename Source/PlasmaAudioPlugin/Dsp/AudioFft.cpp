@@ -42,7 +42,7 @@ void plAudioFftBuffer::Allocate(plUInt32 uiCount)
 {
   if (m_pData != nullptr)
   {
-    plFoundation::GetAlignedAllocator()->Deallocate(m_pData);
+    plFoundation::GetDefaultAllocator()->Deallocate(m_pData);
     m_pData = nullptr;
     m_uiCount = 0;
   }
@@ -50,7 +50,7 @@ void plAudioFftBuffer::Allocate(plUInt32 uiCount)
   if (uiCount == 0)
     return;
 
-  m_pData = static_cast<float*>(plFoundation::GetAlignedAllocator()->Allocate(uiCount * sizeof(float), s_uiFftAlignment));
+  m_pData = static_cast<float*>(plFoundation::GetDefaultAllocator()->Allocate(uiCount * sizeof(float), s_uiFftAlignment));
   m_uiCount = uiCount;
   Clear();
 }

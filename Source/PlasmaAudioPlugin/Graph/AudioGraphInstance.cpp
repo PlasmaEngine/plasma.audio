@@ -160,7 +160,7 @@ plResult plAudioGraphInstance::Init(const plAudioGraphDesc& desc, plArrayPtr<con
     uiSize += AlignUp(uiStateSize, StateAlignment);
   }
 
-  m_pMemory = plFoundation::GetAlignedAllocator()->Allocate(uiSize, 32);
+  m_pMemory = plFoundation::GetDefaultAllocator()->Allocate(uiSize, 32);
   plMemoryUtils::ZeroFill(static_cast<plUInt8*>(m_pMemory), uiSize);
 
   plUInt8* pBytes = static_cast<plUInt8*>(m_pMemory);
@@ -281,7 +281,7 @@ void plAudioGraphInstance::Deinit()
 
   if (m_pMemory != nullptr)
   {
-    plFoundation::GetAlignedAllocator()->Deallocate(m_pMemory);
+    plFoundation::GetDefaultAllocator()->Deallocate(m_pMemory);
     m_pMemory = nullptr;
   }
 
