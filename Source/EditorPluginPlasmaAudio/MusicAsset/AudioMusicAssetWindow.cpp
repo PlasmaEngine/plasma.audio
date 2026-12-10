@@ -302,7 +302,7 @@ void plAudioMusicAssetDocumentWindow::OnAuditionStatus(const plAudioAuditionStat
     if (sMarker.StartsWith(plAudioSystemReservedMarker::BeatPrefix))
     {
       plStringView sBeat = sMarker;
-      sBeat.Shrink(plStringUtils::GetCharacterCount(plAudioSystemReservedMarker::BeatPrefix), 0);
+      sBeat.Shrink(plUnicodeUtils::CountUtf8Characters(plAudioSystemReservedMarker::BeatPrefix), 0);
 
       plHybridArray<plStringView, 3> parts;
       sBeat.Split(true, parts, ":");

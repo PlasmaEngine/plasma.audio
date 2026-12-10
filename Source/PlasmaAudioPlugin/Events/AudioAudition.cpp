@@ -375,14 +375,14 @@ void plAudioAudition::Update(plPlasmaAudioEventManager& ref_events, plMiniAudioB
             plStringView sName = cmd.m_ParameterNames[i];
             if (sName.StartsWith(plAudioSystemReservedParameter::MusicStatePrefix))
             {
-              sName.Shrink(plStringUtils::GetCharacterCount(plAudioSystemReservedParameter::MusicStatePrefix), 0);
+              sName.Shrink(plUnicodeUtils::CountUtf8Characters(plAudioSystemReservedParameter::MusicStatePrefix), 0);
               ref_events.SetMusicState(&(*pSlot)->m_Entity, sName);
               continue;
             }
 
             if (sName.StartsWith(plAudioSystemReservedParameter::StingerPrefix))
             {
-              sName.Shrink(plStringUtils::GetCharacterCount(plAudioSystemReservedParameter::StingerPrefix), 0);
+              sName.Shrink(plUnicodeUtils::CountUtf8Characters(plAudioSystemReservedParameter::StingerPrefix), 0);
               ref_events.PlayStinger(&(*pSlot)->m_Entity, sName);
               continue;
             }
