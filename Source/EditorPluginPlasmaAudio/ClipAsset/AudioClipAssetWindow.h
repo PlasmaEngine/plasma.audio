@@ -2,7 +2,7 @@
 
 #include <EditorPluginPlasmaAudio/ClipAsset/AudioClipAsset.h>
 #include <EditorUi/Runtime.h>
-#include <Foundation/Threading/TaskSystem.h>
+#include <Foundation/Threading/JobSystem.h>
 #include <Foundation/Types/RefCounted.h>
 #include <Foundation/Types/SharedPtr.h>
 #include <GuiFoundation/DocumentWindow/DocumentWindow.h>
@@ -137,7 +137,7 @@ private:
   bool m_bPreviewRequested = false;
   plTime m_PreviewDue;
   plSharedPtr<plAudioClipPreviewJob> m_pRunningJob;
-  plTaskGroupID m_RunningTask;
+  Plasma::JobHandle m_RunningTask;
   plHybridArray<plSharedPtr<plAudioClipPreview>, 8> m_PreviewCache; ///< most recent last
   plSharedPtr<plAudioClipPreview> m_pShownPreview;
   plUInt64 m_uiWantedHash = 0;

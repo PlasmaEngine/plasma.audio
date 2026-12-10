@@ -4,7 +4,7 @@
 #include <EditorPluginPlasmaAudio/EditorPluginPlasmaAudioDLL.h>
 #include <EditorPluginPlasmaAudio/Platform/AudioPlatformsView.h>
 #include <Foundation/Threading/AtomicInteger.h>
-#include <Foundation/Threading/TaskSystem.h>
+#include <Foundation/Threading/JobSystem.h>
 #include <Foundation/Time/Time.h>
 #include <GuiFoundation/EngineUi/EngineDialog.h>
 
@@ -81,5 +81,5 @@ private:
     plAtomicBool m_bDone;
   };
   plSharedPtr<BenchmarkJob> m_pBenchmark;
-  plTaskGroupID m_BenchmarkTask;
+  Plasma::JobHandle m_BenchmarkTask;
 };

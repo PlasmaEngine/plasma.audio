@@ -13,7 +13,6 @@
 #include <GuiFoundation/PropertyGrid/EnginePropertyGridWidget.h>
 #include <Foundation/IO/MemoryStream.h>
 #include <Foundation/IO/OSFile.h>
-#include <Foundation/Threading/DelegateTask.h>
 #include <PlasmaAudioPlugin/Codecs/ImaAdpcm.h>
 #include <PlasmaAudioPlugin/Codecs/OpusCodec.h>
 #include <ToolsFoundation/Object/ObjectCommandAccessor.h>
@@ -347,7 +346,7 @@ plAudioClipAssetDocumentWindow::~plAudioClipAssetDocumentWindow()
 
   if (m_pRunningJob != nullptr)
   {
-    plTaskSystem::WaitForGroup(m_RunningTask);
+    m_RunningTask.Wait();
     m_pRunningJob.Clear();
   }
 
@@ -770,9 +769,10 @@ void plAudioClipAssetDocumentWindow::StartPreviewIfNeeded()
   m_pRunningJob->m_pResult = pResult;
 
   plSharedPtr<plAudioClipPreviewJob> pJob = m_pRunningJob;
-  plSharedPtr<plDelegateTask<void>> pTask = PL_DEFAULT_NEW(plDelegateTask<void>, "AudioClipPreview", plTaskNesting::Never, [pJob]()
-    { pJob->Run(); });
-  m_RunningTask = plTaskSystem::StartSingleTask(pTask, plTaskPriority::LongRunning);
+  m_RunningTask = Plasma::JobSystem::DispatchTracked(
+    [pJob]()
+    { pJob->Run(); },
+    Plasma::JobLane::Background, Plasma::JobFlags::Leaf, "AudioClipPreview");
 }
 
 void plAudioClipAssetDocumentWindow::ShowPreview(const plSharedPtr<plAudioClipPreview>& pPreview)
