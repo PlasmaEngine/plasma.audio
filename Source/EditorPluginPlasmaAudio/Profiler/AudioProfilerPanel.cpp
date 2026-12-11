@@ -665,7 +665,7 @@ plUniquePtr<plEditorUiContent> plAudioProfilerPanel::CreateShellView()
   if (m_bHasSnapshot)
     pView->SetSnapshot(m_Snapshot, {});
 
-  return plUniquePtr<plEditorUiContent>(pView, plFoundation::GetDefaultAllocator());
+  return plUniquePtr<plEditorUiContent>(pView);
 }
 
 void plAudioProfilerPanel::OnShellViewDestroyed(plEditorUiAudioProfilerView* pView)
