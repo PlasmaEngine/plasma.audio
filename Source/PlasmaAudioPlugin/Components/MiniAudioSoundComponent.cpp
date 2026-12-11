@@ -130,7 +130,7 @@ void plMiniAudioSoundComponentManager::Deinitialize()
 void plMiniAudioSoundComponentManager::UpdateEvents(const plWorldModule::UpdateContext& context)
 {
   constexpr plUInt32 uiUpdatesPerSec = 20;
-  constexpr plTime tUpdateRate = plTime::Milliseconds(1000 / uiUpdatesPerSec);
+  constexpr plTime tUpdateRate = plTime::MakeFromMilliseconds(1000 / uiUpdatesPerSec);
 
   const float fUpdateFraction = (GetWorld()->GetClock().GetTimeDiff() / tUpdateRate).AsFloatInSeconds();
 

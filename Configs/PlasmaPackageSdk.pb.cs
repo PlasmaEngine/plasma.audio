@@ -70,6 +70,7 @@ public static class PlasmaPackageSdk
     {
         rules.PublicIncludePaths.Add(Path.Combine(Root, "Code", "Engine"));
         rules.PublicIncludePaths.Add(Path.Combine(Root, "Data", "Base"));
+        rules.PublicIncludePaths.Add(Path.Combine(Root, "Code", "ThirdParty", "PlasmaUI", "Code", "Base"));
         rules.PublicIncludePaths.Add(Path.Combine(Root, "Code", "ThirdParty", "PlasmaUI", "Code", "Core"));
         rules.PublicIncludePaths.Add(Path.Combine(Root, "Code", "EnginePlugins"));
         rules.PublicIncludePaths.Add(Path.Combine(Root, "Code", "EditorPlugins"));
