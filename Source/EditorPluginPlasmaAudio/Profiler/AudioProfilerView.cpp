@@ -1403,7 +1403,7 @@ void plEditorUiAudioProfilerView::Draw()
   }
 
   DrawStatus();
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDrawing);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDrawing, m_Writer);
 }
 
 void plEditorUiAudioProfilerView::DrawHeader()
@@ -2606,7 +2606,7 @@ void plEditorUiAudioProfilerView::DrawGraphs()
       }
 
       if (line.GetCount() > 1)
-        m_Writer.Polyline(line, color, 1.3f);
+        m_Writer.Polyline(plUiPoints(line), color, 1.3f);
     };
 
     m_Writer.PushClip(plot);

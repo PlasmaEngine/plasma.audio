@@ -6,7 +6,6 @@
 #include <EditorPluginPlasmaAudio/EngineUi/AudioEngineUi.h>
 #include <EditorPluginPlasmaAudio/Profiler/AudioProfilerPanel.h>
 #include <EditorUi/FileDialog.h>
-#include <Foundation/Communication/Telemetry.h>
 #include <Foundation/Configuration/CVar.h>
 #include <Foundation/IO/MemoryStream.h>
 #include <Foundation/IO/OSFile.h>
@@ -14,6 +13,7 @@
 #include <GuiFoundation/DocumentWindow/DocumentWindow.h>
 #include <GuiFoundation/EngineUi/ApplicationPanels.h>
 #include <GuiFoundation/UIServices/UIServices.h>
+#include <Telemetry/Telemetry.h>
 #include <ToolsFoundation/Project/ToolsProject.h>
 
 PL_IMPLEMENT_SINGLETON(plAudioProfilerPanel);

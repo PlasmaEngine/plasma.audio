@@ -307,7 +307,7 @@ void plEditorUiAudioPlatformsView::Draw()
   DrawSettings();
   DrawSide();
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDrawingEntry);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDrawingEntry, m_Writer);
 }
 
 void plEditorUiAudioPlatformsView::DrawSettings()
@@ -342,7 +342,7 @@ void plEditorUiAudioPlatformsView::DrawSettings()
     if (m_Config.m_bFollowDefaultDevice)
     {
       const plVec2 tick[] = {plVec2(box.x + 3.5f, box.y + 7.5f), plVec2(box.x + 6.0f, box.y + 10.0f), plVec2(box.x + 10.5f, box.y + 4.5f)};
-      m_Writer.Polyline(tick, Background(), 1.75f);
+      m_Writer.Polyline(plUiPoints(tick), Background(), 1.75f);
     }
     m_Writer.Text(plRectFloat(box.x + 22.0f, GetRowY(s_uiRowSpeakers), 220.0f, ControlHeight), "follow the default device", Foreground(), FontSize - 1);
   }

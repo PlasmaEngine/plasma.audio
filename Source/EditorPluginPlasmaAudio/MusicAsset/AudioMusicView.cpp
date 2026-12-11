@@ -2222,7 +2222,7 @@ void plEditorUiAudioMusicView::Draw()
 
   DrawDrag();
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDrawingEntry);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDrawingEntry, m_Writer);
 }
 
 void plEditorUiAudioMusicView::DrawToolbar()
@@ -2242,7 +2242,7 @@ void plEditorUiAudioMusicView::DrawToolbar()
   {
     const plVec2 c(toolbar.m_Play.x + 14.0f, toolbar.m_Play.y + toolbar.m_Play.height * 0.5f);
     const plVec2 triangle[] = {plVec2(c.x - 4.0f, c.y - 5.0f), plVec2(c.x + 5.0f, c.y), plVec2(c.x - 4.0f, c.y + 5.0f)};
-    m_Writer.Triangles(triangle, m_bAuditioning ? Accent() : (bCanPlay ? Foreground() : Dim()));
+    m_Writer.Triangles(plUiPoints(triangle), m_bAuditioning ? Accent() : (bCanPlay ? Foreground() : Dim()));
   }
 
   plAudioEngineUi::TextButton(m_Writer, toolbar.m_Stop, "     Stop", {}, m_bAuditioning);
@@ -2541,7 +2541,7 @@ void plEditorUiAudioMusicView::DrawLanes(const Layout& layout)
 
       const float fCue = block.m_Rect.x + block.m_Rect.width * uiCue / segment.m_uiBars;
       const plVec2 cue[] = {plVec2(fCue - 4.0f, block.m_Rect.y - 6.0f), plVec2(fCue + 4.0f, block.m_Rect.y - 6.0f), plVec2(fCue, block.m_Rect.y)};
-      m_Writer.Triangles(cue, Warning());
+      m_Writer.Triangles(plUiPoints(cue), Warning());
     }
   }
 
@@ -2720,7 +2720,7 @@ void plEditorUiAudioMusicView::DrawItem(const Item& item)
       if (item.m_bOn)
       {
         const plVec2 check[] = {plVec2(box.x + 3.0f, box.y + 7.0f), plVec2(box.x + 6.0f, box.y + 10.0f), plVec2(box.x + 11.0f, box.y + 4.0f)};
-        m_Writer.Polyline(check, Background(), 2.0f);
+        m_Writer.Polyline(plUiPoints(check), Background(), 2.0f);
       }
 
       m_Writer.Text(plRectFloat(box.x + 22.0f, rect.y, rect.width - 22.0f, rect.height), item.m_sSub, Dim(), FontSize - 2);

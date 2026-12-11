@@ -337,7 +337,7 @@ void plEditorUiAudioAttenuation::Draw()
 
   if (!bValid)
   {
-    m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDrawingEntry);
+    plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDrawingEntry, m_Writer);
     return;
   }
 
@@ -386,7 +386,7 @@ void plEditorUiAudioAttenuation::Draw()
       line.PushBack(plVec2(x, GainToY(desc.GetDistanceGain(XToDistance(x)))));
     }
 
-    m_Writer.Polyline(line, audio, 1.75f);
+    m_Writer.Polyline(plUiPoints(line), audio, 1.75f);
   }
 
   // the min and max distance handles
@@ -432,7 +432,7 @@ void plEditorUiAudioAttenuation::Draw()
     flag.PushBack(plVec2(x - 5.0f, plot.y - 6.0f));
     flag.PushBack(plVec2(x + 5.0f, plot.y - 6.0f));
     flag.PushBack(plVec2(x, plot.y + 2.0f));
-    m_Writer.Triangles(flag, Accent());
+    m_Writer.Triangles(plUiPoints(flag), Accent());
 
     const plStringView sLabel = "listener";
     const float fLabelWidth = MeasureText(sLabel, MinFontSize) + 4.0f;
@@ -455,7 +455,7 @@ void plEditorUiAudioAttenuation::Draw()
     m_Writer.Text(plRectFloat(s_fPad, size.y - 18.0f, size.x - 2.0f * s_fPad, 14.0f), sCaption, Muted(), MinFontSize);
   }
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDrawingEntry);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDrawingEntry, m_Writer);
 }
 
 plString plEditorUiAudioAttenuation::GetToolTipAt(const plVec2& vLogical) const

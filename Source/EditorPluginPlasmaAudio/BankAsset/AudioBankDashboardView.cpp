@@ -115,7 +115,7 @@ namespace
     else
     {
       const plVec2 check[] = {plVec2(box.x + 3.5f, box.y + 7.5f), plVec2(box.x + 6.0f, box.y + 10.0f), plVec2(box.x + 10.5f, box.y + 4.0f)};
-      ref_writer.Polyline(check, Background(), 1.75f);
+      ref_writer.Polyline(plUiPoints(check), Background(), 1.75f);
     }
 
     const float fLabel = MeasureText(sLabel, FontSize - 1);
@@ -289,7 +289,7 @@ void plEditorUiAudioBankDashboard::Draw()
 
   DrawStatusRow(size);
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDrawingEntry);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDrawingEntry, m_Writer);
 }
 
 void plEditorUiAudioBankDashboard::DrawBar(const plVec2& size)
@@ -542,7 +542,7 @@ void plEditorUiAudioBankDashboard::DrawWarnings(const plRectFloat& area)
     {
       const plVec2 c(row.x + 13.0f, row.y + 11.0f);
       const plVec2 triangle[] = {plVec2(c.x, c.y - 5.0f), plVec2(c.x + 5.5f, c.y + 4.5f), plVec2(c.x - 5.5f, c.y + 4.5f)};
-      m_Writer.Triangles(triangle, color);
+      m_Writer.Triangles(plUiPoints(triangle), color);
     }
     else
     {

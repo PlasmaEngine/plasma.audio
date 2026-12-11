@@ -81,7 +81,7 @@ void plEditorUiAudioSectionHeader::OnUiUpdate()
   m_Writer.Clear();
 
   plAudioEngineUi::SectionHeader(m_Writer, plRectFloat(0, 0, size.x, size.y), m_sTitle, m_Color, m_sCount);
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDrawing);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDrawing, m_Writer);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -157,7 +157,7 @@ void plEditorUiAudioStatusRow::OnUiUpdate()
     x += fValue + fLabel + 12.0f;
   }
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDrawing);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDrawing, m_Writer);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -254,7 +254,7 @@ void plEditorUiAudioMessageList::OnUiUpdate()
     y += fRowHeight;
   }
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDrawing);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDrawing, m_Writer);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -322,5 +322,5 @@ void plEditorUiAudioMeter::OnUiUpdate()
     sReadout.SetFormat("{} dB", plArgF(plEditorUiDraw::LinearToDb(m_fPeakHold), 1));
 
   m_Writer.Text(plRectFloat(s_fMeterWidth + 4.0f, 0.0f, s_fReadoutWidth, size.y), sReadout, Muted(), FontSize - 2, plUiTextHAlign::Right, plUiTextVAlign::Center, true);
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDrawing);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDrawing, m_Writer);
 }

@@ -109,7 +109,7 @@ namespace plAudioEngineUi
     const float cx = rect.x + rect.width - 12.0f;
     const float cy = rect.y + rect.height * 0.5f;
     const plVec2 chevron[] = {plVec2(cx - 3.5f, cy - 1.5f), plVec2(cx, cy + 2.0f), plVec2(cx + 3.5f, cy - 1.5f)};
-    ref_writer.Polyline(chevron, bEnabled ? Muted() : Dim(), 1.25f);
+    ref_writer.Polyline(plUiPoints(chevron), bEnabled ? Muted() : Dim(), 1.25f);
   }
 
   void Slider(plUiDrawListWriter& ref_writer, const plRectFloat& rect, float fFraction, bool bEnabled, bool bActive)
@@ -193,7 +193,7 @@ namespace plAudioEngineUi
     const float x1 = rect.x + rect.width - 0.5f;
     const float y1 = rect.y + rect.height - 0.5f;
     const plVec2 points[] = {plVec2(x0, y0), plVec2(x1, y0), plVec2(x1, y1), plVec2(x0, y1), plVec2(x0, y0)};
-    ref_writer.Polyline(points, color, 1.0f, fDash, fGap);
+    ref_writer.Polyline(plUiPoints(points), color, 1.0f, fDash, fGap);
   }
 
   void DotText(plUiDrawListWriter& ref_writer, const plRectFloat& rect, plStringView sText, const plColorGammaUB& dotColor, const plColorGammaUB& textColor, plUInt32 uiFontSize)

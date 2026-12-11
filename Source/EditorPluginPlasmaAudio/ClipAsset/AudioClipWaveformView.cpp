@@ -381,7 +381,7 @@ void plEditorUiAudioClipWaveform::Draw()
     }
 
     if (!bars.IsEmpty())
-      m_Writer.Triangles(bars, plAudioEngineUi::AudioColor());
+      m_Writer.Triangles(plUiPoints(bars), plAudioEngineUi::AudioColor());
 
     // loop markers: grey lines with flags pointing inwards
     if (bHasLoop)
@@ -393,7 +393,7 @@ void plEditorUiAudioClipWaveform::Draw()
         m_Writer.Rect(plRectFloat(x - 1.0f, fCanvasTop, 2.0f, fCanvasBottom - fCanvasTop), Muted());
 
         const plVec2 flag[] = {plVec2(x, fCanvasTop), plVec2(x + 8.0f * fDir, fCanvasTop), plVec2(x + 8.0f * fDir, fCanvasTop + 6.0f), plVec2(x, fCanvasTop), plVec2(x + 8.0f * fDir, fCanvasTop + 6.0f), plVec2(x, fCanvasTop + 10.0f)};
-        m_Writer.Triangles(flag, Muted());
+        m_Writer.Triangles(plUiPoints(flag), Muted());
       }
     }
 
@@ -412,7 +412,7 @@ void plEditorUiAudioClipWaveform::Draw()
 
   DrawStats();
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sWaveEntry);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sWaveEntry, m_Writer);
 }
 
 void plEditorUiAudioClipWaveform::DrawStats()

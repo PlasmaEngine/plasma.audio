@@ -159,7 +159,7 @@ void plEditorUiAudioMixerStrips::Draw()
     plAudioEngineUi::Icon(m_Writer, plRectFloat(size.x * 0.5f - 11.0f, cy - 46.0f, 22.0f, 22.0f), plAudioEngineUi::IconMixer, Dim());
     m_Writer.Text(plRectFloat(0.0f, cy - 18.0f, size.x, 18.0f), "No buses yet.", Muted(), FontSize, plUiTextHAlign::Center);
     m_Writer.Text(plRectFloat(0.0f, cy, size.x, 18.0f), "Use '+ Bus' to create the mixer - the first bus is the Master bus.", Dim(), FontSize - 1, plUiTextHAlign::Center);
-    m_Writer.Publish(GetSurface()->GetBlackboard(), s_sStripsEntry);
+    plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sStripsEntry, m_Writer);
     return;
   }
 
@@ -204,7 +204,7 @@ void plEditorUiAudioMixerStrips::Draw()
     x += s_fStripWidth + s_fStripGap;
   }
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sStripsEntry);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sStripsEntry, m_Writer);
 }
 
 void plEditorUiAudioMixerStrips::DrawStrip(const plRectFloat& rect, const plDocumentObject* pObject, plUInt32 uiBusIndex, bool bVca, bool bMaster, bool bSelected)

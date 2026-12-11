@@ -687,7 +687,7 @@ void plEditorUiAudioEventTimeline::Draw()
 
     DrawParameterRuler(canvas, parameter);
 
-    m_Writer.Publish(GetSurface()->GetBlackboard(), s_sCanvasEntry);
+    plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sCanvasEntry, m_Writer);
     return;
   }
 
@@ -757,7 +757,7 @@ void plEditorUiAudioEventTimeline::Draw()
     cursorMark.PushBack(plVec2(fCursorX - 5.0f, canvas.y + s_fRuler - 8.0f));
     cursorMark.PushBack(plVec2(fCursorX + 5.0f, canvas.y + s_fRuler - 8.0f));
     cursorMark.PushBack(plVec2(fCursorX, canvas.y + s_fRuler));
-    m_Writer.Triangles(cursorMark, Muted());
+    m_Writer.Triangles(plUiPoints(cursorMark), Muted());
 
     if (m_bPlaying)
     {
@@ -770,7 +770,7 @@ void plEditorUiAudioEventTimeline::Draw()
       playMark.PushBack(plVec2(fPlayX - 5.0f, canvas.y));
       playMark.PushBack(plVec2(fPlayX + 6.0f, canvas.y));
       playMark.PushBack(plVec2(fPlayX + 0.5f, canvas.y + 7.0f));
-      m_Writer.Triangles(playMark, playColor);
+      m_Writer.Triangles(plUiPoints(playMark), playColor);
 
       if (m_bHolding)
       {
@@ -783,7 +783,7 @@ void plEditorUiAudioEventTimeline::Draw()
   }
   m_Writer.PopClip();
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sCanvasEntry);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sCanvasEntry, m_Writer);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -901,7 +901,7 @@ void plEditorUiAudioEventTimeline::DrawParameterRuler(const plRectFloat& canvas,
     mark.PushBack(plVec2(fLineX - 6.0f, canvas.y));
     mark.PushBack(plVec2(fLineX + 6.0f, canvas.y));
     mark.PushBack(plVec2(fLineX, canvas.y + 9.0f));
-    m_Writer.Triangles(mark, Accent());
+    m_Writer.Triangles(plUiPoints(mark), Accent());
 
     plStringBuilder sValue;
     sValue.SetFormat("{} = {}", sName, plArgF(fValue, 2));
@@ -989,7 +989,7 @@ void plEditorUiAudioEventTimeline::DrawParameterTrack(const plDocumentObject* pI
       shape.PushBack(plVec2(x0, fBottom));
       shape.PushBack(plVec2(x2, fTop));
       shape.PushBack(plVec2(x3, fBottom));
-      m_Writer.Triangles(shape, plAudioEngineUi::Mix(background, trackColor, bLit ? 0.32f : (bAudible ? 0.14f : 0.06f)));
+      m_Writer.Triangles(plUiPoints(shape), plAudioEngineUi::Mix(background, trackColor, bLit ? 0.32f : (bAudible ? 0.14f : 0.06f)));
 
       const plColorGammaUB edge = bLit ? trackColor : (bAudible ? plAudioEngineUi::Mix(background, trackColor, 0.6f) : Border());
       m_Writer.Line(plVec2(x0, fBottom), plVec2(x1, fTop), edge, bLit ? 1.5f : 1.0f);
@@ -1295,7 +1295,7 @@ void plEditorUiAudioEventTimeline::DrawTrack(const plDocumentObject* pInstrument
         }
 
         if (!bars.IsEmpty())
-          m_Writer.Triangles(bars, plAudioEngineUi::Mix(background, trackColor, fStrength));
+          m_Writer.Triangles(plUiPoints(bars), plAudioEngineUi::Mix(background, trackColor, fStrength));
       }
       else
       {
@@ -1562,7 +1562,7 @@ void plEditorUiAudioEventTimeline::DrawMarkerLane(const plRectFloat& canvas, con
     flag.PushBack(plVec2(x - 5.0f, lane.y + 4.0f));
     flag.PushBack(plVec2(x + 5.0f, lane.y + 4.0f));
     flag.PushBack(plVec2(x, lane.y + 12.0f));
-    m_Writer.Triangles(flag, bSelected ? Foreground() : markerColor);
+    m_Writer.Triangles(plUiPoints(flag), bSelected ? Foreground() : markerColor);
     m_Writer.Rect(plRectFloat(x - 0.5f, lane.y + 12.0f, 1.0f, lane.height - 13.0f), plAudioEngineUi::WithAlpha(markerColor, 140));
 
     plStringBuilder sName = pMarker->GetTypeAccessor().GetValue("Name").ConvertTo<plString>();
@@ -1593,7 +1593,7 @@ void plEditorUiAudioEventTimeline::DrawMarkerLane(const plRectFloat& canvas, con
     diamond.PushBack(plVec2(x, cy - 7.0f));
     diamond.PushBack(plVec2(x, cy + 7.0f));
     diamond.PushBack(plVec2(x - 6.0f, cy));
-    m_Writer.Triangles(diamond, bSelected ? Foreground() : Accent());
+    m_Writer.Triangles(plUiPoints(diamond), bSelected ? Foreground() : Accent());
     m_Writer.Text(plRectFloat(x + 8.0f, lane.y, 60.0f, lane.height), "sustain", bSelected ? Foreground() : Accent(), FontSize - 2);
 
     Hit& hit = m_Hits.ExpandAndGetRef();

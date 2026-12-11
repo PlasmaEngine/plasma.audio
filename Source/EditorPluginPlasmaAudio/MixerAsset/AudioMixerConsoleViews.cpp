@@ -186,7 +186,7 @@ void plEditorUiAudioMixerSnapshotRail::Draw()
   if (snapshots.IsEmpty())
   {
     m_Writer.Text(plRectFloat(s_fPad, s_fRailHeader, size.x - 2.0f * s_fPad, s_fRailRow), "No snapshots - '+ Snapshot' adds one.", Dim(), FontSize - 1);
-    m_Writer.Publish(GetSurface()->GetBlackboard(), s_sRailEntry);
+    plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sRailEntry, m_Writer);
     return;
   }
 
@@ -279,7 +279,7 @@ void plEditorUiAudioMixerSnapshotRail::Draw()
   }
 
   m_Writer.PopClip();
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sRailEntry);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sRailEntry, m_Writer);
 }
 
 void plEditorUiAudioMixerSnapshotRail::OnPointer(const plEditorUiPointerEvent& e)
@@ -539,7 +539,7 @@ void plEditorUiAudioMixerInsertEditor::Draw()
     DrawEffect(pBus, pEffect, size.x);
   }
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sInsertEntry);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sInsertEntry, m_Writer);
 }
 
 void plEditorUiAudioMixerInsertEditor::DrawBus(const plDocumentObject* pBus, float fWidth)
@@ -583,7 +583,7 @@ void plEditorUiAudioMixerInsertEditor::DrawCurve(const plRectFloat& rect, plAudi
     points.PushBack(plVec2(rect.x + fT * rect.width, rect.y + rect.height * 0.5f - fGain / 12.0f * (rect.height * 0.5f - 6.0f)));
   }
 
-  m_Writer.Polyline(points, plAudioEngineUi::AudioColor(), 1.6f);
+  m_Writer.Polyline(plUiPoints(points), plAudioEngineUi::AudioColor(), 1.6f);
   m_Writer.Text(plRectFloat(rect.x + 4.0f, rect.y + rect.height - 14.0f, 60.0f, 12.0f), "20 Hz", Dim(), MinFontSize);
   m_Writer.Text(plRectFloat(rect.x + rect.width - 64.0f, rect.y + rect.height - 14.0f, 60.0f, 12.0f), "20 kHz", Dim(), MinFontSize, plUiTextHAlign::Right);
   m_Writer.Text(plRectFloat(rect.x + 4.0f, rect.y + 2.0f, 40.0f, 12.0f), "+12", Dim(), MinFontSize);

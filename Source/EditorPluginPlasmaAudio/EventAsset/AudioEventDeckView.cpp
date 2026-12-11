@@ -422,7 +422,7 @@ void plEditorUiAudioEventDeck::Draw()
   m_Writer.Rect(plRectFloat(fSplit, 0.0f, 1.0f, size.y), plEditorUi::Line());
   m_Writer.Rect(plRectFloat(0.0f, size.y - 1.0f, size.x, 1.0f), plEditorUi::Line());
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDeckEntry);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDeckEntry, m_Writer);
 }
 
 void plEditorUiAudioEventDeck::DrawInstrumentColumn(float fWidth)
@@ -1098,7 +1098,7 @@ void plEditorUiAudioEventAutomation::Draw()
     for (const CurvePoint& point : points)
       line.PushBack(ToView(point.m_fX, point.m_fY));
 
-    m_Writer.Polyline(line, audio, 2.0f);
+    m_Writer.Polyline(plUiPoints(line), audio, 2.0f);
 
     for (plUInt32 i = 0; i < points.GetCount(); ++i)
     {
@@ -1117,7 +1117,7 @@ void plEditorUiAudioEventAutomation::Draw()
   const float fButton = plAudioEngineUi::TextButtonWidth("automate property...", true);
   plAudioEngineUi::TextButton(m_Writer, plRectFloat(s_fPad, s_fCurveTop + s_fCurveHeight + 8.0f, fButton, ControlHeight), "automate property...", IconPath(Icon::Add));
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sAutomationEntry);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sAutomationEntry, m_Writer);
 }
 
 plString plEditorUiAudioEventAutomation::GetToolTipAt(const plVec2& vLogical) const

@@ -267,7 +267,7 @@ void plEditorUiAudioHrtfSet::Draw()
       m_Writer.Text(plRectFloat(s_fPad, s_fInfoTop, size.x - 2.0f * s_fPad, 20.0f), "The SOFA file could not be imported:", Foreground(), FontSize - 1);
       m_Writer.Text(plRectFloat(s_fPad, s_fInfoTop + 20.0f, size.x - 2.0f * s_fPad, 20.0f), m_sProblem, plColorGammaUB(255, 120, 110), FontSize - 1);
     }
-    m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDrawingEntry);
+    plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDrawingEntry, m_Writer);
     return;
   }
 
@@ -346,7 +346,7 @@ void plEditorUiAudioHrtfSet::Draw()
       {
         line.PushBack(plVec2(irRect.x + irRect.width * i / plMath::Max(1u, uiLength - 1), fMid - pIr[i] / fPeak * irRect.height * 0.45f));
       }
-      m_Writer.Polyline(line, uiEar == 0 ? leftColor : rightColor, 1.25f);
+      m_Writer.Polyline(plUiPoints(line), uiEar == 0 ? leftColor : rightColor, 1.25f);
     }
 
     m_Writer.Text(plRectFloat(irRect.x, irRect.y + irRect.height + 4.0f, irRect.width, 12.0f), "Responses (minimum phase): left, right", Dim(), MinFontSize, plUiTextHAlign::Left, plUiTextVAlign::Center, true);
@@ -387,7 +387,7 @@ void plEditorUiAudioHrtfSet::Draw()
         const float fDb = plMath::Clamp(db[uiEar][k] - fMaxDb, s_fFloorDb, 0.0f);
         line.PushBack(plVec2(magRect.x + magRect.width * k / (s_uiMagnitudeBins - 1), magRect.y + fDb / s_fFloorDb * magRect.height));
       }
-      m_Writer.Polyline(line, uiEar == 0 ? leftColor : rightColor, 1.25f);
+      m_Writer.Polyline(plUiPoints(line), uiEar == 0 ? leftColor : rightColor, 1.25f);
     }
 
     plStringBuilder sAxis;
@@ -395,5 +395,5 @@ void plEditorUiAudioHrtfSet::Draw()
     m_Writer.Text(plRectFloat(magRect.x, magRect.y + magRect.height + 4.0f, magRect.width, 12.0f), sAxis, Dim(), MinFontSize, plUiTextHAlign::Left, plUiTextVAlign::Center, true);
   }
 
-  m_Writer.Publish(GetSurface()->GetBlackboard(), s_sDrawingEntry);
+  plUiPublishDrawList(GetSurface()->GetBlackboard(), s_sDrawingEntry, m_Writer);
 }
