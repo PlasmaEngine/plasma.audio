@@ -4,7 +4,7 @@
 #include <Core/World/ComponentManager.h>
 #include <PlasmaAudioPlugin/PlasmaAudioPluginDLL.h>
 
-class plMiniAudioListenerComponentManager : public plComponentManager<class plMiniAudioListenerComponent, plBlockStorageType::Compact>
+class plMiniAudioListenerComponentManager : public plComponentManager<class plMiniAudioListenerComponent>
 {
 public:
   plMiniAudioListenerComponentManager(plWorld* pWorld);

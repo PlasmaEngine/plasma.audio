@@ -7,7 +7,7 @@
 
 using plMiniAudioSoundResourceHandle = plTypedResourceHandle<class plMiniAudioSoundResource>;
 
-class plMiniAudioSoundComponentManager : public plComponentManager<class plMiniAudioSoundComponent, plBlockStorageType::FreeList>
+class plMiniAudioSoundComponentManager : public plComponentManager<class plMiniAudioSoundComponent>
 {
 public:
   plMiniAudioSoundComponentManager(plWorld* pWorld);
