@@ -72,10 +72,14 @@ plPlasmaAudioMiddleware::plPlasmaAudioMiddleware()
 {
   // the PCM stream interface is registered on its own, so consumers find it only when this middleware has it
   plSingletonRegistry::Register<plAudioPcmStreamProvider>(this);
+
+  // the same for per-band occlusion: the audio translation layer sends the whole path here instead of two scalars
+  plSingletonRegistry::Register<plAudioAcousticPathReceiver>(this);
 }
 
 plPlasmaAudioMiddleware::~plPlasmaAudioMiddleware()
 {
+  plSingletonRegistry::Unregister<plAudioAcousticPathReceiver>();
   plSingletonRegistry::Unregister<plAudioPcmStreamProvider>();
 }
 
@@ -808,6 +812,22 @@ plResult plPlasmaAudioMiddleware::SetObstructionAndOcclusion(plAudioSystemEntity
   // (per-voice low-pass for occlusion, direct-gain reduction for obstruction)
   pEntity->m_fTargetObstruction = plMath::Clamp(fObstruction, 0.0f, 1.0f);
   pEntity->m_fTargetOcclusion = plMath::Clamp(fOcclusion, 0.0f, 1.0f);
+  return PL_SUCCESS;
+}
+
+plResult plPlasmaAudioMiddleware::SetAcousticPath(plAudioSystemEntityData* pEntityData, const plAudioAcousticPath& path)
+{
+  auto* pEntity = plDynamicCast<plPlasmaAudioEntityData*>(pEntityData);
+  if (pEntity == nullptr)
+    return PL_FAILURE;
+
+  // playing instances move their filters toward the path on their next update; the filters themselves smooth the change
+  pEntity->m_AcousticPath = path;
+  pEntity->m_bHasAcousticPath = true;
+
+  // the scalars follow the path, for the profiler, the debug view and the built-in parameters
+  pEntity->m_fTargetObstruction = plMath::Clamp(path.m_fObstruction, 0.0f, 1.0f);
+  pEntity->m_fTargetOcclusion = plMath::Clamp(path.m_fOcclusion, 0.0f, 1.0f);
   return PL_SUCCESS;
 }
 

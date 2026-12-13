@@ -1,5 +1,6 @@
 #include <EditorPluginPlasmaAudio/EditorPluginPlasmaAudioPCH.h>
 
+#include <AudioSystem/Acoustics/AcousticPath.h>
 #include <EditorPluginPlasmaAudio/EngineUi/AudioEngineUi.h>
 #include <EditorPluginPlasmaAudio/Profiler/AudioProfilerView.h>
 #include <EditorUi/Drawings.h>
@@ -58,7 +59,8 @@ namespace
     "Clip load waits, device recovery, mixer, bank and language changes",
   };
 
-  constexpr const char* s_szDetailNames[] = {"Owner", "Entity id", "State", "Stop reason", "Priority", "Audibility", "Volume", "Distance", "Occlusion", "Bus", "Codec", "Age"};
+  constexpr const char* s_szDetailNames[] = {"Owner", "Entity id", "State", "Stop reason", "Priority", "Audibility", "Volume", "Distance", "Occlusion", "Bus", "Codec", "Age", "Obstruction", "Path",
+    "Acoustic bands", "Direct bands"};
 
   /// The voice table's columns; a width of 0 takes the remaining space.
   constexpr const char* s_szVoiceColumns[] = {"Event", "Owner", "State", "Prio", "Audibility", "Volume", "Dist", "3D", "Bus", "Codec"};
@@ -282,6 +284,39 @@ namespace
       sCodec.Append(" compressed");
 
     return sCodec;
+  }
+
+  /// How the voice's computed acoustic path was found; "-" when the entity has none (legacy scalars or no occlusion).
+  plString PathText(const plAudioVoiceSnapshotEntry& voice)
+  {
+    if (!voice.m_bAcousticPath)
+      return "-";
+
+    const plUInt32 uiFlags = voice.m_uiPathFlags;
+    plStringBuilder sPath;
+    if (uiFlags & plAudioAcousticPathFlags::LineClear)
+      sPath = "clear";
+    else if (uiFlags & plAudioAcousticPathFlags::PortalPath)
+      sPath = "via portal";
+    else if (uiFlags & plAudioAcousticPathFlags::EdgePath)
+      sPath = "round edge";
+    else if (uiFlags & plAudioAcousticPathFlags::NoWayRound)
+      sPath = "no way round";
+    else
+      sPath = "blocked";
+
+    if (uiFlags & plAudioAcousticPathFlags::OutOfRange)
+      sPath.Append(" \xC2\xB7 out of range");
+
+    return sPath;
+  }
+
+  /// Three band gains in dB as "low / mid / high".
+  plString BandText(const float* pBandDb)
+  {
+    plStringBuilder sBands;
+    sBands.SetFormat("{} / {} / {} dB", plArgF(pBandDb[0], 1), plArgF(pBandDb[1], 1), plArgF(pBandDb[2], 1));
+    return sBands;
   }
 
   /// The event's file name without extension when the name is a path, else the name as it is.
@@ -1829,6 +1864,10 @@ void plEditorUiAudioProfilerView::DrawVoiceDetails(const plRectFloat& details)
   values[9] = voice.m_sBus;
   values[10] = CodecText(voice);
   values[11].SetFormat("{} s", plArgF(voice.m_fAge, 2));
+  values[12].SetFormat("{}", plArgF(voice.m_fObstruction, 2));
+  values[13] = PathText(voice);
+  values[14] = voice.m_bAcousticPath ? BandText(voice.m_fAcousticDb) : plString("-");
+  values[15] = voice.m_bAcousticPath ? BandText(voice.m_fDirectDb) : plString("-");
 
   float y = fButtonY + ControlHeight + 6.0f;
   for (plUInt32 i = 0; i < PL_ARRAY_SIZE(s_szDetailNames); ++i)

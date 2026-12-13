@@ -19,7 +19,7 @@
 
 class plMiniAudioSingleton;
 
-class PL_PLASMAAUDIOPLUGIN_DLL plPlasmaAudioMiddleware final : public plAudioMiddleware, public plAudioPcmStreamProvider
+class PL_PLASMAAUDIOPLUGIN_DLL plPlasmaAudioMiddleware final : public plAudioMiddleware, public plAudioPcmStreamProvider, public plAudioAcousticPathReceiver
 {
   PL_DECLARE_SINGLETON_OF_INTERFACE(plPlasmaAudioMiddleware, plAudioMiddleware);
 
@@ -47,6 +47,7 @@ public:
   plResult ResetRtpc(plAudioSystemEntityData* pEntityData, const plAudioSystemRtpcData* pRtpcData) override;
   plResult SetSwitchState(plAudioSystemEntityData* pEntityData, const plAudioSystemSwitchStateData* pSwitchStateData) override;
   plResult SetObstructionAndOcclusion(plAudioSystemEntityData* pEntityData, float fObstruction, float fOcclusion) override;
+  plResult SetAcousticPath(plAudioSystemEntityData* pEntityData, const plAudioAcousticPath& path) override;
   plResult SetEnvironmentAmount(plAudioSystemEntityData* pEntityData, const plAudioSystemEnvironmentData* pEnvironmentData, float fAmount) override;
   plResult AddListener(plAudioSystemListenerData* pListenerData, const char* szListenerName, bool bIsDefault) override;
   plResult ResetListener(plAudioSystemListenerData* pListenerData) override;

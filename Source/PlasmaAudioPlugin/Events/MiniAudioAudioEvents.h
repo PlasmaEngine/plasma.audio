@@ -12,6 +12,7 @@
 #include <Foundation/Threading/AtomicInteger.h>
 #include <Foundation/Threading/Mutex.h>
 #include <PlasmaAudioPlugin/Events/AudioVoiceManager.h>
+#include <PlasmaAudioPlugin/Mixer/MiniAudioAcousticFilterNode.h>
 #include <PlasmaAudioPlugin/Mixer/MiniAudioDspNodes.h>
 #include <PlasmaAudioPlugin/Music/AudioMusicPlayer.h>
 #include <PlasmaAudioPlugin/PlasmaAudioPluginDLL.h>
@@ -418,6 +419,8 @@ private:
     plMaVoiceDataSource m_Source = {};       ///< feeds m_Sound from m_pInner
     ma_sound m_Sound = {};
     plMaFilterNode m_OcclusionFilter;        ///< low pass, initialized with the engine's allocation callbacks while m_bOcclusionLpfValid
+    plMaAcousticFilterNode m_AcousticFilter; ///< computed occlusion on the whole sound, before the sends; valid while m_bAcousticFilterValid
+    plMaAcousticFilterNode m_DirectFilter;   ///< computed obstruction on the dry branch only (splitter output 0); valid while m_bDirectFilterValid
     ma_splitter_node m_EnvSplitter = {};     ///< initialized with the engine's allocation callbacks while m_bEnvSplitterValid
     ma_sound_group* m_EnvAux[MaxEnvironmentSends] = {}; ///< aux bus each wet output (splitter output 1 + i) is attached to; null while unattached
     ma_node* m_pSpatializerNode = nullptr;              ///< the active spatializer's node after the sound, or null (miniaudio pans)
@@ -446,6 +449,8 @@ private:
     bool m_bSourceValid = false;
     bool m_bSoundValid = false;          ///< m_Sound is initialized (it may not have started)
     bool m_bOcclusionLpfValid = false;
+    bool m_bAcousticFilterValid = false;
+    bool m_bDirectFilterValid = false;
     bool m_bEnvSplitterValid = false;
     /// virtual, but the decoding chain still plays its fade-out; Update tears it down at m_uiTeardownFrame
     bool m_bTeardownPending = false;
@@ -604,6 +609,26 @@ private:
 
   /// \brief The low-pass cutoff of the voices: the lower of the occlusion's and the filter automations'.
   float GetOcclusionCutoff() const;
+
+  /// \brief The band gains in dB of the voices' acoustic filter (occlusion, whole sound) and direct filter (obstruction
+  /// and diffraction, dry only) for the entity's computed path, with the event's response and scale. All 0 when the
+  /// entity has no path or the event takes parameters only.
+  void GetAcousticFilterDb(float* out_pAcousticDb, float* out_pDirectDb) const;
+
+  /// \brief The mid-band gain of both filters together, for the audibility (1 without a computed path).
+  float GetAcousticAudibilityGain() const;
+
+  /// \brief The values of the built-in occlusion parameters (plPlasmaAudioBuiltInParameter), whatever the event's
+  /// occlusion response: Parameters Only events render nothing themselves and read these.
+  void GetOcclusionParameters(float* out_pValues) const;
+
+  /// \brief Where the voices are placed: the apparent position of the computed path while the line is blocked, else
+  /// the entity's position.
+  plVec3 GetPlacementPosition() const;
+
+  /// \brief The event's spread in degrees, widened by the computed path's diffuseness (sound arriving the way round is
+  /// less of a point).
+  float GetEffectiveSpread() const;
   bool IsRegionLooping() const;
 
   /// \brief Converts a timeline duration to engine frames.

@@ -105,6 +105,22 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventSpatialMode
 
 PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioEventSpatialMode);
 
+/// \brief What an event does with the computed occlusion and obstruction of its entity (version 14).
+struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventOcclusionResponse
+{
+  using StorageType = plUInt8;
+
+  enum Enum : StorageType
+  {
+    Automatic = 0,      ///< the acoustic and direct filters render the path
+    ParametersOnly = 1, ///< no filters: the event's graph or automation reads the Occlusion and Obstruction parameters
+
+    Default = Automatic
+  };
+};
+
+PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioEventOcclusionResponse);
+
 /// \brief One entry of an instrument playlist.
 ///
 /// An entry plays the nested event m_sEvent when set, else the audio clip m_sClip when set, otherwise the embedded sample
@@ -294,6 +310,12 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventDesc
   /// \brief What full occlusion does: the low-pass cutoff it sweeps down to and the volume change.
   float m_fOcclusionCutoffHz = 250.0f;
   float m_fOcclusionVolumeDb = -6.0f;
+
+  /// \brief Computed occlusion (version 14): whether the filters render it, and a scale on its losses in dB (0..2; 0
+  /// ignores the walls, 2 doubles every loss). The two settings above stay for middlewares and engines that only send
+  /// the legacy occlusion amount.
+  plAudioEventOcclusionResponse::Enum m_eOcclusionResponse = plAudioEventOcclusionResponse::Default;
+  float m_fOcclusionScale = 1.0f;
 
   /// \brief The distance gain of a spatialized event (1 for a 2D one): 1 up to the min distance, then the attenuation
   /// curve, which also fades to silence over the last 15 % before the max distance (no hard cut).

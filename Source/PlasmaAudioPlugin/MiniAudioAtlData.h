@@ -1,5 +1,6 @@
 #pragma once
 
+#include <AudioSystem/Acoustics/AcousticPath.h>
 #include <AudioSystem/Core/AudioSystemData.h>
 #include <PlasmaAudioPlugin/PlasmaAudioPluginDLL.h>
 
@@ -13,6 +14,25 @@ namespace plPlasmaAudioReservedParameter
   /// \brief Pitch multiplier of the entity (default 1).
   constexpr const char* Pitch = "PlasmaAudio.Pitch";
 } // namespace plPlasmaAudioReservedParameter
+
+/// \brief Event parameters the event system fills itself when an event declares them, like Distance.
+namespace plPlasmaAudioBuiltInParameter
+{
+  /// \brief From the entity's computed path (PLASM-117), each 0..1: Occlusion and Obstruction (1 - the mean gain of the
+  /// whole and of the dry sound), Transmission (the mid-band gain of the whole sound) and Portal (1 while the way round
+  /// goes through an Audio Portal). Without a path, Occlusion and Obstruction are the legacy amounts, Transmission 1 and
+  /// Portal 0.
+  enum OcclusionParameter : plUInt32
+  {
+    Occlusion = 0,
+    Obstruction,
+    Transmission,
+    Portal,
+    OcclusionCount
+  };
+
+  constexpr const char* OcclusionNames[OcclusionCount] = {"Occlusion", "Obstruction", "Transmission", "Portal"};
+} // namespace plPlasmaAudioBuiltInParameter
 
 class PL_PLASMAAUDIOPLUGIN_DLL plPlasmaAudioEntityData final : public plAudioSystemEntityData
 {
@@ -35,6 +55,11 @@ public:
   float m_fTargetOcclusion = 0.0f;
   float m_fCurrentObstruction = 0.0f;
   float m_fCurrentOcclusion = 0.0f;
+
+  /// \brief The computed path from the engine's acoustics (plAudioAcousticPathReceiver), open until the first arrives.
+  /// Once an entity has one, its filters render it and the scalars above only feed the profiler and the parameters.
+  plAudioAcousticPath m_AcousticPath;
+  bool m_bHasAcousticPath = false;
 
   // multipliers set through the reserved event parameters (plPlasmaAudioReservedParameter)
   float m_fVolumeMultiplier = 1.0f;

@@ -154,6 +154,7 @@ void plAudioOrbitTest::Update(ma_engine* pEngine, bool bEnabled, plTime delta)
   {
     plAudioSpatialVoiceState state;
     state.m_vEmitterPosition = vEmitter;
+    state.m_vApparentPosition = vEmitter;
     state.m_vListenerPosition = vListener;
     state.m_vListenerForward = vForward;
     state.m_vListenerUp = vUp;

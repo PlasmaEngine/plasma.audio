@@ -145,6 +145,8 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventAssetProperties, 2, plRTTIDefaultAll
     PL_MEMBER_PROPERTY("DopplerFactor", m_fDopplerFactor)->AddAttributes(new plClampValueAttribute(0.0f, 10.0f)),
     PL_MEMBER_PROPERTY("OcclusionCutoff", m_fOcclusionCutoff)->AddAttributes(new plGroupAttribute("Occlusion"), new plDefaultValueAttribute(250.0f), new plClampValueAttribute(20.0f, 22000.0f), new plSuffixAttribute(" Hz")),
     PL_MEMBER_PROPERTY("OcclusionVolume", m_fOcclusionVolumeDb)->AddAttributes(new plDefaultValueAttribute(-6.0f), new plClampValueAttribute(-60.0f, 0.0f), new plSuffixAttribute(" dB")),
+    PL_ENUM_MEMBER_PROPERTY("OcclusionResponse", plAudioEventOcclusionResponse, m_eOcclusionResponse),
+    PL_MEMBER_PROPERTY("OcclusionScale", m_fOcclusionScale)->AddAttributes(new plDefaultValueAttribute(1.0f), new plClampValueAttribute(0.0f, 2.0f)),
     // the arrays are edited through the Event Timeline window (timeline, tab strip, deck);
     // they are hidden in property grids via PropertyMetaStateEventHandler
     PL_ARRAY_MEMBER_PROPERTY("Instruments", m_Instruments),
@@ -236,6 +238,8 @@ void plAudioEventAssetProperties::PropertyMetaStateEventHandler(plPropertyMetaSt
     Show("DopplerFactor", bSpatialize);
     Show("OcclusionCutoff", bSpatialize);
     Show("OcclusionVolume", bSpatialize);
+    Show("OcclusionResponse", bSpatialize);
+    Show("OcclusionScale", bSpatialize);
 
     // these arrays are edited through the Audio Event window (instrument dropdown, tab strip,
     // playlist panel) — showing them in the grid duplicates the whole document into the macros dock
@@ -606,6 +610,8 @@ plStatus plAudioEventAssetDocument::BuildEventDesc(plAudioEventDesc& out_desc) c
   desc.m_fDopplerFactor = pProp->m_fDopplerFactor;
   desc.m_fOcclusionCutoffHz = pProp->m_fOcclusionCutoff;
   desc.m_fOcclusionVolumeDb = pProp->m_fOcclusionVolumeDb;
+  desc.m_eOcclusionResponse = pProp->m_eOcclusionResponse;
+  desc.m_fOcclusionScale = plMath::Clamp(pProp->m_fOcclusionScale, 0.0f, 2.0f);
 
   // parameters
   for (const auto& parameter : pProp->m_Parameters)

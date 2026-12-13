@@ -79,6 +79,15 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioVoiceSnapshotEntry
 
   /// The instance's parameter values (at most MaxParameters), in the order of the event's parameters.
   plHybridArray<plAudioVoiceParameterSnapshotEntry, 2> m_Parameters;
+
+  /// \name Computed occlusion (version 6)
+  ///@{
+  bool m_bAcousticPath = false;  ///< the entity has a computed path; without one the rest stays 0
+  plUInt32 m_uiPathFlags = 0;    ///< plAudioAcousticPathFlags: how the path was found
+  float m_fObstruction = 0.0f;   ///< 0..1
+  float m_fAcousticDb[3] = {};   ///< the acoustic filter's band gains (whole sound), dB
+  float m_fDirectDb[3] = {};     ///< the direct filter's band gains (dry only), dB
+  ///@}
 };
 
 /// \brief A voice that ended shortly before the snapshot, with its last values.
@@ -205,7 +214,7 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventLogSnapshotEntry
 /// Version 5 adds the voices' spatializer tier and the headphone section; older data reads as speakers, no tiers.
 struct PL_PLASMAAUDIOPLUGIN_DLL plAudioProfilingSnapshot
 {
-  static constexpr plUInt8 kSnapshotVersion = 5;
+  static constexpr plUInt8 kSnapshotVersion = 6;
 
   /// \brief How long ended voices stay in m_Ended, in seconds.
   static constexpr double EndedWindow = 5.0;

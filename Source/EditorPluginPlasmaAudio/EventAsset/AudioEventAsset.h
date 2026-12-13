@@ -169,6 +169,8 @@ public:
   // occlusion
   float m_fOcclusionCutoff = 250.0f; ///< Hz at full occlusion
   float m_fOcclusionVolumeDb = -6.0f;
+  plEnum<plAudioEventOcclusionResponse> m_eOcclusionResponse; ///< computed occlusion: filters, or parameters only
+  float m_fOcclusionScale = 1.0f;                             ///< scales the computed losses in dB
 
   plDynamicArray<plAudioEventInstrument> m_Instruments;
   plDynamicArray<plAudioEventParameter> m_Parameters;

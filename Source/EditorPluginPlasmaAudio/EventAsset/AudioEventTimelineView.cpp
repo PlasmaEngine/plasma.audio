@@ -12,6 +12,7 @@
 #include <GameUiPlugin/Components/UiCanvasComponent.h>
 #include <MiniAudio/miniaudio.h>
 #include <PlasmaAudioPlugin/Clips/AudioClipDesc.h>
+#include <PlasmaAudioPlugin/MiniAudioAtlData.h>
 #include <ToolsFoundation/Object/ObjectCommandAccessor.h>
 
 namespace
@@ -480,6 +481,18 @@ void plEditorUiAudioEventTimeline::UpdateTabs()
     {
       sName.Append(" (built-in)");
       bHasDistance = true;
+    }
+    else
+    {
+      // declared by name, the runtime fills them from the computed occlusion
+      for (const char* szBuiltIn : plPlasmaAudioBuiltInParameter::OcclusionNames)
+      {
+        if (sName.IsEqual(szBuiltIn))
+        {
+          sName.Append(" (built-in)");
+          break;
+        }
+      }
     }
 
     if (pSelected != nullptr && pSelected->GetGuid() == pParameter->GetGuid())

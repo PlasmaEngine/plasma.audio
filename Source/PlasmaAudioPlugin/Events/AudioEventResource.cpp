@@ -19,7 +19,8 @@
 // version 8: attenuation curve, cone, spread, occlusion settings
 // version 9: seek speeds, automation targets' settings, nested events, markers, sustain points
 // version 10: music
-static constexpr plTypeVersion kAudioEventDescVersion = 13;
+// version 14: computed occlusion response and scale
+static constexpr plTypeVersion kAudioEventDescVersion = 14;
 
 PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioEventResource, 1, plRTTIDefaultAllocator<plAudioEventResource>)
 PL_END_DYNAMIC_REFLECTED_TYPE;
@@ -39,6 +40,10 @@ PL_END_STATIC_REFLECTED_ENUM;
 
 PL_BEGIN_STATIC_REFLECTED_ENUM(plAudioEventSpatialMode, 1)
   PL_ENUM_CONSTANTS(plAudioEventSpatialMode::Auto, plAudioEventSpatialMode::AlwaysHrtf, plAudioEventSpatialMode::PannedOnly)
+PL_END_STATIC_REFLECTED_ENUM;
+
+PL_BEGIN_STATIC_REFLECTED_ENUM(plAudioEventOcclusionResponse, 1)
+  PL_ENUM_CONSTANTS(plAudioEventOcclusionResponse::Automatic, plAudioEventOcclusionResponse::ParametersOnly)
 PL_END_STATIC_REFLECTED_ENUM;
 
 PL_BEGIN_STATIC_REFLECTED_ENUM(plAudioEventVirtualMode, 1)
@@ -280,6 +285,10 @@ plResult plAudioEventDesc::Save(plStreamWriter& inout_stream) const
   // v13: the cone outer low pass
   inout_stream << m_fConeOuterCutoffHz;
 
+  // v14: computed occlusion
+  inout_stream << static_cast<plUInt8>(m_eOcclusionResponse);
+  inout_stream << m_fOcclusionScale;
+
   return PL_SUCCESS;
 }
 
@@ -374,6 +383,8 @@ plResult plAudioEventDesc::Load(plStreamReader& inout_stream)
   m_Music = plAudioMusicDesc();
   m_eSpatialMode = plAudioEventSpatialMode::Auto; // what older events played with
   m_fConeOuterCutoffHz = 22000.0f;
+  m_eOcclusionResponse = plAudioEventOcclusionResponse::Automatic;
+  m_fOcclusionScale = 1.0f;
 
   if (uiVersion < 9)
     return PL_SUCCESS;
@@ -429,6 +440,15 @@ plResult plAudioEventDesc::Load(plStreamReader& inout_stream)
 
   if (uiVersion >= 13)
     inout_stream >> m_fConeOuterCutoffHz;
+
+  if (uiVersion >= 14)
+  {
+    plUInt8 uiResponse = 0;
+    inout_stream >> uiResponse;
+    m_eOcclusionResponse = static_cast<plAudioEventOcclusionResponse::Enum>(plMath::Min<plUInt8>(uiResponse, plAudioEventOcclusionResponse::ParametersOnly));
+    inout_stream >> m_fOcclusionScale;
+    m_fOcclusionScale = plMath::Clamp(m_fOcclusionScale, 0.0f, 2.0f);
+  }
 
   return PL_SUCCESS;
 }
