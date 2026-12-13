@@ -157,12 +157,15 @@ plVec3 plAudioHrtfSpatializer::ToListenerSpace(const plAudioSpatialVoiceState& s
   }
   vUp = vForward.CrossRH(vRight);
 
-  const plVec3 vToEmitter = state.m_vEmitterPosition - state.m_vListenerPosition;
-  out_fDistance = vToEmitter.GetLength();
-  if (out_fDistance < 1e-5f)
+  // the distance is the emitter's; the direction is where it is heard from, the opening of the way round when blocked
+  out_fDistance = (state.m_vEmitterPosition - state.m_vListenerPosition).GetLength();
+
+  const plVec3 vToHeard = state.m_vApparentPosition - state.m_vListenerPosition;
+  const float fHeardDistance = vToHeard.GetLength();
+  if (fHeardDistance < 1e-5f)
     return plVec3(1, 0, 0);
 
-  return plVec3(vToEmitter.Dot(vForward), vToEmitter.Dot(vRight), vToEmitter.Dot(vUp)) / out_fDistance;
+  return plVec3(vToHeard.Dot(vForward), vToHeard.Dot(vRight), vToHeard.Dot(vUp)) / fHeardDistance;
 }
 
 plUInt8 plAudioHrtfSpatializer::ChooseTier(const Slot& slot, plTime now) const

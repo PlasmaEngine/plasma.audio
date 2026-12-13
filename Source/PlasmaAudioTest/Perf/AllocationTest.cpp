@@ -294,10 +294,10 @@ PL_CREATE_SIMPLE_TEST(Perf, Allocation)
       PL_TEST_INT(manager.GetInstanceCount(), 0);
 
       // Instances, their arrays and clip sources come from the manager's pool, codec state and streams are reused.
-      // What remains are the heaps of the voice's miniaudio nodes, which cannot be preallocated: the ma_sound (1) and
-      // the occlusion filter node (1; its filter state lives inline in the voice). The default mixer has no environment
-      // bus, so there is no splitter node.
-      constexpr plUInt64 uiNodeHeapsPerVoice = 2;
+      // What remains are the heaps of the voice's miniaudio nodes, which cannot be preallocated: the ma_sound (1), the
+      // occlusion low-pass node (1; its filter state lives inline in the voice) and the acoustic and direct filter nodes
+      // (2; their state lives inline too). The default mixer has no environment bus, so there is no splitter node.
+      constexpr plUInt64 uiNodeHeapsPerVoice = 4;
       PL_TEST_INT(uiOther, 0);
       PL_TEST_INT(uiMa, uiNodeHeapsPerVoice * uiCycles);
 

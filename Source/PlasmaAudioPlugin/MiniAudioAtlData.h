@@ -1,5 +1,6 @@
 #pragma once
 
+#include <AudioSystem/Acoustics/AcousticPath.h>
 #include <AudioSystem/Core/AudioSystemData.h>
 #include <PlasmaAudioPlugin/PlasmaAudioPluginDLL.h>
 
@@ -35,6 +36,11 @@ public:
   float m_fTargetOcclusion = 0.0f;
   float m_fCurrentObstruction = 0.0f;
   float m_fCurrentOcclusion = 0.0f;
+
+  /// \brief The computed path from the engine's acoustics (plAudioAcousticPathReceiver), open until the first arrives.
+  /// Once an entity has one, its filters render it and the scalars above only feed the profiler and the parameters.
+  plAudioAcousticPath m_AcousticPath;
+  bool m_bHasAcousticPath = false;
 
   // multipliers set through the reserved event parameters (plPlasmaAudioReservedParameter)
   float m_fVolumeMultiplier = 1.0f;

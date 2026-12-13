@@ -14,6 +14,11 @@
 #include <PlasmaAudioPlugin/Profiling/AudioProfilingSnapshot.h>
 #include <PlasmaAudioPlugin/Streaming/AudioStreamService.h>
 
+#include <Foundation/Configuration/CVar.h>
+
+plCVarFloat cvar_PlasmaAudioOcclusionAttackMs("PlasmaAudio.OcclusionAttackMs", 120.0f, plCVarFlags::Default, "Time computed occlusion takes to close 90 % of the way when a sound gets more blocked, in ms");
+plCVarFloat cvar_PlasmaAudioOcclusionReleaseMs("PlasmaAudio.OcclusionReleaseMs", 60.0f, plCVarFlags::Default, "Time computed occlusion takes to open 90 % of the way when a sound gets less blocked, in ms");
+
 // ---------------------------------------------------------------------------------------------
 // plMaVoiceDataSource
 // ---------------------------------------------------------------------------------------------
@@ -616,7 +621,9 @@ float plPlasmaAudioEventInstance::ComputeSpatialGain() const
     return 1.0f;
 
   const auto& desc = m_pResource->GetDescriptor();
-  float fGain = desc.GetOcclusionGain(m_pEntity->m_fCurrentOcclusion);
+
+  // the legacy occlusion amount's volume; a computed path is in the acoustic filter instead
+  float fGain = m_pEntity->m_bHasAcousticPath ? 1.0f : desc.GetOcclusionGain(m_pEntity->m_fCurrentOcclusion);
 
   float fDistance = 0.0f;
   if (GetListenerDistance(fDistance))
@@ -689,9 +696,16 @@ void plPlasmaAudioEventInstance::UpdateSpatializer(Voice& ref_voice) const
   state.m_vEmitterPosition = m_pEntity->m_LastTransform.m_vPosition;
   state.m_vEmitterForward = m_pEntity->m_LastTransform.m_vForward;
   state.m_vListenerPosition = m_vListenerPos;
-  state.m_fSpread = m_pResource->GetDescriptor().m_fSpread;
+  state.m_fSpread = GetEffectiveSpread();
   state.m_fAudibility = m_fAudibility;
   state.m_bAlwaysBestQuality = m_pResource->GetDescriptor().m_eSpatialMode == plAudioEventSpatialMode::AlwaysHrtf;
+  state.m_vApparentPosition = GetPlacementPosition();
+  if (m_pEntity->m_bHasAcousticPath)
+  {
+    state.m_fOcclusion = plMath::Clamp(m_pEntity->m_AcousticPath.m_fOcclusion, 0.0f, 1.0f);
+    state.m_fObstruction = plMath::Clamp(m_pEntity->m_AcousticPath.m_fObstruction, 0.0f, 1.0f);
+    state.m_fDiffuseness = plMath::Clamp(m_pEntity->m_AcousticPath.m_fDiffuseness, 0.0f, 1.0f);
+  }
 
   // the listener miniaudio would spatialize against: the closest one. miniaudio's world up is Plasma's up negated
   // (plMiniAudioSingleton::ApplyListenerSlot), so it is turned back here.
@@ -1162,7 +1176,9 @@ bool plPlasmaAudioEventInstance::ReadGraphProbes(plDynamicArray<float>& out_valu
 
 float plPlasmaAudioEventInstance::GetOcclusionCutoff() const
 {
-  const float fOcclusion = (m_pEntity != nullptr) ? plMath::Clamp(m_pEntity->m_fCurrentOcclusion, 0.0f, 1.0f) : 0.0f;
+  // the legacy occlusion amount sweeps the low pass; a computed path renders through the acoustic filter instead
+  const bool bLegacy = m_pEntity != nullptr && !m_pEntity->m_bHasAcousticPath;
+  const float fOcclusion = bLegacy ? plMath::Clamp(m_pEntity->m_fCurrentOcclusion, 0.0f, 1.0f) : 0.0f;
 
   if (m_pResource == nullptr)
     return 22000.0f;
@@ -1175,6 +1191,95 @@ float plPlasmaAudioEventInstance::GetOcclusionCutoff() const
     fCutoff = plMath::Min(fCutoff, desc.GetConeCutoff(ComputeConeAngle()));
 
   return fCutoff;
+}
+
+namespace
+{
+  /// 0 dB exactly for a gain of 1, so an open path leaves the filters passing the voice through unchanged.
+  float AcousticGainToDb(float fGain)
+  {
+    return plMath::Min(20.0f * plMath::Log10(plMath::Max(fGain, 1e-5f)), 0.0f);
+  }
+} // namespace
+
+void plPlasmaAudioEventInstance::GetAcousticFilterDb(float* out_pAcousticDb, float* out_pDirectDb) const
+{
+  for (plUInt32 b = 0; b < plAudioAcousticBand::Count; ++b)
+  {
+    out_pAcousticDb[b] = 0.0f;
+    out_pDirectDb[b] = 0.0f;
+  }
+
+  if (m_pResource == nullptr || m_pEntity == nullptr || !m_pEntity->m_bHasAcousticPath || m_pEntity->m_bGlobalEntity)
+    return;
+
+  const auto& desc = m_pResource->GetDescriptor();
+  // a 2D event on an occluded entity (a UI-like cue) is not in the world, so walls do not touch it
+  const float fScale = plMath::Clamp(desc.m_fOcclusionScale, 0.0f, 2.0f);
+  if (!desc.m_bSpatialize || desc.m_eOcclusionResponse == plAudioEventOcclusionResponse::ParametersOnly || fScale <= 0.0f)
+    return;
+
+  const plAudioAcousticPath& path = m_pEntity->m_AcousticPath;
+
+  // the share that goes the way round travels further: the distance curve there, relative to the straight line that
+  // the voice volume already has
+  float fDetour = 1.0f;
+  float fDistance = 0.0f;
+  if (path.m_fExtraPathLength > 0.0f && path.m_fDiffuseness > 0.0f && GetListenerDistance(fDistance))
+  {
+    const float fStraight = desc.GetDistanceGain(fDistance);
+    if (fStraight > 0.0001f)
+    {
+      const float fRatio = plMath::Min(desc.GetDistanceGain(fDistance + path.m_fExtraPathLength) / fStraight, 1.0f);
+      const float fShare = plMath::Clamp(path.m_fDiffuseness, 0.0f, 1.0f);
+      fDetour = plMath::Sqrt((1.0f - fShare) + fShare * fRatio * fRatio);
+    }
+  }
+
+  for (plUInt32 b = 0; b < plAudioAcousticBand::Count; ++b)
+  {
+    out_pAcousticDb[b] = fScale * AcousticGainToDb(path.m_fAcousticGain[b]);
+    out_pDirectDb[b] = fScale * AcousticGainToDb(path.m_fDirectGain[b] * fDetour);
+  }
+}
+
+float plPlasmaAudioEventInstance::GetAcousticAudibilityGain() const
+{
+  float fAcousticDb[plAudioAcousticBand::Count];
+  float fDirectDb[plAudioAcousticBand::Count];
+  GetAcousticFilterDb(fAcousticDb, fDirectDb);
+
+  const float fMidDb = fAcousticDb[plAudioAcousticBand::Mid] + fDirectDb[plAudioAcousticBand::Mid];
+  return (fMidDb == 0.0f) ? 1.0f : plMath::Pow(10.0f, fMidDb / 20.0f);
+}
+
+plVec3 plPlasmaAudioEventInstance::GetPlacementPosition() const
+{
+  if (m_pEntity == nullptr)
+    return plVec3::MakeZero();
+
+  // while the line is clear the live position is better than the path's, which is up to a quarter second old
+  const plAudioAcousticPath& path = m_pEntity->m_AcousticPath;
+  const bool bAutomatic = m_pResource != nullptr && m_pResource->GetDescriptor().m_eOcclusionResponse == plAudioEventOcclusionResponse::Automatic;
+  if (bAutomatic && m_pEntity->m_bHasAcousticPath && !m_pEntity->m_bGlobalEntity && !path.HasFlag(plAudioAcousticPathFlags::LineClear) && path.m_vApparentPosition.IsValid())
+    return path.m_vApparentPosition;
+
+  return m_pEntity->m_LastTransform.m_vPosition;
+}
+
+float plPlasmaAudioEventInstance::GetEffectiveSpread() const
+{
+  if (m_pResource == nullptr)
+    return 0.0f;
+
+  const auto& desc = m_pResource->GetDescriptor();
+  float fSpread = desc.m_fSpread;
+
+  // fully diffuse adds half the circle
+  if (m_pEntity != nullptr && m_pEntity->m_bHasAcousticPath && desc.m_eOcclusionResponse == plAudioEventOcclusionResponse::Automatic)
+    fSpread += 180.0f * plMath::Clamp(m_pEntity->m_AcousticPath.m_fDiffuseness, 0.0f, 1.0f);
+
+  return plMath::Clamp(fSpread, 0.0f, 360.0f);
 }
 
 void plPlasmaAudioEventInstance::StartVoice(plUInt32 uiInstrument, plUInt32 uiSlot, plRandom& ref_rng, ma_uint64 uiStartFrame, ma_uint64 uiOffsetFrames, ma_uint64 uiEndFrame)
@@ -1613,11 +1718,12 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
   ma_sound_set_cone(&voice.m_Sound, plMath::Pi<float>() * 2.0f, plMath::Pi<float>() * 2.0f, 1.0f);
 
   // spread: the smallest channel gain of the panning; miniaudio's default 0.2 pans a point, 1 is heard everywhere
-  voice.m_Sound.engineNode.spatializer.minSpatializationChannelGain = plMath::Lerp(0.2f, 1.0f, plMath::Clamp(desc.m_fSpread / 360.0f, 0.0f, 1.0f));
+  voice.m_Sound.engineNode.spatializer.minSpatializationChannelGain = plMath::Lerp(0.2f, 1.0f, GetEffectiveSpread() / 360.0f);
 
   if (m_pEntity != nullptr)
   {
-    const plVec3 vPos = m_pEntity->m_LastTransform.m_vPosition;
+    // panned from where it is heard: the opening of the way round while the line is blocked
+    const plVec3 vPos = GetPlacementPosition();
     const plVec3 vVel = m_pEntity->m_LastTransform.m_vVelocity;
     const plVec3 vDir = m_pEntity->m_LastTransform.m_vForward;
     ma_sound_set_position(&voice.m_Sound, vPos.x, vPos.y, vPos.z);
@@ -1636,7 +1742,7 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
     pTarget = ma_node_graph_get_endpoint(ma_engine_get_node_graph(m_pEngine));
   }
 
-  // voice chain: sound -> occlusion LPF -> [env splitter] -> bus
+  // voice chain: sound -> [spatializer] -> occlusion LPF -> acoustic filter -> [env splitter: out 0 dry, 1..n sends] -> direct filter -> bus
   // The nodes live inside the voice and allocate their heaps through the engine's allocation callbacks (the
   // "PlasmaAudio/miniaudio" allocator for the backend's engine); the same callbacks uninitialize them.
   ma_node* pCurrent = reinterpret_cast<ma_node*>(&voice.m_Sound);
@@ -1664,6 +1770,28 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
     voice.m_bOcclusionLpfValid = true;
     ma_node_attach_output_bus(pCurrent, 0, reinterpret_cast<ma_node*>(&voice.m_OcclusionFilter), 0);
     pCurrent = reinterpret_cast<ma_node*>(&voice.m_OcclusionFilter);
+  }
+
+  // computed occlusion and obstruction (PLASM-117): both filters start at the entity's current path, so a sound that
+  // starts behind a wall is muffled from its first sample; open, they pass the voice through unchanged
+  float fAcousticDb[plAudioAcousticBand::Count];
+  float fDirectDb[plAudioAcousticBand::Count];
+  GetAcousticFilterDb(fAcousticDb, fDirectDb);
+
+  if (plMiniAudioDsp::InitAcousticFilterNode(m_pEngine, &voice.m_AcousticFilter, fAcousticDb, &m_pEngine->allocationCallbacks).Succeeded())
+  {
+    voice.m_bAcousticFilterValid = true;
+    ma_node_attach_output_bus(pCurrent, 0, reinterpret_cast<ma_node*>(&voice.m_AcousticFilter), 0);
+    pCurrent = reinterpret_cast<ma_node*>(&voice.m_AcousticFilter);
+  }
+
+  // the direct filter goes on the dry branch only: after the splitter's output 0 when there is one, else right here
+  ma_node* pDryTarget = pTarget;
+  if (plMiniAudioDsp::InitAcousticFilterNode(m_pEngine, &voice.m_DirectFilter, fDirectDb, &m_pEngine->allocationCallbacks).Succeeded())
+  {
+    voice.m_bDirectFilterValid = true;
+    ma_node_attach_output_bus(reinterpret_cast<ma_node*>(&voice.m_DirectFilter), 0, pTarget, 0);
+    pDryTarget = reinterpret_cast<ma_node*>(&voice.m_DirectFilter);
   }
 
   // send splitter only when the mixer has environment aux buses or the event automates a send to an aux bus it has
@@ -1699,7 +1827,7 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
       voice.m_bEnvSplitterValid = true;
       ma_node* pSplitter = reinterpret_cast<ma_node*>(&voice.m_EnvSplitter);
       ma_node_attach_output_bus(pCurrent, 0, pSplitter, 0);
-      ma_node_attach_output_bus(pSplitter, 0, pTarget, 0); // dry
+      ma_node_attach_output_bus(pSplitter, 0, pDryTarget, 0); // dry, through the direct filter
 
       // the wet outputs start silent; Update() routes and levels them
       for (plUInt32 uiSend = 0; uiSend < MaxEnvironmentSends; ++uiSend)
@@ -1713,7 +1841,7 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
 
   if (pCurrent != nullptr)
   {
-    ma_node_attach_output_bus(pCurrent, 0, pTarget, 0);
+    ma_node_attach_output_bus(pCurrent, 0, pDryTarget, 0);
   }
 
   // a built chain is a real voice: with the Doppler shift
@@ -1765,7 +1893,8 @@ float plPlasmaAudioEventInstance::ComputeAudibility(float fBaseVolume) const
   // whatever the budget), occlusion and the cone (ComputeSpatialGain), the instance's modulation and the mixer
   const float fBusGain = (m_pBusGraph != nullptr) ? m_pBusGraph->GetEffectiveBusGain(m_uiBus) : 1.0f;
 
-  return ComputeSpatialGain() * m_fCurrentVolumeMultiplier * fBaseVolume * fBusGain;
+  // the computed path is in the filters, not the voice volume: its mid band counts here, so blocked voices rank lower
+  return ComputeSpatialGain() * GetAcousticAudibilityGain() * m_fCurrentVolumeMultiplier * fBaseVolume * fBusGain;
 }
 
 bool plPlasmaAudioEventInstance::IsVoiceLooping(plUInt32 uiVoice) const
@@ -2049,6 +2178,18 @@ void plPlasmaAudioEventInstance::ReleaseVoiceChain(Voice& voice)
     voice.m_bOcclusionLpfValid = false;
   }
 
+  if (voice.m_bAcousticFilterValid)
+  {
+    plMiniAudioDsp::UninitAcousticFilterNode(&voice.m_AcousticFilter, &m_pEngine->allocationCallbacks);
+    voice.m_bAcousticFilterValid = false;
+  }
+
+  if (voice.m_bDirectFilterValid)
+  {
+    plMiniAudioDsp::UninitAcousticFilterNode(&voice.m_DirectFilter, &m_pEngine->allocationCallbacks);
+    voice.m_bDirectFilterValid = false;
+  }
+
   voice.m_bTeardownPending = false;
 
   if (voice.m_bSourceValid)
@@ -2140,12 +2281,19 @@ void plPlasmaAudioEventInstance::OnEventUnloading()
 
 namespace
 {
-  /// The last node of a voice's chain, whose output 0 goes to the bus: sound -> [occlusion LPF] -> [env splitter].
+  /// The last node of a voice's chain, whose output 0 goes to the bus: the direct filter on the dry branch, or without it
+  /// sound -> [occlusion LPF] -> [acoustic filter] -> [env splitter].
   template <typename VOICE>
   ma_node* GetVoiceTail(VOICE& ref_voice)
   {
+    if (ref_voice.m_bDirectFilterValid)
+      return reinterpret_cast<ma_node*>(&ref_voice.m_DirectFilter);
+
     if (ref_voice.m_bEnvSplitterValid)
       return reinterpret_cast<ma_node*>(&ref_voice.m_EnvSplitter);
+
+    if (ref_voice.m_bAcousticFilterValid)
+      return reinterpret_cast<ma_node*>(&ref_voice.m_AcousticFilter);
 
     if (ref_voice.m_bOcclusionLpfValid)
       return reinterpret_cast<ma_node*>(&ref_voice.m_OcclusionFilter);
@@ -2170,11 +2318,13 @@ void plPlasmaAudioEventInstance::DetachFromBusGraph()
 
     ma_node_detach_output_bus(pTail, 0);
 
+    // the sends leave the splitter, which is not the tail when the direct filter follows it
     if (voice.m_bEnvSplitterValid)
     {
+      ma_node* pSplitter = reinterpret_cast<ma_node*>(&voice.m_EnvSplitter);
       for (plUInt32 uiSend = 0; uiSend < MaxEnvironmentSends; ++uiSend)
       {
-        ma_node_detach_output_bus(pTail, 1 + uiSend);
+        ma_node_detach_output_bus(pSplitter, 1 + uiSend);
         voice.m_EnvAux[uiSend] = nullptr;
       }
     }
@@ -2515,8 +2665,10 @@ void plPlasmaAudioEventInstance::ApplyModulation()
 
   if (m_pEntity != nullptr)
   {
-    // obstruction scales the direct signal down
-    fVolume *= 1.0f - 0.85f * plMath::Clamp(m_pEntity->m_fCurrentObstruction, 0.0f, 1.0f);
+    // legacy obstruction scales the whole voice down; a computed path renders it in the direct filter instead, which
+    // leaves the environment sends at their level
+    if (!m_pEntity->m_bHasAcousticPath)
+      fVolume *= 1.0f - 0.85f * plMath::Clamp(m_pEntity->m_fCurrentObstruction, 0.0f, 1.0f);
 
     // per-entity multipliers (legacy component volume / pitch)
     fVolume *= plMath::Max(m_pEntity->m_fVolumeMultiplier, 0.0f);
@@ -2859,6 +3011,15 @@ bool plPlasmaAudioEventInstance::Update(plTime delta, plArrayPtr<const plVec3> l
 
   const float fOcclusionCutoff = GetOcclusionCutoff();
 
+  // computed occlusion: the filters' targets; the device thread moves to them with the attack and release times
+  float fAcousticDb[plAudioAcousticBand::Count];
+  float fDirectDb[plAudioAcousticBand::Count];
+  GetAcousticFilterDb(fAcousticDb, fDirectDb);
+  const float fAttackMs = cvar_PlasmaAudioOcclusionAttackMs.GetValue();
+  const float fReleaseMs = cvar_PlasmaAudioOcclusionReleaseMs.GetValue();
+  const plVec3 vPlacement = GetPlacementPosition();
+  const float fSpreadGain = plMath::Lerp(0.2f, 1.0f, GetEffectiveSpread() / 360.0f);
+
   // the environments with the largest amounts (each zone's falloff), blended: overlapping zones share the send level
   plHybridArray<AuxSend, MaxEnvironmentSends> environmentSends;
   if (m_pEntity != nullptr && m_pBusGraph != nullptr && m_pBusGraph->IsBuilt())
@@ -2993,12 +3154,12 @@ bool plPlasmaAudioEventInstance::Update(plTime delta, plArrayPtr<const plVec3> l
         // follow the entity
         if (m_pEntity != nullptr && !m_pEntity->m_bGlobalEntity)
         {
-          const plVec3 vPos = m_pEntity->m_LastTransform.m_vPosition;
           const plVec3 vVel = m_pEntity->m_LastTransform.m_vVelocity;
           const plVec3 vDir = m_pEntity->m_LastTransform.m_vForward;
-          ma_sound_set_position(&voice.m_Sound, vPos.x, vPos.y, vPos.z);
+          ma_sound_set_position(&voice.m_Sound, vPlacement.x, vPlacement.y, vPlacement.z);
           ma_sound_set_velocity(&voice.m_Sound, vVel.x, vVel.y, vVel.z);
           ma_sound_set_direction(&voice.m_Sound, vDir.x, vDir.y, vDir.z);
+          voice.m_Sound.engineNode.spatializer.minSpatializationChannelGain = fSpreadGain;
           UpdateSpatializer(voice);
         }
 
@@ -3013,6 +3174,12 @@ bool plPlasmaAudioEventInstance::Update(plTime delta, plArrayPtr<const plVec3> l
         {
           plMiniAudioDsp::SetFilter(&voice.m_OcclusionFilter, fOcclusionCutoff, 2, 0.0f, 1.0f);
         }
+
+        if (voice.m_bAcousticFilterValid)
+          plMiniAudioDsp::SetAcousticFilter(&voice.m_AcousticFilter, fAcousticDb, fAttackMs, fReleaseMs);
+
+        if (voice.m_bDirectFilterValid)
+          plMiniAudioDsp::SetAcousticFilter(&voice.m_DirectFilter, fDirectDb, fAttackMs, fReleaseMs);
 
         // environment sends
         if (voice.m_bEnvSplitterValid && m_pBusGraph != nullptr)

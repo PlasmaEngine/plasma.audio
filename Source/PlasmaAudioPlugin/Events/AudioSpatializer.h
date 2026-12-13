@@ -20,6 +20,15 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioSpatialVoiceState
 
   /// The event asks for the spatializer's best quality whatever its voice cap (plAudioEventSpatialMode::AlwaysHrtf).
   bool m_bAlwaysBestQuality = false;
+
+  /// \name Computed occlusion (PLASM-117)
+  /// The voice's filters already render the path; these say where it is heard from and how blocked it is.
+  ///@{
+  plVec3 m_vApparentPosition = plVec3::MakeZero(); ///< where to place the voice: the opening of the way round while the line is blocked, else the emitter position
+  float m_fOcclusion = 0.0f;   ///< 0..1, how much of the whole sound the walls take
+  float m_fObstruction = 0.0f; ///< 0..1, how much of the dry sound the blockers take
+  float m_fDiffuseness = 0.0f; ///< 0..1, the share arriving the way round; less of a point source
+  ///@}
 };
 
 /// \brief A spatializer replaces miniaudio's panning for spatialized voices, e.g. with HRTF rendering.
