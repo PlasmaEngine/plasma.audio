@@ -1,0 +1,224 @@
+HeaderV2
+{
+o
+{
+	Uuid %id{u4{10755444852376176784,5464706766979200030}}
+	s %t{"plAssetDocumentInfo"}
+	u3 %v{2}
+	s %n{"Header"}
+	p
+	{
+		s %AssetType{"Audio Clip"}
+		VarArray %Dependencies
+		{
+			s{"Sounds/Pluck.wav"}
+		}
+		Uuid %DocumentID{u4{10755444852376176784,5464706766979200030}}
+		u4 %Hash{9193443950217191699}
+		VarArray %MetaInfo
+		{
+			Uuid{u4{1334932594315502003,4818079762091030737}}
+		}
+		VarArray %Outputs{}
+		VarArray %PackageDeps{}
+		VarArray %References
+		{
+			s{"Sounds/Pluck.wav"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{1334932594315502003,4818079762091030737}}
+	s %t{"plAudioClipAssetMetaInfo"}
+	u3 %v{1}
+	p
+	{
+		u1 %Channels{1}
+		d %Duration{0x0000000000001040}
+		b %HasLoop{0}
+		d %LoopEnd{0}
+		d %LoopStart{0}
+		u3 %SampleRate{48000}
+		s %SourceFile{"Sounds/Pluck.wav"}
+	}
+}
+}
+Objects
+{
+o
+{
+	Uuid %id{u4{13539461227970690495,5192664969986223661}}
+	s %t{"plAudioClipAssetProperties"}
+	u3 %v{1}
+	p
+	{
+		s %Codec{"plAudioClipCodec::ImaAdpcm"}
+		b %ForceMono{0}
+		VarArray %Languages{}
+		s %LoadMode{"plAudioClipLoadMode::DecompressOnLoad"}
+		f %LoopEnd{0}
+		f %LoopStart{0}
+		f %NormaliseLufs{0x000090C1}
+		u2 %OpusKbps{96}
+		b %OverrideLoop{0}
+		VarArray %PlatformOverrides{}
+		u3 %SampleRate{0}
+		s %SourceFile{"Sounds/Pluck.wav"}
+		b %TrimSilence{0}
+	}
+}
+o
+{
+	Uuid %id{u4{18096612296587978288,6449934965513159559}}
+	s %t{"plDocumentRoot"}
+	u3 %v{1}
+	s %n{"ObjectTree"}
+	p
+	{
+		VarArray %Children
+		{
+			Uuid{u4{13539461227970690495,5192664969986223661}}
+		}
+	}
+}
+}
+Types
+{
+o
+{
+	Uuid %id{u4{16541363998289200307,4836801226331216291}}
+	s %t{"plReflectedTypeDescriptor"}
+	u3 %v{1}
+	p
+	{
+		VarArray %Attributes{}
+		s %Flags{"plTypeFlags::Class|plTypeFlags::Minimal"}
+		VarArray %Functions{}
+		s %ParentTypeName{"plReflectedClass"}
+		s %PluginName{"plEditorPluginPlasmaAudio"}
+		VarArray %Properties{}
+		s %TypeName{"plAudioClipAssetProperties"}
+		u3 %TypeVersion{1}
+	}
+}
+o
+{
+	Uuid %id{u4{13998095143163146902,5438598890712258558}}
+	s %t{"plReflectedTypeDescriptor"}
+	u3 %v{1}
+	p
+	{
+		VarArray %Attributes{}
+		s %Flags{"plTypeFlags::Class|plTypeFlags::Minimal"}
+		VarArray %Functions{}
+		s %ParentTypeName{"plReflectedClass"}
+		s %PluginName{"plEditorPluginPlasmaAudio"}
+		VarArray %Properties{}
+		s %TypeName{"plAudioClipLanguageVariant"}
+		u3 %TypeVersion{1}
+	}
+}
+o
+{
+	Uuid %id{u4{7483701691025577868,5735314114594187932}}
+	s %t{"plReflectedTypeDescriptor"}
+	u3 %v{1}
+	p
+	{
+		VarArray %Attributes{}
+		s %Flags{"plTypeFlags::IsEnum|plTypeFlags::Minimal"}
+		VarArray %Functions{}
+		s %ParentTypeName{"plEnumBase"}
+		s %PluginName{"plEditorPluginPlasmaAudio"}
+		VarArray %Properties{}
+		s %TypeName{"plAudioClipCodec"}
+		u3 %TypeVersion{1}
+	}
+}
+o
+{
+	Uuid %id{u4{4436477748118752913,4735899892208615527}}
+	s %t{"plReflectedTypeDescriptor"}
+	u3 %v{1}
+	p
+	{
+		VarArray %Attributes{}
+		s %Flags{"plTypeFlags::IsEnum|plTypeFlags::Minimal"}
+		VarArray %Functions{}
+		s %ParentTypeName{"plEnumBase"}
+		s %PluginName{"plEditorPluginPlasmaAudio"}
+		VarArray %Properties{}
+		s %TypeName{"plAudioClipLoadMode"}
+		u3 %TypeVersion{1}
+	}
+}
+o
+{
+	Uuid %id{u4{981277022482330812,5608868661874085515}}
+	s %t{"plReflectedTypeDescriptor"}
+	u3 %v{1}
+	p
+	{
+		VarArray %Attributes{}
+		s %Flags{"plTypeFlags::Class|plTypeFlags::Minimal"}
+		VarArray %Functions{}
+		s %ParentTypeName{"plReflectedClass"}
+		s %PluginName{"plEditorPluginPlasmaAudio"}
+		VarArray %Properties{}
+		s %TypeName{"plAudioClipPlatformOverride"}
+		u3 %TypeVersion{1}
+	}
+}
+o
+{
+	Uuid %id{u4{12900384669929764791,5592709532450973864}}
+	s %t{"plReflectedTypeDescriptor"}
+	u3 %v{1}
+	p
+	{
+		VarArray %Attributes{}
+		s %Flags{"plTypeFlags::Class|plTypeFlags::Minimal"}
+		VarArray %Functions{}
+		s %ParentTypeName{"plReflectedClass"}
+		s %PluginName{"Static"}
+		VarArray %Properties{}
+		s %TypeName{"plDocumentRoot"}
+		u3 %TypeVersion{1}
+	}
+}
+o
+{
+	Uuid %id{u4{2888935112326800558,5661535525335146864}}
+	s %t{"plReflectedTypeDescriptor"}
+	u3 %v{1}
+	p
+	{
+		VarArray %Attributes{}
+		s %Flags{"plTypeFlags::Class|plTypeFlags::Minimal"}
+		VarArray %Functions{}
+		s %ParentTypeName{""}
+		s %PluginName{"Static"}
+		VarArray %Properties{}
+		s %TypeName{"plEnumBase"}
+		u3 %TypeVersion{1}
+	}
+}
+o
+{
+	Uuid %id{u4{14093481146345643672,5747024208679260530}}
+	s %t{"plReflectedTypeDescriptor"}
+	u3 %v{1}
+	p
+	{
+		VarArray %Attributes{}
+		s %Flags{"plTypeFlags::Class|plTypeFlags::Minimal"}
+		VarArray %Functions{}
+		s %ParentTypeName{""}
+		s %PluginName{"Static"}
+		VarArray %Properties{}
+		s %TypeName{"plReflectedClass"}
+		u3 %TypeVersion{1}
+	}
+}
+}

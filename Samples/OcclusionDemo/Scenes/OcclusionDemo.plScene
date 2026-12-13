@@ -1,0 +1,2128 @@
+HeaderV2
+{
+o
+{
+	Uuid %id{u4{8018719810047046837,6000094161537327528}}
+	s %t{"plAssetDocumentInfo"}
+	u3 %v{2}
+	s %n{"Header"}
+	p
+	{
+		s %AssetType{"Scene"}
+		VarArray %Dependencies
+		{
+			s{"{ 14be7f06-4dce-404f-ba1b-9aab1da1c164 }"}
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+			s{"{ 6449d7e0-a8ff-4b43-9f84-df1c870a4748 }"}
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+			s{"{ 8109fe46-a05e-57a0-9028-cb61f640607c }"}
+			s{"{ 836d009f-32e8-41bd-bad5-811858b0aedb }"}
+			s{"{ 86243571-7e68-5c04-b633-770e19f416d8 }"}
+			s{"{ 8e4a604d-32ba-4fab-a6d6-84f5c2c83bb5 }"}
+			s{"{ 9fc82cb4-e800-cc3d-feed-61a7c88e2a20 }"}
+			s{"{ a606166c-a16f-58fd-85e6-fce30d800160 }"}
+			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
+			s{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
+			s{"{ fd7cf363-b6e9-4202-8e84-49bbaeb6f519 }"}
+		}
+		Uuid %DocumentID{u4{8018719810047046837,6000094161537327528}}
+		u4 %Hash{1829767241}
+		VarArray %MetaInfo{}
+		VarArray %Outputs{}
+		VarArray %PackageDeps
+		{
+			s{"{ 14be7f06-4dce-404f-ba1b-9aab1da1c164 }"}
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+			s{"{ 6449d7e0-a8ff-4b43-9f84-df1c870a4748 }"}
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+			s{"{ 8109fe46-a05e-57a0-9028-cb61f640607c }"}
+			s{"{ 836d009f-32e8-41bd-bad5-811858b0aedb }"}
+			s{"{ 86243571-7e68-5c04-b633-770e19f416d8 }"}
+			s{"{ 8e4a604d-32ba-4fab-a6d6-84f5c2c83bb5 }"}
+			s{"{ 9fc82cb4-e800-cc3d-feed-61a7c88e2a20 }"}
+			s{"{ a606166c-a16f-58fd-85e6-fce30d800160 }"}
+			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
+			s{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
+			s{"{ fd7cf363-b6e9-4202-8e84-49bbaeb6f519 }"}
+		}
+		VarArray %References
+		{
+			s{"{ 14be7f06-4dce-404f-ba1b-9aab1da1c164 }"}
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+			s{"{ 6449d7e0-a8ff-4b43-9f84-df1c870a4748 }"}
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+			s{"{ 8109fe46-a05e-57a0-9028-cb61f640607c }"}
+			s{"{ 836d009f-32e8-41bd-bad5-811858b0aedb }"}
+			s{"{ 86243571-7e68-5c04-b633-770e19f416d8 }"}
+			s{"{ 8e4a604d-32ba-4fab-a6d6-84f5c2c83bb5 }"}
+			s{"{ 9fc82cb4-e800-cc3d-feed-61a7c88e2a20 }"}
+			s{"{ a606166c-a16f-58fd-85e6-fce30d800160 }"}
+			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
+			s{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
+			s{"{ fd7cf363-b6e9-4202-8e84-49bbaeb6f519 }"}
+		}
+	}
+}
+}
+Objects
+{
+o
+{
+	Uuid %id{u4{4714209837838962593,6361078824869459226}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ 8109fe46-a05e-57a0-9028-cb61f640607c }"}
+	}
+}
+o
+{
+	Uuid %id{u4{15182894718498602940,6499981786256461235}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0x00007041,0x00002041,0x0000803E}}
+	}
+}
+o
+{
+	Uuid %id{u4{4168328831558983074,6103447148359545663}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{10456507164260347826,6100329804687454483}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{4168328831558983074,6103447148359545663}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000F041,0x0000A041,0x0000003F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{10900481813699435926,5975313960522984633}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{10456507164260347826,6100329804687454483}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{4714209837838962593,6361078824869459226}}
+			Uuid{u4{15182894718498602940,6499981786256461235}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0x000080BE}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Floor"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{14023414550306940601,5951563643740683264}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ 8109fe46-a05e-57a0-9028-cb61f640607c }"}
+	}
+}
+o
+{
+	Uuid %id{u4{10793256129718538396,6016272795535163646}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0x9A99193E,0x00002040,0x00000040}}
+	}
+}
+o
+{
+	Uuid %id{u4{17924353466170096513,5964450317341460582}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{13069467234714183830,6913703842371968277}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{17924353466170096513,5964450317341460582}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x9A99993E,0x0000A040,0x00008040}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{6442693434708199303,6794005671445381691}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{13069467234714183830,6913703842371968277}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{14023414550306940601,5951563643740683264}}
+			Uuid{u4{10793256129718538396,6016272795535163646}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0x0000F0C0,0x00000040}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Wall"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{6447517554738954135,6036742448161559019}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ 8109fe46-a05e-57a0-9028-cb61f640607c }"}
+	}
+}
+o
+{
+	Uuid %id{u4{18397529270979358875,5884356065292954542}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0x9A99193E,0x0000C03F,0x0000003F}}
+	}
+}
+o
+{
+	Uuid %id{u4{5006713843035026362,6762412506875726789}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{13181419504203598514,6663438533115767266}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{5006713843035026362,6762412506875726789}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x9A99993E,0x00004040,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{6548657964131533193,6390792996264510548}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{13181419504203598514,6663438533115767266}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{6447517554738954135,6036742448161559019}}
+			Uuid{u4{18397529270979358875,5884356065292954542}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0x000060C0,0x0000003F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Wall below the window"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{13943135736711219591,5941316744380448146}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ 86243571-7e68-5c04-b633-770e19f416d8 }"}
+	}
+}
+o
+{
+	Uuid %id{u4{7926971557974642851,6567135434933134038}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0x8FC2F53C,0x0000C03F,0x0000403F}}
+	}
+}
+o
+{
+	Uuid %id{u4{2059772785082806716,6071814006053571496}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{11097098563197520804,6673818444448616418}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{2059772785082806716,6071814006053571496}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x8FC2753D,0x00004040,0x0000C03F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{6740854843361372549,5916722945837887684}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{11097098563197520804,6673818444448616418}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{13943135736711219591,5941316744380448146}}
+			Uuid{u4{7926971557974642851,6567135434933134038}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0x000060C0,0x0000E03F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Window (Glass)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{4887345854575298949,6784468326349535869}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ 8109fe46-a05e-57a0-9028-cb61f640607c }"}
+	}
+}
+o
+{
+	Uuid %id{u4{11861411137537753235,6258072186815041685}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0x9A99193E,0x0000C03F,0x0000403F}}
+	}
+}
+o
+{
+	Uuid %id{u4{12947872847163017345,6276674918938557509}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{7513835319880095630,6138041465908262316}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{12947872847163017345,6276674918938557509}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x9A99993E,0x00004040,0x0000C03F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{6720868130564398765,6372843489393397242}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{7513835319880095630,6138041465908262316}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{4887345854575298949,6784468326349535869}}
+			Uuid{u4{11861411137537753235,6258072186815041685}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0x000060C0,0x00005040}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Wall above the window"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{6069393437568683151,6555717489090590466}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ 8109fe46-a05e-57a0-9028-cb61f640607c }"}
+	}
+}
+o
+{
+	Uuid %id{u4{15272184869281302430,6869717122333611322}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0x9A99193E,0x00002040,0x00000040}}
+	}
+}
+o
+{
+	Uuid %id{u4{5599698598144270524,6013950757357936747}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{13056020321906850725,5810901103028352791}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{5599698598144270524,6013950757357936747}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x9A99993E,0x0000A040,0x00008040}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{17809835763914689943,6507023105081312120}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{13056020321906850725,5810901103028352791}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{6069393437568683151,6555717489090590466}}
+			Uuid{u4{15272184869281302430,6869717122333611322}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0x0000003F,0x00000040}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Wall"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{12033819064262159800,6594054069037026817}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ 8109fe46-a05e-57a0-9028-cb61f640607c }"}
+	}
+}
+o
+{
+	Uuid %id{u4{9451013984561272506,6781740003361609224}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0x9A99193E,0x0000403F,0x6666663F}}
+	}
+}
+o
+{
+	Uuid %id{u4{11818898167257813132,5769461081853903184}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{11474440601967393431,5907294140827774001}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{11818898167257813132,5769461081853903184}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x9A99993E,0x0000C03F,0x6666E63F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{4697187935778679456,6879353421599625466}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{11474440601967393431,5907294140827774001}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{12033819064262159800,6594054069037026817}}
+			Uuid{u4{9451013984561272506,6781740003361609224}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0x00007040,0x66664640}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Wall above the doorway"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{18103179973432431530,6031658093311121312}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ 8109fe46-a05e-57a0-9028-cb61f640607c }"}
+	}
+}
+o
+{
+	Uuid %id{u4{3001747898768388269,5961112929331083895}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0x9A99193E,0x00003040,0x00000040}}
+	}
+}
+o
+{
+	Uuid %id{u4{7043932162218766495,6856234924422857252}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{9523670487287217082,6859605598753722106}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{7043932162218766495,6856234924422857252}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x9A99993E,0x0000B040,0x00008040}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{10985838712714961035,6418726007177323718}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{9523670487287217082,6859605598753722106}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{18103179973432431530,6031658093311121312}}
+			Uuid{u4{3001747898768388269,5961112929331083895}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0x0000E840,0x00000040}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Wall"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{12695364165251297419,5854158421074377871}}
+	s %t{"plAudioPortalComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0x9A99193E,0x0000403F,0xCDCC8C3F}}
+		f %Openness{0x0000803F}
+	}
+}
+o
+{
+	Uuid %id{u4{14892802120199814835,5935359269177019511}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{12695364165251297419,5854158421074377871}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0x00007040,0xCDCC8C3F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Doorway (Audio Portal)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{17836235129719076534,6148579486541502781}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{6442693434708199303,6794005671445381691}}
+			Uuid{u4{6548657964131533193,6390792996264510548}}
+			Uuid{u4{6740854843361372549,5916722945837887684}}
+			Uuid{u4{6720868130564398765,6372843489393397242}}
+			Uuid{u4{17809835763914689943,6507023105081312120}}
+			Uuid{u4{4697187935778679456,6879353421599625466}}
+			Uuid{u4{10985838712714961035,6418726007177323718}}
+			Uuid{u4{14892802120199814835,5935359269177019511}}
+		}
+		VarArray %Components{}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Dividing Wall"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{15718454860740589744,5936191155552324711}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ 8109fe46-a05e-57a0-9028-cb61f640607c }"}
+	}
+}
+o
+{
+	Uuid %id{u4{9715356108344526783,6312986939143284173}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0x9A99993E,0x9A99993E,0x00000040}}
+	}
+}
+o
+{
+	Uuid %id{u4{8816226254538860970,6699412569471505570}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{6865419977779238797,6440678877801935529}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{8816226254538860970,6699412569471505570}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x9A99193F,0x9A99193F,0x00008040}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{2946577648812854205,6744165795215771603}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{6865419977779238797,6440678877801935529}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{15718454860740589744,5936191155552324711}}
+			Uuid{u4{9715356108344526783,6312986939143284173}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x0000B0C0,0x000040C0,0x00000040}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pillar"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{16904288907479263399,6130804848084146660}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ a606166c-a16f-58fd-85e6-fce30d800160 }"}
+	}
+}
+o
+{
+	Uuid %id{u4{190613317324644275,5964430078726930031}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0xCDCC4C3D,0xCDCC4C3F,0x9A99993F}}
+	}
+}
+o
+{
+	Uuid %id{u4{16690483777714760635,5838552928413062996}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{13442484610557644683,6076759439282835972}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{16690483777714760635,5838552928413062996}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0xCDCCCC3D,0xCDCCCC3F,0x9A991940}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{5182811919584226462,6263986501476753840}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{13442484610557644683,6076759439282835972}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{16904288907479263399,6130804848084146660}}
+			Uuid{u4{190613317324644275,5964430078726930031}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x9A9999C0,0x0000D040,0x9A99993F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Closet side"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{7135638280607402168,6121592282141674172}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ a606166c-a16f-58fd-85e6-fce30d800160 }"}
+	}
+}
+o
+{
+	Uuid %id{u4{9108119795553751190,6502552591708493259}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0xCDCC4C3D,0xCDCC4C3F,0x9A99993F}}
+	}
+}
+o
+{
+	Uuid %id{u4{3968624273836512145,5918267755079149108}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{15157860579265571720,6905737147246875974}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{3968624273836512145,5918267755079149108}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0xCDCCCC3D,0xCDCCCC3F,0x9A991940}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{10889721774216807333,6073146109561512166}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{15157860579265571720,6905737147246875974}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{7135638280607402168,6121592282141674172}}
+			Uuid{u4{9108119795553751190,6502552591708493259}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0xCDCC4CC0,0x0000D040,0x9A99993F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Closet side"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{14053462564586535583,5961585645720650321}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ a606166c-a16f-58fd-85e6-fce30d800160 }"}
+	}
+}
+o
+{
+	Uuid %id{u4{14838435635880783498,5896917341827578514}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0xCDCC4C3F,0xCDCC4C3D,0x9A99993F}}
+	}
+}
+o
+{
+	Uuid %id{u4{7627480615016370835,6779835342663890845}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{13166797146884887169,5969302811631453812}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{7627480615016370835,6779835342663890845}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0xCDCCCC3F,0xCDCCCC3D,0x9A991940}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{8132306606103001231,6104075576448346274}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{13166797146884887169,5969302811631453812}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{14053462564586535583,5961585645720650321}}
+			Uuid{u4{14838435635880783498,5896917341827578514}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000080C0,0x6666B640,0x9A99993F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Closet side"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{16029593930254026911,6855425476764993876}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ a606166c-a16f-58fd-85e6-fce30d800160 }"}
+	}
+}
+o
+{
+	Uuid %id{u4{6115326713503417531,6619384307737890296}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0xCDCC4C3F,0xCDCC4C3D,0x9A99993F}}
+	}
+}
+o
+{
+	Uuid %id{u4{9722620213194244512,6151653973431921615}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{2478703195263701183,5800428838222911740}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{9722620213194244512,6151653973431921615}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0xCDCCCC3F,0xCDCCCC3D,0x9A991940}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{2404753846350074497,6385480457567580639}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{2478703195263701183,5800428838222911740}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{16029593930254026911,6855425476764993876}}
+			Uuid{u4{6115326713503417531,6619384307737890296}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000080C0,0x9A99E940,0x9A99993F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Closet side"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{14126571219522598822,6338294117300745122}}
+	s %t{"plJoltStaticActorComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		s %Surface{"{ a606166c-a16f-58fd-85e6-fce30d800160 }"}
+	}
+}
+o
+{
+	Uuid %id{u4{18097155980921825440,6142626588791802314}}
+	s %t{"plJoltShapeBoxComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		Vec3 %HalfExtents{f{0x9A99593F,0x9A99593F,0xCDCC4C3D}}
+	}
+}
+o
+{
+	Uuid %id{u4{7953419974827491218,6035160368515997549}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{14356968177055008953,6395654535339397170}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{7953419974827491218,6035160368515997549}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x9A99D93F,0x9A99D93F,0xCDCCCC3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{11975486604029835396,6617506120968300093}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{14356968177055008953,6395654535339397170}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{14126571219522598822,6338294117300745122}}
+			Uuid{u4{18097155980921825440,6142626588791802314}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000080C0,0x0000D040,0xCDCC1C40}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Closet roof"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{7651294917962050747,6472259503123838125}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{5182811919584226462,6263986501476753840}}
+			Uuid{u4{10889721774216807333,6073146109561512166}}
+			Uuid{u4{8132306606103001231,6104075576448346274}}
+			Uuid{u4{2404753846350074497,6385480457567580639}}
+			Uuid{u4{11975486604029835396,6617506120968300093}}
+		}
+		VarArray %Components{}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Closet (Wood)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{17917889450557308586,6391154994377555850}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ 8e4a604d-32ba-4fab-a6d6-84f5c2c83bb5 }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::MultipleRay"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{5352200581559681449,6338143263961197426}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 9fc82cb4-e800-cc3d-feed-61a7c88e2a20 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{16945782905548798652,6740988088462610625}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{5352200581559681449,6338143263961197426}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x9A99993E,0x9A99993E,0x9A99993E}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{7819806633636089005,6441110550549512840}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{16945782905548798652,6740988088462610625}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{17917889450557308586,6391154994377555850}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x0000E040,0x0000803F,0x9A99993F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Through the Door - Shaker"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{2220770860426778042,5798327688228968982}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ fd7cf363-b6e9-4202-8e84-49bbaeb6f519 }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::MultipleRay"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{18108318635851019929,6079583607095355244}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{16884244056589393586,6423477911830122558}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{18108318635851019929,6079583607095355244}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x9A99993E,0x9A99993E,0x9A99993E}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{14381415272199341245,6574057481135971322}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{16884244056589393586,6423477911830122558}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{2220770860426778042,5798327688228968982}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x00008040,0x000080C0,0x9A99D93F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Behind Glass - Clock"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{5761204769256559264,6545138155987138676}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ 14be7f06-4dce-404f-ba1b-9aab1da1c164 }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::MultipleRay"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{3992272295364539538,6256410122656276913}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 9fc82cb4-e800-cc3d-feed-61a7c88e2a20 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{4097832836586796709,5827577054866988904}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{3992272295364539538,6256410122656276913}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x9A99993E,0x9A99993E,0x9A99993E}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{10128406102604136833,5896406932820341579}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{4097832836586796709,5827577054866988904}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{5761204769256559264,6545138155987138676}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000040C0,0x0000C0C0,0x9A99993F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Behind the Pillar - Bell"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{3012639314013039516,6068270316412224325}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ 836d009f-32e8-41bd-bad5-811858b0aedb }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::MultipleRay"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{9693291133004169093,6715673094397275286}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{6726437181888890240,6538051969744475880}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{9693291133004169093,6715673094397275286}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x9A99993E,0x9A99993E,0x9A99993E}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Visual"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{4003996879880952985,6073893742023663380}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{6726437181888890240,6538051969744475880}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{3012639314013039516,6068270316412224325}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000080C0,0x0000D040,0x0000803F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"In the Closet - Pluck"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{1083055792241748111,5809759199276423698}}
+	s %t{"plAudioHrtfDemoComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		b %ListenerFollowsGameCamera{1}
+		b %ShowLabels{0}
+		s %ToggleKey{"keyboard_h"}
+	}
+}
+o
+{
+	Uuid %id{u4{12951589870336262310,5831336138653248194}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{1083055792241748111,5809759199276423698}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Listener (follows the game camera)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{6247907227160690847,5517537138058433706}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{17277269653172172978,5344168759308622989}}
+			Uuid{u4{7197355415430071466,5549081544612502856}}
+		}
+		VarArray %Components{}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Environment"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{17277269653172172978,5344168759308622989}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{15525454266984461752,5658631719174490636}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0x00000040}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Sky Light"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{15525454266984461752,5658631719174490636}}
+	s %t{"plSkyLightComponent"}
+	u3 %v{4}
+	p
+	{
+		b %Active{1}
+		s %CubeMap{"{ 6449d7e0-a8ff-4b43-9f84-df1c870a4748 }"}
+		f %DiffuseIntensity{0x0000803F}
+		f %DiffuseSaturation{0x0000803F}
+		VarArray %ExcludeTags{}
+		f %FarPlane{0x0000C842}
+		VarArray %IncludeTags
+		{
+			s{"SkyLight"}
+		}
+		f %NearPlane{0}
+		s %ReflectionProbeMode{"plReflectionProbeMode::Dynamic"}
+		b %ShowDebugInfo{0}
+		b %ShowMipMaps{0}
+		f %SpecularIntensity{0x0000803F}
+	}
+}
+o
+{
+	Uuid %id{u4{7197355415430071466,5549081544612502856}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{2701386249102847892,5179311701943528829}}
+			Uuid{u4{10281425050134317739,5429157440324905226}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0x00000040}}
+		Quat %LocalRotation{f{0xEEEB403D,0x98DD133E,0x0AD7033F,0x2BF6573F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Sun and Sky"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+			s{"SkyLight"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{2701386249102847892,5179311701943528829}}
+	s %t{"plDirectionalLightComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %AlphaTestedShadows{0}
+		b %CastShadows{1}
+		f %ConstantBias{0xCDCC4C3E}
+		ColorGamma %EffectiveColor{u1{255,255,255,255}}
+		f %FadeOutStart{0xCDCC4C3F}
+		f %GIMultiplier{0x0000803F}
+		f %Intensity{0x00003041}
+		ColorGamma %LightColor{u1{255,255,255,255}}
+		f %MinShadowRange{0x0000F041}
+		f %NearPlaneOffset{0x0000C842}
+		u3 %NumCascades{4}
+		f %PenumbraSize{0xCDCCCC3D}
+		b %SkipGI{0}
+		f %SlopeBias{0x0000803E}
+		f %SpecularMultiplier{0x0000803F}
+		f %SplitModeWeight{0x3333333F}
+		u3 %Temperature{6550}
+		b %TransparentShadows{0}
+		b %UseColorTemperature{0}
+		f %VolumetricIntensity{0}
+	}
+}
+o
+{
+	Uuid %id{u4{10281425050134317739,5429157440324905226}}
+	s %t{"plAtmosphericScatteringComponent"}
+	u3 %v{2}
+	p
+	{
+		Color %Absorption{f{0,0,0,0x0000803F}}
+		f %AbsorptionFalloff{0x00007A45}
+		f %AbsorptionHeight{0x0060EA46}
+		b %Active{1}
+		Color %AmbientScattering{f{0xB17E603C,0xAB54CE3C,0xC69AFB3C,0x0000803F}}
+		f %AtmosphereRadius{0xC052E74A}
+		f %LightSteps{0x00000041}
+		f %MieHeight{0x0080A245}
+		f %MieScatterDirection{0xEC51B83E}
+		Color %MieScattering{f{0x438B283F,0x18FCB33E,0x4935C63B,0x0000803F}}
+		f %PlanetRadius{0xC0B3C24A}
+		f %RaySteps{0x00008041}
+		f %RayleighHeight{0x00409C47}
+		Color %RayleighScattering{f{0x4935C63B,0xE6233F3D,0x2283393E,0x0000803F}}
+	}
+}
+o
+{
+	Uuid %id{u4{13318791106392425392,5047546316916717601}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{7685631069701653155,5392119083139479239}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Audio Mixer"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{7685631069701653155,5392119083139479239}}
+	s %t{"plAudioMixerLoaderComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		s %Mixer{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
+		b %UnloadOnDeinit{1}
+	}
+}
+o
+{
+	Uuid %id{u4{3948300025678890909,4644470023934490253}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{14704266252516327566,4753245199009965915}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000000C1,0,0x9A99D93F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Listener Start"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{14704266252516327566,4753245199009965915}}
+	s %t{"plPlayerStartPointComponent"}
+	u3 %v{2}
+	p
+	{
+		b %Active{1}
+		s %PlayerPrefab{""}
+	}
+}
+o
+{
+	Uuid %id{u4{4674409303755732645,6325422560624995263}}
+	s %t{"plSceneLayer"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Layer{u4{8018719810047046837,6000094161537327528}}
+	}
+}
+o
+{
+	Uuid %id{u4{15427813021298941056,5990066509919761464}}
+	s %t{"plSceneDocumentSettings"}
+	u3 %v{2}
+	p
+	{
+		VarArray %Layers
+		{
+			Uuid{u4{4674409303755732645,6325422560624995263}}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{18096612296587978288,6449934965513159559}}
+	s %t{"plSceneDocumentRoot"}
+	u3 %v{2}
+	s %n{"ObjectTree"}
+	p
+	{
+		VarArray %Children
+		{
+			Uuid{u4{6247907227160690847,5517537138058433706}}
+			Uuid{u4{13318791106392425392,5047546316916717601}}
+			Uuid{u4{3948300025678890909,4644470023934490253}}
+			Uuid{u4{10900481813699435926,5975313960522984633}}
+			Uuid{u4{17836235129719076534,6148579486541502781}}
+			Uuid{u4{2946577648812854205,6744165795215771603}}
+			Uuid{u4{7651294917962050747,6472259503123838125}}
+			Uuid{u4{7819806633636089005,6441110550549512840}}
+			Uuid{u4{14381415272199341245,6574057481135971322}}
+			Uuid{u4{10128406102604136833,5896406932820341579}}
+			Uuid{u4{4003996879880952985,6073893742023663380}}
+			Uuid{u4{12951589870336262310,5831336138653248194}}
+		}
+		Uuid %Settings{u4{15427813021298941056,5990066509919761464}}
+	}
+}
+}
+Types
+{
+}
