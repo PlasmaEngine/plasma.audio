@@ -163,8 +163,8 @@ Measured in a Development build on a desktop PC with Jolt:
 | --- | --- |
 | One ray through the scene, all hits | about 0.6 µs |
 | One closest-hit ray | about 0.2 µs |
-| 128 sounds at Medium, per frame | 0.03–0.04 ms on average, 0.14 ms at worst (about 150 rays) |
-| Audio thread, per occluded voice | about 4 µs while the filters glide; nothing for an open voice |
+| 128 sounds at Medium, per frame | 0.03–0.04 ms on average, up to 0.25 ms at worst (about 150 rays) |
+| Audio thread, per occluded voice | about 4 µs per 10 ms of audio while the filters glide; nothing for an open voice |
 
 ## Checking it
 
