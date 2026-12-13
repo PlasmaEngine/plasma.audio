@@ -379,6 +379,19 @@ void plAudioProfilingSnapshot::Write(plStreamWriter& inout_stream) const
   inout_stream.WriteString(m_sHeadphoneMode).AssertSuccess();
   WriteValue(inout_stream, m_fHrtfMicroseconds);
   WriteValue(inout_stream, m_uiHrtfMaxFullVoices);
+
+  // version 6: computed occlusion per voice
+  for (const plAudioVoiceSnapshotEntry& voice : m_Voices)
+  {
+    WriteValue(inout_stream, static_cast<plUInt8>(voice.m_bAcousticPath ? 1 : 0));
+    WriteValue(inout_stream, voice.m_uiPathFlags);
+    WriteValue(inout_stream, voice.m_fObstruction);
+    for (plUInt32 b = 0; b < 3; ++b)
+    {
+      WriteValue(inout_stream, voice.m_fAcousticDb[b]);
+      WriteValue(inout_stream, voice.m_fDirectDb[b]);
+    }
+  }
 }
 
 plResult plAudioProfilingSnapshot::Read(plStreamReader& inout_stream)
@@ -561,7 +574,27 @@ plResult plAudioProfilingSnapshot::ReadSections(plStreamReader& inout_stream, pl
   m_bHeadphoneOutput = uiHeadphones != 0;
   PL_SUCCEED_OR_RETURN(inout_stream.ReadString(m_sHeadphoneMode, MaxSnapshotStringBytes));
   PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, m_fHrtfMicroseconds));
-  return ReadValue(inout_stream, m_uiHrtfMaxFullVoices);
+  PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, m_uiHrtfMaxFullVoices));
+
+  if (uiVersion < 6)
+    return PL_SUCCESS;
+
+  // computed occlusion per voice
+  for (plAudioVoiceSnapshotEntry& voice : m_Voices)
+  {
+    plUInt8 uiPath = 0;
+    PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, uiPath));
+    voice.m_bAcousticPath = uiPath != 0;
+    PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, voice.m_uiPathFlags));
+    PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, voice.m_fObstruction));
+    for (plUInt32 b = 0; b < 3; ++b)
+    {
+      PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, voice.m_fAcousticDb[b]));
+      PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, voice.m_fDirectDb[b]));
+    }
+  }
+
+  return PL_SUCCESS;
 }
 
 PL_STATICLINK_FILE(PlasmaAudioPlugin, PlasmaAudioPlugin_Profiling_AudioProfilingSnapshot);

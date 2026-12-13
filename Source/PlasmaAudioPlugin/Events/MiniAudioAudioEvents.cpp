@@ -684,6 +684,13 @@ bool plPlasmaAudioEventInstance::GetDebugEmitter(plAudioDebugEmitter& out_emitte
     }
   }
 
+  out_emitter.m_bAcousticPath = m_pEntity->m_bHasAcousticPath;
+  out_emitter.m_uiPathFlags = m_pEntity->m_bHasAcousticPath ? m_pEntity->m_AcousticPath.m_uiFlags : 0;
+  out_emitter.m_vApparentPosition = GetPlacementPosition();
+  out_emitter.m_fObstruction = m_pEntity->m_bHasAcousticPath ? m_pEntity->m_AcousticPath.m_fObstruction : plMath::Clamp(m_pEntity->m_fCurrentObstruction, 0.0f, 1.0f);
+  if (m_pEntity->m_bHasAcousticPath)
+    out_emitter.m_fOcclusion = m_pEntity->m_AcousticPath.m_fOcclusion;
+
   return true;
 }
 
@@ -1251,6 +1258,31 @@ float plPlasmaAudioEventInstance::GetAcousticAudibilityGain() const
 
   const float fMidDb = fAcousticDb[plAudioAcousticBand::Mid] + fDirectDb[plAudioAcousticBand::Mid];
   return (fMidDb == 0.0f) ? 1.0f : plMath::Pow(10.0f, fMidDb / 20.0f);
+}
+
+void plPlasmaAudioEventInstance::GetOcclusionParameters(float* out_pValues) const
+{
+  out_pValues[plPlasmaAudioBuiltInParameter::Occlusion] = 0.0f;
+  out_pValues[plPlasmaAudioBuiltInParameter::Obstruction] = 0.0f;
+  out_pValues[plPlasmaAudioBuiltInParameter::Transmission] = 1.0f;
+  out_pValues[plPlasmaAudioBuiltInParameter::Portal] = 0.0f;
+
+  if (m_pEntity == nullptr || m_pEntity->m_bGlobalEntity)
+    return;
+
+  if (!m_pEntity->m_bHasAcousticPath)
+  {
+    // the legacy amounts, smoothed on the entity
+    out_pValues[plPlasmaAudioBuiltInParameter::Occlusion] = plMath::Clamp(m_pEntity->m_fCurrentOcclusion, 0.0f, 1.0f);
+    out_pValues[plPlasmaAudioBuiltInParameter::Obstruction] = plMath::Clamp(m_pEntity->m_fCurrentObstruction, 0.0f, 1.0f);
+    return;
+  }
+
+  const plAudioAcousticPath& path = m_pEntity->m_AcousticPath;
+  out_pValues[plPlasmaAudioBuiltInParameter::Occlusion] = plMath::Clamp(path.m_fOcclusion, 0.0f, 1.0f);
+  out_pValues[plPlasmaAudioBuiltInParameter::Obstruction] = plMath::Clamp(path.m_fObstruction, 0.0f, 1.0f);
+  out_pValues[plPlasmaAudioBuiltInParameter::Transmission] = plMath::Clamp(path.m_fAcousticGain[plAudioAcousticBand::Mid], 0.0f, 1.0f);
+  out_pValues[plPlasmaAudioBuiltInParameter::Portal] = path.HasFlag(plAudioAcousticPathFlags::PortalPath) ? 1.0f : 0.0f;
 }
 
 plVec3 plPlasmaAudioEventInstance::GetPlacementPosition() const
@@ -2897,6 +2929,15 @@ void plPlasmaAudioEventInstance::FillVoiceSnapshot(plUInt32 uiVoice, plAudioVoic
   out_entry.m_fAge = static_cast<float>(m_Elapsed.GetSeconds());
   out_entry.m_sBus = sBus;
 
+  // computed occlusion: what the filters render (entries are reused, so every field is written)
+  const bool bPath = m_pEntity != nullptr && m_pEntity->m_bHasAcousticPath;
+  out_entry.m_bAcousticPath = bPath;
+  out_entry.m_uiPathFlags = bPath ? m_pEntity->m_AcousticPath.m_uiFlags : 0;
+  out_entry.m_fObstruction = (m_pEntity != nullptr) ? plMath::Clamp(m_pEntity->m_fCurrentObstruction, 0.0f, 1.0f) : 0.0f;
+  if (bPath)
+    out_entry.m_fObstruction = plMath::Clamp(m_pEntity->m_AcousticPath.m_fObstruction, 0.0f, 1.0f);
+  GetAcousticFilterDb(out_entry.m_fAcousticDb, out_entry.m_fDirectDb);
+
   // a graph voice: its own output level and size, beside the parameters (the profiler shows them in the voice details)
   if (voice.m_bGraphValid && voice.m_pGraph->GetDesc() != nullptr)
   {
@@ -3002,6 +3043,23 @@ bool plPlasmaAudioEventInstance::Update(plTime delta, plArrayPtr<const plVec3> l
       // the built-in distance does not seek
       m_ParameterValues[uiDistanceParam] = plMath::Clamp(fDistance, desc.m_Parameters[uiDistanceParam].m_fMin, desc.m_Parameters[uiDistanceParam].m_fMax);
       m_ParameterTargets[uiDistanceParam] = m_ParameterValues[uiDistanceParam];
+    }
+  }
+
+  // built-in occlusion parameters, like Distance: an event or graph that declares them reads the entity's path
+  if (m_pEntity != nullptr)
+  {
+    float fBuiltIn[plPlasmaAudioBuiltInParameter::OcclusionCount];
+    GetOcclusionParameters(fBuiltIn);
+
+    for (plUInt32 i = 0; i < plPlasmaAudioBuiltInParameter::OcclusionCount; ++i)
+    {
+      const plUInt32 uiParam = desc.FindParameterByName(plPlasmaAudioBuiltInParameter::OcclusionNames[i]);
+      if (uiParam != plInvalidIndex && uiParam < m_ParameterValues.GetCount())
+      {
+        m_ParameterValues[uiParam] = plMath::Clamp(fBuiltIn[i], desc.m_Parameters[uiParam].m_fMin, desc.m_Parameters[uiParam].m_fMax);
+        m_ParameterTargets[uiParam] = m_ParameterValues[uiParam];
+      }
     }
   }
 

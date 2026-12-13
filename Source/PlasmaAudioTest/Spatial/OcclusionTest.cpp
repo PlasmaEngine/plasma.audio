@@ -1,9 +1,11 @@
 #include <PlasmaAudioTest/PlasmaAudioTestPCH.h>
 
+#include <Foundation/IO/MemoryStream.h>
 #include <Foundation/Time/Stopwatch.h>
 #include <PlasmaAudioPlugin/Mixer/MiniAudioAcousticFilterNode.h>
 #include <PlasmaAudioPlugin/MiniAudioAtlData.h>
 #include <PlasmaAudioPlugin/Profiling/AudioDebugSnapshot.h>
+#include <PlasmaAudioPlugin/Profiling/AudioProfilingSnapshot.h>
 #include <PlasmaAudioTest/Harness/OfflineAudio.h>
 
 // PLASM-117: computed occlusion and obstruction rendered by the acoustic filter (whole sound, before the environment
@@ -556,4 +558,174 @@ PL_CREATE_SIMPLE_TEST(Occlusion, Cost)
 
   plTestFramework::Output(plTestOutput::Message, "Occlusion/Cost: %u voices, %.1f us per 10 ms block open, %.1f us occluded and gliding (%.2f us per voice)", uiVoices, fOpen, fOccluded, (fOccluded - fOpen) / uiVoices);
   PL_TEST_BOOL(fOpen > 0.0 && fOccluded > 0.0);
+}
+
+PL_CREATE_SIMPLE_TEST(Occlusion, BuiltInParameters)
+{
+  // An event that names Occlusion, Obstruction, Transmission and Portal parameters reads the path into them. With the
+  // response set to ParametersOnly the filters stay open, so the sound is unchanged and the event's own graph decides.
+  plAudioEventResourceDescriptor res = MakeLoop(plAudioTestUtils::MakeCosineCycle(plOfflineAudioEngine::SampleRate, 2500, 0.5f));
+  res.m_Desc.m_eOcclusionResponse = plAudioEventOcclusionResponse::ParametersOnly;
+  for (plUInt32 i = 0; i < plPlasmaAudioBuiltInParameter::OcclusionCount; ++i)
+  {
+    plAudioEventParameterDesc& param = res.m_Desc.m_Parameters.ExpandAndGetRef();
+    param.m_sName = plPlasmaAudioBuiltInParameter::OcclusionNames[i];
+    param.m_fMin = 0.0f;
+    param.m_fMax = 1.0f;
+    param.m_fDefault = 0.5f;
+  }
+  plAudioTestUtils::CreateEventResource("PlasmaAudioTest:OcclusionParameters", std::move(res));
+
+  plOfflineAudioEngine engine;
+  if (!PL_TEST_BOOL(engine.IsValid()))
+    return;
+
+  const float fLoss[3] = {-20.0f, -20.0f, -20.0f};
+  plAudioAcousticPath path = MakePath(plVec3(0.5f, 0, 0), fLoss, nullptr);
+  path.m_fOcclusion = 0.9f;
+  path.m_fObstruction = 0.25f;
+  path.m_uiFlags = plAudioAcousticPathFlags::PortalPath;
+
+  plPlasmaAudioEventManager manager;
+  plPlasmaAudioEntityData entity(31);
+  entity.m_LastTransform.m_vPosition = plVec3(0.5f, 0, 0);
+  entity.m_AcousticPath = path;
+  entity.m_bHasAcousticPath = true;
+
+  plPlasmaAudioEventData event;
+  PL_TEST_RESULT(manager.ActivateEvent("PlasmaAudioTest:OcclusionParameters", &entity, &event, engine.GetBusGraph(), engine.GetEngine()));
+
+  plDynamicArray<float> output;
+  engine.RenderBlocks(20, &manager, &output);
+
+  plAudioProfilingSnapshot snapshot;
+  manager.FillSnapshot(snapshot);
+
+  manager.StopAll(true);
+  engine.RenderBlocks(2, &manager, nullptr);
+
+  // the filters stay open: the level is the open one
+  const plDynamicArray<float> open = RenderEntity("PlasmaAudioTest:OcclusionParameters", plVec3(0.5f, 0, 0), nullptr, 20);
+  const float fOpen = TailRms(open, plOfflineAudioEngine::BlockFrames);
+  const float fParametersOnly = TailRms(output, plOfflineAudioEngine::BlockFrames);
+  plTestFramework::Output(plTestOutput::Message, "Occlusion/BuiltInParameters: open %.4f, parameters only %.4f", fOpen, fParametersOnly);
+  if (PL_TEST_BOOL(fOpen > 0.01f))
+    PL_TEST_FLOAT(fParametersOnly / fOpen, 1.0f, 0.001f);
+
+  if (!PL_TEST_INT(snapshot.m_Voices.GetCount(), 1))
+    return;
+
+  const float fExpected[plPlasmaAudioBuiltInParameter::OcclusionCount] = {0.9f, 0.25f, DbToGain(-20.0f), 1.0f};
+  const plAudioVoiceSnapshotEntry& voice = snapshot.m_Voices[0];
+  for (plUInt32 i = 0; i < plPlasmaAudioBuiltInParameter::OcclusionCount; ++i)
+  {
+    bool bFound = false;
+    for (const plAudioVoiceParameterSnapshotEntry& parameter : voice.m_Parameters)
+    {
+      if (parameter.m_sName == plPlasmaAudioBuiltInParameter::OcclusionNames[i])
+      {
+        bFound = true;
+        PL_TEST_FLOAT(parameter.m_fValue, fExpected[i], 0.0001f);
+      }
+    }
+    PL_TEST_BOOL_MSG(bFound, "%s is in the voice's parameters", plPlasmaAudioBuiltInParameter::OcclusionNames[i]);
+  }
+
+  // ParametersOnly: the snapshot shows the path but no filter loss
+  PL_TEST_BOOL(voice.m_bAcousticPath);
+  PL_TEST_INT(voice.m_uiPathFlags, plAudioAcousticPathFlags::PortalPath);
+  PL_TEST_FLOAT(voice.m_fObstruction, 0.25f, 0.0001f);
+  for (plUInt32 b = 0; b < 3; ++b)
+    PL_TEST_FLOAT(voice.m_fAcousticDb[b], 0.0f, 0.0001f);
+}
+
+PL_CREATE_SIMPLE_TEST(Occlusion, Snapshot)
+{
+  // A voice behind a wall shows its path and band losses in the profiler snapshot; they survive serialization, and a
+  // version 5 snapshot (without them) still reads.
+  plAudioTestUtils::CreateEventResource("PlasmaAudioTest:OcclusionSnapshot", MakeLoop(plAudioTestUtils::MakeDc(plOfflineAudioEngine::SampleRate, 0.5f)));
+
+  plOfflineAudioEngine engine;
+  if (!PL_TEST_BOOL(engine.IsValid()))
+    return;
+
+  const float fDirect[3] = {-3.0f, -6.0f, -9.0f};
+  plAudioAcousticPath path = MakePath(plVec3(0.5f, 0, 0), kConcreteDb, fDirect);
+  path.m_fObstruction = 0.4f;
+
+  plPlasmaAudioEventManager manager;
+  plPlasmaAudioEntityData entity(33);
+  entity.m_LastTransform.m_vPosition = plVec3(0.5f, 0, 0);
+  entity.m_AcousticPath = path;
+  entity.m_bHasAcousticPath = true;
+
+  plPlasmaAudioEventData event;
+  PL_TEST_RESULT(manager.ActivateEvent("PlasmaAudioTest:OcclusionSnapshot", &entity, &event, engine.GetBusGraph(), engine.GetEngine()));
+  engine.RenderBlocks(4, &manager, nullptr);
+
+  plAudioProfilingSnapshot snapshot;
+  manager.FillSnapshot(snapshot);
+
+  manager.StopAll(true);
+  engine.RenderBlocks(2, &manager, nullptr);
+
+  if (!PL_TEST_INT(snapshot.m_Voices.GetCount(), 1))
+    return;
+
+  const plAudioVoiceSnapshotEntry& voice = snapshot.m_Voices[0];
+  PL_TEST_BOOL(voice.m_bAcousticPath);
+  PL_TEST_INT(voice.m_uiPathFlags, plAudioAcousticPathFlags::NoWayRound);
+  PL_TEST_FLOAT(voice.m_fObstruction, 0.4f, 0.0001f);
+  for (plUInt32 b = 0; b < 3; ++b)
+  {
+    PL_TEST_FLOAT(voice.m_fAcousticDb[b], kConcreteDb[b], 0.01f);
+    PL_TEST_FLOAT(voice.m_fDirectDb[b], fDirect[b], 0.01f);
+  }
+
+  plDataBuffer buffer;
+  {
+    plMemoryStreamContainerWrapperStorage<plDataBuffer> storage(&buffer);
+    plMemoryStreamWriter writer(&storage);
+    snapshot.Write(writer);
+  }
+  PL_TEST_INT(buffer[0], plAudioProfilingSnapshot::kSnapshotVersion);
+
+  {
+    plAudioProfilingSnapshot read;
+    plRawMemoryStreamReader reader(buffer);
+    PL_TEST_RESULT(read.Read(reader));
+    if (PL_TEST_INT(read.m_Voices.GetCount(), 1))
+    {
+      const plAudioVoiceSnapshotEntry& readVoice = read.m_Voices[0];
+      PL_TEST_BOOL(readVoice.m_bAcousticPath);
+      PL_TEST_INT(readVoice.m_uiPathFlags, voice.m_uiPathFlags);
+      PL_TEST_FLOAT(readVoice.m_fObstruction, voice.m_fObstruction, 0.0f);
+      for (plUInt32 b = 0; b < 3; ++b)
+      {
+        PL_TEST_FLOAT(readVoice.m_fAcousticDb[b], voice.m_fAcousticDb[b], 0.0f);
+        PL_TEST_FLOAT(readVoice.m_fDirectDb[b], voice.m_fDirectDb[b], 0.0f);
+      }
+    }
+
+    // a cut inside the new section is rejected
+    plRawMemoryStreamReader cut(buffer.GetData(), buffer.GetCount() - 5);
+    PL_TEST_BOOL(read.Read(cut).Failed());
+  }
+
+  // version 5: the same bytes without the occlusion section (flag, flags, obstruction and six band values per voice)
+  {
+    constexpr plUInt32 uiSectionBytes = 1 + 4 + 4 + 6 * 4;
+    plDataBuffer older = buffer;
+    older[0] = 5;
+    older.SetCount(older.GetCount() - uiSectionBytes);
+
+    plAudioProfilingSnapshot read;
+    plRawMemoryStreamReader reader(older);
+    PL_TEST_RESULT(read.Read(reader));
+    if (PL_TEST_INT(read.m_Voices.GetCount(), 1))
+    {
+      PL_TEST_BOOL(!read.m_Voices[0].m_bAcousticPath);
+      PL_TEST_FLOAT(read.m_Voices[0].m_fObstruction, 0.0f, 0.0f);
+    }
+  }
 }

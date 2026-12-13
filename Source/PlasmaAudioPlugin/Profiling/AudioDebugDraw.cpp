@@ -1,5 +1,6 @@
 #include <PlasmaAudioPlugin/PlasmaAudioPluginPCH.h>
 
+#include <AudioSystem/Acoustics/AcousticPath.h>
 #include <AudioSystem/Components/AudioBoxEnvironmentComponent.h>
 #include <AudioSystem/Components/AudioSphereEnvironmentComponent.h>
 #include <Core/World/World.h>
@@ -27,6 +28,7 @@ namespace
   const plColor s_ClearRayColor = plColorGammaUB(105, 219, 124, 170);
   const plColor s_OccludedRayColor = plColorGammaUB(255, 107, 107, 190);
   const plColor s_VirtualColor = plColorGammaUB(138, 138, 148);
+  const plColor s_WayRoundColor = plColorGammaUB(255, 196, 87, 200);
 
   /// "-6.0 dB", "-inf dB"
   void FormatGain(float fGain, plStringBuilder& out_sText)
@@ -155,8 +157,17 @@ void plAudioDebugDraw::DrawView(const plView* pView, const plAudioDebugSnapshot&
 
     if ((uiLayers & Occlusion) != 0 && emitter.m_fDistance < emitter.m_fMaxDistance)
     {
+      const bool bBlocked = emitter.m_fOcclusion > 0.05f || emitter.m_fObstruction > 0.05f;
       const plDebugRenderer::Line ray(emitter.m_vListener, emitter.m_vPosition);
-      plDebugRenderer::DrawLines(context, plArrayPtr<const plDebugRenderer::Line>(&ray, 1), emitter.m_fOcclusion > 0.05f ? s_OccludedRayColor : s_ClearRayColor);
+      plDebugRenderer::DrawLines(context, plArrayPtr<const plDebugRenderer::Line>(&ray, 1), bBlocked ? s_OccludedRayColor : s_ClearRayColor);
+
+      // a computed way round: listener to the apparent position, then on to the source
+      if (emitter.m_bAcousticPath && (emitter.m_uiPathFlags & plAudioAcousticPathFlags::LineClear) == 0 && !emitter.m_vApparentPosition.IsEqual(emitter.m_vPosition, 0.01f))
+      {
+        const plDebugRenderer::Line wayRound[2] = {plDebugRenderer::Line(emitter.m_vListener, emitter.m_vApparentPosition), plDebugRenderer::Line(emitter.m_vApparentPosition, emitter.m_vPosition)};
+        plDebugRenderer::DrawLines(context, plArrayPtr<const plDebugRenderer::Line>(wayRound), s_WayRoundColor);
+        plDebugRenderer::DrawCross(context, emitter.m_vApparentPosition, 0.3f, s_WayRoundColor);
+      }
     }
 
     if ((uiLayers & Emitters) != 0)
@@ -185,6 +196,10 @@ void plAudioDebugDraw::DrawView(const plView* pView, const plAudioDebugSnapshot&
       sLabel.SetFormat("{}  {}", plPathUtils::GetFileName(emitter.m_sEvent), sGain);
       if (emitter.m_fOcclusion > 0.05f)
         sLabel.AppendFormat("  occ {}", plArgF(emitter.m_fOcclusion, 2));
+      if (emitter.m_fObstruction > 0.05f)
+        sLabel.AppendFormat("  obs {}", plArgF(emitter.m_fObstruction, 2));
+      if (emitter.m_bAcousticPath && (emitter.m_uiPathFlags & plAudioAcousticPathFlags::PortalPath) != 0)
+        sLabel.Append("  via portal");
       if (!emitter.m_bReal)
         sLabel.Append("  virtual");
 
@@ -195,7 +210,7 @@ void plAudioDebugDraw::DrawView(const plView* pView, const plAudioDebugSnapshot&
   // the summary in the corner, and the numbers of the most audible emitter
   // the summary and the legend; the view mode itself shows no text
   plDebugRenderer::DrawInfoText(context, plDebugTextPlacement::TopLeft, "Audio", plFmt("Audio  real {}/{}  virtual {}  emitters {}", snapshot.m_uiRealVoices, snapshot.m_uiMaxRealVoices, snapshot.m_uiVirtualVoices, snapshot.m_Emitters.GetCount()), s_AudioColor);
-  plDebugRenderer::DrawInfoText(context, plDebugTextPlacement::TopLeft, "Audio", "filled box: real voice  outline: virtual  rays: red when occluded  layers: Audio.Debug.Layers");
+  plDebugRenderer::DrawInfoText(context, plDebugTextPlacement::TopLeft, "Audio", "filled box: real voice  outline: virtual  rays: red when occluded, amber via the way round  layers: Audio.Debug.Layers");
 
   if (pLoudest != nullptr)
   {
@@ -209,7 +224,7 @@ void plAudioDebugDraw::DrawView(const plView* pView, const plAudioDebugSnapshot&
     }
 
     plDebugRenderer::DrawInfoText(context, plDebugTextPlacement::TopLeft, "Audio", plFmt("Loudest: {}", plPathUtils::GetFileName(pLoudest->m_sEvent)));
-    plDebugRenderer::DrawInfoText(context, plDebugTextPlacement::TopLeft, "Audio", plFmt("distance {} m  gain {}  occlusion {}  audibility {}", plArgF(pLoudest->m_fDistance, 1), sGain, plArgF(pLoudest->m_fOcclusion, 2), plArgF(pLoudest->m_fAudibility, 3)));
+    plDebugRenderer::DrawInfoText(context, plDebugTextPlacement::TopLeft, "Audio", plFmt("distance {} m  gain {}  occlusion {}  obstruction {}  audibility {}", plArgF(pLoudest->m_fDistance, 1), sGain, plArgF(pLoudest->m_fOcclusion, 2), plArgF(pLoudest->m_fObstruction, 2), plArgF(pLoudest->m_fAudibility, 3)));
     plDebugRenderer::DrawInfoText(context, plDebugTextPlacement::TopLeft, "Audio", plFmt("environments: {}", sEnvironments.IsEmpty() ? plStringView("none") : sEnvironments.GetView()));
   }
 }

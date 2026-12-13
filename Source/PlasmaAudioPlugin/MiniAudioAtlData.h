@@ -15,6 +15,25 @@ namespace plPlasmaAudioReservedParameter
   constexpr const char* Pitch = "PlasmaAudio.Pitch";
 } // namespace plPlasmaAudioReservedParameter
 
+/// \brief Event parameters the event system fills itself when an event declares them, like Distance.
+namespace plPlasmaAudioBuiltInParameter
+{
+  /// \brief From the entity's computed path (PLASM-117), each 0..1: Occlusion and Obstruction (1 - the mean gain of the
+  /// whole and of the dry sound), Transmission (the mid-band gain of the whole sound) and Portal (1 while the way round
+  /// goes through an Audio Portal). Without a path, Occlusion and Obstruction are the legacy amounts, Transmission 1 and
+  /// Portal 0.
+  enum OcclusionParameter : plUInt32
+  {
+    Occlusion = 0,
+    Obstruction,
+    Transmission,
+    Portal,
+    OcclusionCount
+  };
+
+  constexpr const char* OcclusionNames[OcclusionCount] = {"Occlusion", "Obstruction", "Transmission", "Portal"};
+} // namespace plPlasmaAudioBuiltInParameter
+
 class PL_PLASMAAUDIOPLUGIN_DLL plPlasmaAudioEntityData final : public plAudioSystemEntityData
 {
   PL_ADD_DYNAMIC_REFLECTION(plPlasmaAudioEntityData, plAudioSystemEntityData);

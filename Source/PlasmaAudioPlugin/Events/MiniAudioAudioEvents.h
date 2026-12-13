@@ -618,6 +618,10 @@ private:
   /// \brief The mid-band gain of both filters together, for the audibility (1 without a computed path).
   float GetAcousticAudibilityGain() const;
 
+  /// \brief The values of the built-in occlusion parameters (plPlasmaAudioBuiltInParameter), whatever the event's
+  /// occlusion response: Parameters Only events render nothing themselves and read these.
+  void GetOcclusionParameters(float* out_pValues) const;
+
   /// \brief Where the voices are placed: the apparent position of the computed path while the line is blocked, else
   /// the entity's position.
   plVec3 GetPlacementPosition() const;
