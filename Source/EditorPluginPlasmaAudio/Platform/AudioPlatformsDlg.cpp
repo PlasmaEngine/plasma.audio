@@ -40,6 +40,10 @@ namespace
     to.m_uiHrtfMaxVoices = from.m_uiHrtfMaxVoices;
     to.m_eHrtfHeadModel = from.m_eHrtfHeadModel;
     to.m_fHrtfHeadRadiusCm = from.m_fHrtfHeadRadiusCm;
+    to.m_eSpatialMode = from.m_eSpatialMode;
+    to.m_uiAmbisonicOrder = from.m_uiAmbisonicOrder;
+    to.m_eHrtfLowTier = from.m_eHrtfLowTier;
+    to.m_uiSoundFieldPoolSize = from.m_uiSoundFieldPoolSize;
   }
 
   /// "12:04:31  " in front of a log line.
@@ -131,8 +135,8 @@ void plAudioPlatformsDlg::BuildBody(plUiElement* pBody, const plVec2& vSize)
 
 plVec2 plAudioPlatformsDlg::GetPreferredSize() const
 {
-  // tall enough for every group down to the headphones' cost estimate
-  return plVec2(940.0f, 740.0f);
+  // tall enough for every group down to the sound fields' cost estimate
+  return plVec2(940.0f, 860.0f);
 }
 
 plEditorEngineProcessConnection* plAudioPlatformsDlg::GetLiveConnection()
@@ -293,6 +297,10 @@ void plAudioPlatformsDlg::PushActiveConfig()
   SendCVar(pConnection, "PlasmaAudio.HrtfMaxVoices", static_cast<plInt32>(pConfig->m_uiHrtfMaxVoices));
   SendCVar(pConnection, "PlasmaAudio.HrtfHeadRadius", pConfig->m_fHrtfHeadRadiusCm);
   SendCVar(pConnection, "PlasmaAudio.HrtfHeadModel", static_cast<plInt32>(pConfig->m_eHrtfHeadModel.GetValue()));
+  SendCVar(pConnection, "PlasmaAudio.ProfileSpatialMode", static_cast<plInt32>(pConfig->m_eSpatialMode.GetValue()));
+  SendCVar(pConnection, "PlasmaAudio.AmbisonicOrder", static_cast<plInt32>(pConfig->m_uiAmbisonicOrder));
+  SendCVar(pConnection, "PlasmaAudio.HrtfLowTier", static_cast<plInt32>(pConfig->m_eHrtfLowTier.GetValue()));
+  SendCVar(pConnection, "PlasmaAudio.SoundFieldPool", static_cast<plInt32>(pConfig->m_uiSoundFieldPoolSize));
   SendCVar(pConnection, "PlasmaAudio.Backend", pConfig->m_sBackend);
 }
 

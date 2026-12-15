@@ -14,7 +14,8 @@ struct plEditorUiPointerEvent;
 /// system's default device. Decoding: the Opus kernels this CPU uses and a decode benchmark. Suspend and resume: the
 /// policy and fade, and a button that simulates a suspend in the editor's engine process. Headphones: the mode a game
 /// starts in until the player picks one, the HRTF quality, how many voices get the full HRTF and what that is
-/// estimated to cost. The side shows what the engine process's output runs on and a log of its state changes.
+/// estimated to cost. Spatialisation: panning or ambisonic sound fields on speakers, the ambisonic order, the headphone
+/// low tier and the estimated cost of the sound fields. The side shows what the engine process's output runs on and a log of its state changes.
 ///
 /// The view only shows and asks; plAudioPlatformsDlg owns the profiles and talks to the engine process.
 class PL_EDITORPLUGINPLASMAAUDIO_DLL plEditorUiAudioPlatformsView : public plEditorUiContent

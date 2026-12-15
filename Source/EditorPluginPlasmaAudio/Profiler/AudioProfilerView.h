@@ -104,6 +104,7 @@ private:
     Voices,
     Buses,
     Memory,
+    SoundFields,
     Count
   };
 
@@ -148,6 +149,7 @@ private:
   void DrawVoiceDetails(const plRectFloat& rect);
   void DrawBuses();
   void DrawMemory();
+  void DrawSoundFields();
   void DrawLog();
   void DrawStatus();
   void DrawTableHeader(const plRectFloat& rect, plArrayPtr<const char* const> titles, plArrayPtr<const float> widths, plArrayPtr<const bool> rightAligned);

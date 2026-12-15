@@ -76,6 +76,8 @@ namespace
     Add(s.m_uiOpusBitrateKbps);
     Add(s.m_uiTargetSampleRate);
     Add(static_cast<plUInt8>(s.m_bForceMono ? 1 : 0));
+    Add(static_cast<plUInt8>(s.m_bAmbisonic ? 1 : 0));
+    Add(static_cast<plUInt8>(s.m_eAmbisonicFormat));
     Add(s.m_fNormaliseLufs);
     Add(s.m_fPeakFallbackDb);
     Add(s.m_fTrimSilenceDb);
@@ -101,13 +103,23 @@ void plAudioClipPreviewJob::Run()
     return;
   }
 
+  // a sound field has (order + 1)^2 channels
+  if (m_Settings.m_bAmbisonic && plAudioAmbisonics::GetOrderForChannelCount(source.m_uiChannels) < 1)
+  {
+    plStringBuilder sError;
+    sError.SetFormat("Ambisonic clips need 4, 9 or 16 channels (order 1 to 3); the source has {}.", source.m_uiChannels);
+    res.m_sError = sError;
+    m_bDone = true;
+    return;
+  }
+
   // the builder trims leading silence; measure it on the source so loop markers can be mapped back to source time
   if (plMath::IsFinite(m_Settings.m_fTrimSilenceDb))
   {
     const float fThreshold = plMath::Pow(10.0f, m_Settings.m_fTrimSilenceDb / 20.0f);
     const plUInt32 uiChannels = source.m_uiChannels;
     const plUInt64 uiFrames = source.GetFrames();
-    const bool bMono = m_Settings.m_bForceMono && uiChannels > 1;
+    const bool bMono = m_Settings.m_bForceMono && !m_Settings.m_bAmbisonic && uiChannels > 1;
 
     plUInt64 uiFirst = 0;
     for (; uiFirst < uiFrames; ++uiFirst)
@@ -809,7 +821,9 @@ void plAudioClipAssetDocumentWindow::ShowPreview(const plSharedPtr<plAudioClipPr
   const float fLufs = header.m_fMeasuredLufs + header.m_fAppliedGainDb;
 
   plStringBuilder sChannels;
-  if (header.m_uiChannels == 1)
+  if (header.m_bAmbisonic)
+    sChannels.SetFormat("ambisonic order {}", plAudioAmbisonics::GetOrderForChannelCount(header.m_uiChannels));
+  else if (header.m_uiChannels == 1)
     sChannels = "mono";
   else if (header.m_uiChannels == 2)
     sChannels = "stereo";
