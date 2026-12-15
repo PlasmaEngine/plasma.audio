@@ -2,11 +2,12 @@
 
 #include <PlasmaAudioTest/Harness/OfflineAudio.h>
 
-plOfflineAudioEngine::plOfflineAudioEngine()
+plOfflineAudioEngine::plOfflineAudioEngine(ma_uint32 uiChannels)
+  : m_uiChannels(uiChannels)
 {
   ma_engine_config cfg = ma_engine_config_init();
   cfg.noDevice = MA_TRUE;
-  cfg.channels = Channels;
+  cfg.channels = uiChannels;
   cfg.sampleRate = SampleRate;
 
   m_bEngineInitialized = ma_engine_init(&cfg, &m_Engine) == MA_SUCCESS;
@@ -39,7 +40,7 @@ void plOfflineAudioEngine::Render(ma_uint32 uiFrames, plDynamicArray<float>* pCh
   if (!m_bValid)
     return;
 
-  m_Scratch.SetCountUninitialized(uiFrames * Channels);
+  m_Scratch.SetCountUninitialized(uiFrames * m_uiChannels);
 
   ma_uint64 uiRead = 0;
   const ma_result result = ma_engine_read_pcm_frames(&m_Engine, m_Scratch.GetData(), uiFrames, &uiRead);
@@ -50,7 +51,7 @@ void plOfflineAudioEngine::Render(ma_uint32 uiFrames, plDynamicArray<float>* pCh
   {
     for (ma_uint64 i = 0; i < uiFrames; ++i)
     {
-      pChannel0->PushBack(i < uiRead ? m_Scratch[static_cast<plUInt32>(i * Channels)] : 0.0f);
+      pChannel0->PushBack(i < uiRead ? m_Scratch[static_cast<plUInt32>(i * m_uiChannels)] : 0.0f);
     }
   }
 }
@@ -59,14 +60,34 @@ void plOfflineAudioEngine::RenderBlocksStereo(plUInt32 uiBlocks, plPlasmaAudioEv
 {
   for (plUInt32 b = 0; b < uiBlocks && m_bValid; ++b)
   {
-    m_Scratch.SetCountUninitialized(BlockFrames * Channels);
+    m_Scratch.SetCountUninitialized(BlockFrames * m_uiChannels);
 
     ma_uint64 uiRead = 0;
     PL_TEST_INT(ma_engine_read_pcm_frames(&m_Engine, m_Scratch.GetData(), BlockFrames, &uiRead), MA_SUCCESS);
     for (ma_uint64 i = 0; i < BlockFrames; ++i)
     {
-      ref_left.PushBack(i < uiRead ? m_Scratch[static_cast<plUInt32>(i * Channels)] : 0.0f);
-      ref_right.PushBack(i < uiRead ? m_Scratch[static_cast<plUInt32>(i * Channels + 1)] : 0.0f);
+      ref_left.PushBack(i < uiRead ? m_Scratch[static_cast<plUInt32>(i * m_uiChannels)] : 0.0f);
+      ref_right.PushBack(i < uiRead ? m_Scratch[static_cast<plUInt32>(i * m_uiChannels + 1)] : 0.0f);
+    }
+
+    if (pManager != nullptr)
+    {
+      pManager->Update(GetBlockDuration(), plVec3::MakeZero());
+    }
+  }
+}
+
+void plOfflineAudioEngine::RenderBlocksAll(plUInt32 uiBlocks, plPlasmaAudioEventManager* pManager, plDynamicArray<float>& ref_interleaved)
+{
+  for (plUInt32 b = 0; b < uiBlocks && m_bValid; ++b)
+  {
+    m_Scratch.SetCountUninitialized(BlockFrames * m_uiChannels);
+
+    ma_uint64 uiRead = 0;
+    PL_TEST_INT(ma_engine_read_pcm_frames(&m_Engine, m_Scratch.GetData(), BlockFrames, &uiRead), MA_SUCCESS);
+    for (ma_uint64 i = 0; i < BlockFrames * m_uiChannels; ++i)
+    {
+      ref_interleaved.PushBack(i < uiRead * m_uiChannels ? m_Scratch[static_cast<plUInt32>(i)] : 0.0f);
     }
 
     if (pManager != nullptr)

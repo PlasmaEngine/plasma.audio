@@ -509,12 +509,12 @@ PL_CREATE_SIMPLE_TEST(AudioClip, VoiceSource)
     if (!PL_TEST_RESULT(header.Read(reader)))
       return;
 
-    PL_TEST_INT(header.m_uiVersion, 3);
+    PL_TEST_INT(header.m_uiVersion, 4);
     PL_TEST_INT(header.m_Languages.GetCount(), 2);
     PL_TEST_INT(header.m_SeekTable.GetCount(), 3);
     PL_TEST_INT(header.m_Languages[1].m_SeekTable.GetCount(), 3);
 
-    // version 3 ADPCM: the loop priming data starts at the block of the loop start
+    // version 3 and later ADPCM: the loop priming data starts at the block of the loop start
     PL_TEST_INT(header.GetLoopPrimingOffset(), header.GetPayloadOffsetForFrame(source.m_uiLoopStart));
     PL_TEST_INT(header.GetLoopPrimingOffset(), (source.m_uiLoopStart / plImaAdpcmCodec::FramesPerBlock) * plImaAdpcmCodec::GetBlockBytes(1));
 
