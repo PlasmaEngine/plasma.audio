@@ -327,6 +327,9 @@ void plMiniAudioSingleton::TimedDataCallback(ma_device* pDevice, void* pOutput, 
   // runs on the device thread; the device only runs between InitEngine and UninitEngine, while the singleton exists
   plMiniAudioSingleton* pThis = GetSingleton();
 
+  // counted before the mix as well as after it: a bed destroyed while this buffer mixes is still in the buffer
+  const bool bBedsBeforeMix = plAudioAmbisonicBed::GetNumDecodingBeds() > 0;
+
   const plTime tStart = plTime::Now();
   pThis->m_OriginalDataCallback(pDevice, pOutput, pInput, uiFrameCount);
   const plTime tEnd = plTime::Now();
@@ -341,7 +344,7 @@ void plMiniAudioSingleton::TimedDataCallback(ma_device* pDevice, void* pOutput, 
   {
     // Headphones and ambisonic speakers: nothing reaches the output above the safety limiter's ceiling. The same while
     // an ambisonic clip decodes itself (Panning mode, or headphones without the Ambi tier), as several such clips add up.
-    if (pThis->m_bSafetyLimiterOn.load(std::memory_order_relaxed) || plAudioAmbisonicBed::GetNumDecodingBeds() > 0)
+    if (pThis->m_bSafetyLimiterOn.load(std::memory_order_relaxed) || bBedsBeforeMix || plAudioAmbisonicBed::GetNumDecodingBeds() > 0)
       pThis->m_SafetyLimiter.Process(static_cast<float*>(pOutput), uiFrameCount, pDevice->playback.channels);
 
     const float* pSamples = static_cast<const float*>(pOutput);
@@ -593,7 +596,7 @@ void plMiniAudioSingleton::ApplyHeadphoneMode()
   const plUInt32 uiAmbiOrder = bAmbiLowTier ? GetAmbisonicOrder() : 0;
 
   // the pool is kept while the set, rate, channels, length and Ambi order stay the same
-  const bool bPrepared = m_pHrtf->IsPrepared() && m_pPreparedHrtfSet == pSet && m_uiPreparedHrtfKey[0] == uiRate && m_uiPreparedHrtfKey[1] == uiChannels && m_uiPreparedHrtfKey[2] == uiIrLength && m_uiPreparedHrtfKey[3] == uiAmbiOrder;
+  const bool bPrepared = m_pHrtf->IsPrepared() && m_pPreparedHrtfSet == pSet && m_uiPreparedHrtfKey[0] == uiRate && m_uiPreparedHrtfKey[1] == uiChannels && m_uiPreparedHrtfKey[2] == uiIrLength && m_uiPreparedAmbiOrder == uiAmbiOrder;
 
   if (pSet == nullptr || (!bPrepared && m_pHrtf->Prepare(*pSet, uiRate, uiChannels, uiIrLength, plAudioHrtfSpatializer::DefaultPoolSize, uiAmbiOrder).Failed()))
   {
@@ -609,15 +612,15 @@ void plMiniAudioSingleton::ApplyHeadphoneMode()
   m_uiPreparedHrtfKey[0] = uiRate;
   m_uiPreparedHrtfKey[1] = uiChannels;
   m_uiPreparedHrtfKey[2] = uiIrLength;
-  m_uiPreparedHrtfKey[3] = uiAmbiOrder;
+  m_uiPreparedAmbiOrder = uiAmbiOrder;
 
-  // the binaural fields, designed from the set as the nodes use it (at the engine's rate)
+  // the binaural fields, designed from the set as the nodes use it (at the engine's rate, as many taps as Full)
   m_pHrtf->SetSoundFields(nullptr);
   if (uiAmbiOrder > 0)
   {
     plAudioSoundFieldDecoder decoder;
     const plUInt32 uiPool = static_cast<plUInt32>(plMath::Clamp<int>(cvar_PlasmaAudioSoundFieldPool, 1, 32));
-    if (plAudioAmbisonicBinauralDesign::DesignMagLs(m_pHrtf->GetSet(), uiAmbiOrder, uiChannels, decoder).Succeeded() &&
+    if (plAudioAmbisonicBinauralDesign::DesignMagLs(m_pHrtf->GetSet(), uiAmbiOrder, uiChannels, decoder, plAudioAmbisonicBinauralDesign::DefaultFilterLength, m_pHrtf->GetIrLength()).Succeeded() &&
         m_pSoundFields->Prepare(&m_pData->m_Engine, std::move(decoder), uiPool).Succeeded())
     {
       m_pHrtf->SetSoundFields(m_pSoundFields.Borrow());
@@ -1059,7 +1062,9 @@ void plMiniAudioSingleton::UninitEngine()
 
   plMiniAudioDsp::UninitClockNode(&m_pData->m_ClockNode);
 
-  // the sound fields are nodes of this engine's graph
+  // the sound fields are nodes of this engine's graph; until the next engine applies its mode again (which can take
+  // several retries after a failed recovery), nothing is rendered into fields
+  m_bAmbisonicsActive.store(false, std::memory_order_release);
   if (m_pSoundFields != nullptr)
     m_pSoundFields->Shutdown();
 
@@ -1257,6 +1262,10 @@ void plMiniAudioSingleton::UpdateSound(plTime delta)
     return;
 
   PL_LOCK(m_pData->m_Mutex);
+
+  // fields released while they rang out leave the graph once idle, whether or not a voice or the profiler asks next
+  if (m_pSoundFields != nullptr)
+    m_pSoundFields->CollectRungOut();
 
   if (m_bDeviceRerouted.exchange(false))
   {

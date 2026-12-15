@@ -30,8 +30,9 @@ namespace plAudioAmbisonicBinauralDesign
   constexpr double HeadRadius = 0.0875;
 
   /// \brief A decoder of uiOrder for the set (at the set's sample rate) with filters of uiFilterLength taps (a power of
-  /// two, at least 128). Fails for an invalid set or one with too few directions for the order.
-  PL_PLASMAAUDIOPLUGIN_DLL plResult DesignMagLs(const plAudioHrtfSet& set, plUInt32 uiOrder, plUInt32 uiOutputChannels, plAudioSoundFieldDecoder& out_decoder, plUInt32 uiFilterLength = DefaultFilterLength);
+  /// two, at least 128). The fit and its level use the first uiIrLength taps of each response, the ones the Full tier
+  /// convolves with (0: all of them). Fails for an invalid set or one with too few directions for the order.
+  PL_PLASMAAUDIOPLUGIN_DLL plResult DesignMagLs(const plAudioHrtfSet& set, plUInt32 uiOrder, plUInt32 uiOutputChannels, plAudioSoundFieldDecoder& out_decoder, plUInt32 uiFilterLength = DefaultFilterLength, plUInt32 uiIrLength = 0);
 
   /// \brief The quadrature weights of the set's directions: a third of the solid angle of every face around each
   /// direction. They add up to 4 pi.

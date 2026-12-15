@@ -146,8 +146,10 @@ void plAudioAmbisonicBinauralDesign::ComputeDirectionWeights(const plAudioHrtfSe
   }
 }
 
-plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, plUInt32 uiOrder, plUInt32 uiOutputChannels, plAudioSoundFieldDecoder& out_decoder, plUInt32 uiFilterLength)
+plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, plUInt32 uiOrder, plUInt32 uiOutputChannels, plAudioSoundFieldDecoder& out_decoder, plUInt32 uiFilterLength, plUInt32 uiIrLength)
 {
+  const plUInt32 uiTaps = uiIrLength > 0 ? plMath::Min(uiIrLength, set.GetIrLength()) : set.GetIrLength();
+
   if (!set.IsValid() || uiOrder == 0 || uiOrder > plAudioAmbisonics::MaxOrder || uiFilterLength < 128 || !plMath::IsPowerOf2(uiFilterLength))
     return PL_FAILURE;
 
@@ -233,7 +235,7 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
       const float* pIr = set.GetIr(j, e);
       for (plUInt32 t = 0; t < uiFft; ++t)
       {
-        scratch[t] = Complex(t < set.GetIrLength() ? pIr[t] : 0.0, 0.0);
+        scratch[t] = Complex(t < uiTaps ? pIr[t] : 0.0, 0.0);
       }
       Fft(scratch.GetData(), uiFft, false);
 
@@ -397,7 +399,7 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
       for (plUInt32 e = 0; e < 2; ++e)
       {
         const float* pIr = set.GetIr(j, e);
-        for (plUInt32 t = 0; t < set.GetIrLength(); ++t)
+        for (plUInt32 t = 0; t < uiTaps; ++t)
         {
           fTarget += weights[j] * plMath::Square(fFullLevel * pIr[t]);
         }

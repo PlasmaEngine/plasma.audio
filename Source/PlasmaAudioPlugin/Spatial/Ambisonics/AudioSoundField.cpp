@@ -420,6 +420,12 @@ void plAudioSoundFieldManager::Release(plMaSoundFieldNode* pField)
   CollectRungOutLocked();
 }
 
+void plAudioSoundFieldManager::CollectRungOut()
+{
+  PL_LOCK(m_Mutex);
+  CollectRungOutLocked();
+}
+
 void plAudioSoundFieldManager::UninitField(plMaSoundFieldNode& ref_field)
 {
   if (ref_field.m_bInitialized)

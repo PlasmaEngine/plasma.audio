@@ -55,8 +55,9 @@ measured set that has not loaded, the low tier is Lite. Tier changes between Ful
 the same as between Full and Lite.
 
 The binaural decoder is designed from the HRTF set in use when the output starts (MagLS: least squares on the low
-frequencies, magnitude only above the order's limit, then diffuse-field equalised). It is as loud as the Full tier
-over all directions. It adds 32 frames of latency to every headphone tier (0.7 ms at 48 kHz), so the tiers stay in time
+frequencies, magnitude only above the order's limit, then diffuse-field equalised). It is fitted to as many taps of
+each response as the Full tier convolves at the chosen quality, and is as loud as the Full tier over all directions
+(within 0.4 dB at Low and High, `Ambisonics/BinauralLevelByQuality`). It adds 32 frames of latency to every headphone tier (0.7 ms at 48 kHz), so the tiers stay in time
 with each other: a voice's sound reaches the near ear through the field within 0.1 ms of when Full delivers it
 (`Ambisonics/BinauralCues`). Above the order's limit (1.9 kHz at order 3) the field keeps the level difference between
 the ears but not the time difference: there the far ear of a source to the side hears it as early as the near ear. The

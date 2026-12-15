@@ -122,9 +122,13 @@ public:
   plMaSoundFieldNode* Acquire(ma_node* pBusInput);
 
   /// \brief Gives back a field from Acquire(). After the last release the field stays in the graph until its decode has
-  /// rung out (the voices' last frames are still in a binaural field's blocks and filters); a later Acquire(), Release()
-  /// or TakeStats() then takes it out.
+  /// rung out (the voices' last frames are still in a binaural field's blocks and filters); CollectRungOut() then takes
+  /// it out.
   void Release(plMaSoundFieldNode* pField);
+
+  /// \brief Takes the released fields that have rung out, or whose bus is gone, out of the graph. The audio update calls
+  /// it every tick; Acquire(), Release() and TakeStats() call it too.
+  void CollectRungOut();
 
   struct FieldStats
   {

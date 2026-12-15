@@ -58,6 +58,7 @@ void plOfflineAudioEngine::Render(ma_uint32 uiFrames, plDynamicArray<float>* pCh
 
 void plOfflineAudioEngine::RenderBlocksStereo(plUInt32 uiBlocks, plPlasmaAudioEventManager* pManager, plDynamicArray<float>& ref_left, plDynamicArray<float>& ref_right)
 {
+  const plUInt32 uiRight = m_uiChannels > 1 ? 1 : 0;
   for (plUInt32 b = 0; b < uiBlocks && m_bValid; ++b)
   {
     m_Scratch.SetCountUninitialized(BlockFrames * m_uiChannels);
@@ -67,7 +68,7 @@ void plOfflineAudioEngine::RenderBlocksStereo(plUInt32 uiBlocks, plPlasmaAudioEv
     for (ma_uint64 i = 0; i < BlockFrames; ++i)
     {
       ref_left.PushBack(i < uiRead ? m_Scratch[static_cast<plUInt32>(i * m_uiChannels)] : 0.0f);
-      ref_right.PushBack(i < uiRead ? m_Scratch[static_cast<plUInt32>(i * m_uiChannels + 1)] : 0.0f);
+      ref_right.PushBack(i < uiRead ? m_Scratch[static_cast<plUInt32>(i * m_uiChannels + uiRight)] : 0.0f);
     }
 
     if (pManager != nullptr)

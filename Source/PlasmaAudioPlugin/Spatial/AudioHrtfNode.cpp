@@ -167,7 +167,8 @@ namespace
     return bAmbi && p->m_uiAmbiOrder > 0 ? plMaHrtfNode::BlockSize + p->m_uiExtraLatency : 0;
   }
 
-  void ProcessChunk(plMaHrtfNode* p, const float* pInput, float* pOutput, float* pFieldOutput, plUInt32 n)
+  /// Returns whether the chunk rendered any Ambi tier, heard or fading.
+  bool ProcessChunk(plMaHrtfNode* p, const float* pInput, float* pOutput, float* pFieldOutput, plUInt32 n)
   {
     const plAudioHrtfSet* pSet = p->m_pSet;
     const plUInt32 uiChannels = p->m_uiChannels;
@@ -428,9 +429,8 @@ namespace
     if (p->m_uiAmbiOrder > 0)
       plMemoryUtils::Copy(p->m_fAmbiGains, ambiTarget, p->m_uiAmbiChannels);
 
-    const bool bFieldInUse = p->m_uiActiveTier_DeviceThread == plAudioHrtfTier::Ambi || (p->m_uiFadeLeft > 0 && p->m_uiFadeFromTier == plAudioHrtfTier::Ambi);
-    p->m_bFieldOutputInUse.store(bFieldInUse, std::memory_order_relaxed);
     p->m_uiActiveTier.store(static_cast<plUInt8>(p->m_uiActiveTier_DeviceThread), std::memory_order_relaxed);
+    return bNeedAmbi;
   }
 
   void plMaHrtfNodeProcess(ma_node* pNodeBase, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut)
@@ -577,10 +577,17 @@ void plMiniAudioHrtf::ProcessNode(plMaHrtfNode* pNode, const float* pInput, floa
 {
   // in chunks of at most one block, so the scratch buffers fit and parameters ramp over short spans
   plUInt32 uiDone = 0;
+  bool bFieldInUse = false;
   while (uiDone < uiFrames)
   {
     const plUInt32 n = plMath::Min(uiFrames - uiDone, plMaHrtfNode::BlockSize);
-    ProcessChunk(pNode, pInput + uiDone * pNode->m_uiChannels, pOutput + uiDone * pNode->m_uiChannels, pFieldOutput != nullptr ? pFieldOutput + uiDone * pNode->m_uiAmbiChannels : nullptr, n);
+    bFieldInUse |= ProcessChunk(pNode, pInput + uiDone * pNode->m_uiChannels, pOutput + uiDone * pNode->m_uiChannels, pFieldOutput != nullptr ? pFieldOutput + uiDone * pNode->m_uiAmbiChannels : nullptr, n);
     uiDone += n;
   }
+
+  // Whether any of this buffer carries Ambi, not only its end: the field reads output 1 after the bus has read the ears,
+  // so the buffer that ends a fade away from Ambi still holds field samples until the field's turn. The flag clears in
+  // the next buffer, by when the field has taken them.
+  if (uiFrames > 0)
+    pNode->m_bFieldOutputInUse.store(bFieldInUse, std::memory_order_relaxed);
 }

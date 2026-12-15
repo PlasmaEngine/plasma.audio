@@ -40,7 +40,7 @@ public:
   /// \brief Renders uiBlocks blocks of BlockFrames frames, updating pManager after each block.
   void RenderBlocks(plUInt32 uiBlocks, plPlasmaAudioEventManager* pManager, plDynamicArray<float>* pChannel0);
 
-  /// \brief Like RenderBlocks, appending channel 0 and channel 1.
+  /// \brief Like RenderBlocks, appending channel 0 and channel 1 (a mono engine appends its one channel to both).
   void RenderBlocksStereo(plUInt32 uiBlocks, plPlasmaAudioEventManager* pManager, plDynamicArray<float>& ref_left, plDynamicArray<float>& ref_right);
 
   /// \brief Like RenderBlocks, appending every channel, interleaved (GetChannels() values per frame).

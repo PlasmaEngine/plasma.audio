@@ -134,7 +134,7 @@ struct plMaHrtfNode
   plAudioFftBuffer m_Response; ///< blended left and right response, m_uiIrLength each
 
   // The Ambi tier. Last in the struct, so the members above keep the offsets earlier builds of other packages read.
-  std::atomic<bool> m_bFieldOutputInUse = false; ///< written by the device thread: the Ambi tier is heard or fading, so output 1 must stay connected
+  std::atomic<bool> m_bFieldOutputInUse = false; ///< written by the device thread: the last buffer carried Ambi, heard or fading, so output 1 must stay connected
   plUInt32 m_uiAmbiOrder = 0;                    ///< fixed by PrepareNode; 0 = no field output
   plUInt32 m_uiAmbiChannels = 0;                 ///< fixed by PrepareNode: channels of output 1
   plUInt32 m_uiExtraLatency = 0;                 ///< fixed by PrepareNode: the binaural field's modelling delay, added to every other tier

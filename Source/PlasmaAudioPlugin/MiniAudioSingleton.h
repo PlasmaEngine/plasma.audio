@@ -312,7 +312,7 @@ private:
   bool m_bParametricFallback = false; ///< the parametric head stands in while m_bHrtfSetMissing
   plTime m_LastHrtfSetRetry;
   const plAudioHrtfSet* m_pPreparedHrtfSet = nullptr; ///< the set m_pHrtf was prepared from, with the rate, channels and length
-  plUInt32 m_uiPreparedHrtfKey[4] = {}; ///< rate, channels, length, Ambi order
+  plUInt32 m_uiPreparedHrtfKey[3] = {};
   plString m_sProfileHrtfSet;
   bool m_bHeadphonesResolved = false; ///< what ResolveHeadphoneMode decided for the device being opened
   bool m_bHrtfActive = false;
@@ -321,11 +321,6 @@ private:
   bool m_bSwitchFadingOut = false;   ///< fading out; the device change follows at 0
   bool m_bSwitchFadingIn = false;
   std::atomic<bool> m_bHeadphoneSwitchRequested = false;
-
-  // ambisonics
-  plUniquePtr<plAudioSoundFieldManager> m_pSoundFields;
-  plUniquePtr<plAudioAmbisonicSpatializer> m_pAmbisonics;
-  std::atomic<bool> m_bAmbisonicsActive = false; ///< the update thread sets it once the mode is applied; read from any thread
 
   // written by the device notification callback (device thread) and the cvar handler (main thread)
   std::atomic<bool> m_bDeviceLost = false;
@@ -373,4 +368,10 @@ private:
   };
 
   plUniquePtr<Data> m_pData;
+
+  // Ambisonics. Last in the class, so the members above keep the offsets the inline getters of earlier builds read.
+  plUniquePtr<plAudioSoundFieldManager> m_pSoundFields;
+  plUniquePtr<plAudioAmbisonicSpatializer> m_pAmbisonics;
+  std::atomic<bool> m_bAmbisonicsActive = false; ///< the update thread sets it once the mode is applied; read from any thread
+  plUInt32 m_uiPreparedAmbiOrder = 0;            ///< the Ambi order m_pHrtf was prepared with, next to m_uiPreparedHrtfKey
 };
