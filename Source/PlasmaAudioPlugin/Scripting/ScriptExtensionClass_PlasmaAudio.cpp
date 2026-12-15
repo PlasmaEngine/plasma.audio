@@ -4,6 +4,7 @@
 #include <Foundation/Configuration/CVar.h>
 #include <PlasmaAudioPlugin/MiniAudioSingleton.h>
 #include <PlasmaAudioPlugin/Scripting/ScriptExtensionClass_PlasmaAudio.h>
+#include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonics.h>
 
 // clang-format off
 PL_BEGIN_STATIC_REFLECTED_TYPE(plScriptExtensionClass_PlasmaAudio, plNoBase, 1, plRTTINoAllocator)
@@ -18,6 +19,10 @@ PL_BEGIN_STATIC_REFLECTED_TYPE(plScriptExtensionClass_PlasmaAudio, plNoBase, 1, 
     PL_SCRIPT_FUNCTION_PROPERTY(GetHrtfQuality),
     PL_SCRIPT_FUNCTION_PROPERTY(SetHrtfSet, In, "File"),
     PL_SCRIPT_FUNCTION_PROPERTY(GetHrtfSet),
+    PL_SCRIPT_FUNCTION_PROPERTY(SetSpatialMode, In, "Mode"),
+    PL_SCRIPT_FUNCTION_PROPERTY(GetSpatialMode),
+    PL_SCRIPT_FUNCTION_PROPERTY(SetAmbisonicOrder, In, "Order"),
+    PL_SCRIPT_FUNCTION_PROPERTY(IsAmbisonicActive),
   }
   PL_END_FUNCTIONS;
   PL_BEGIN_ATTRIBUTES
@@ -87,6 +92,33 @@ plString plScriptExtensionClass_PlasmaAudio::GetHrtfSet()
 {
   const plCVarString* pCVar = Find<plCVarString>("PlasmaAudio.HrtfSet");
   return pCVar != nullptr ? pCVar->GetValue() : plString();
+}
+
+void plScriptExtensionClass_PlasmaAudio::SetSpatialMode(int iMode)
+{
+  if (plCVarInt* pCVar = Find<plCVarInt>("PlasmaAudio.SpatialMode"))
+    *pCVar = plMath::Clamp(iMode, -1, static_cast<int>(plAudioSpatialMode::Auto));
+}
+
+int plScriptExtensionClass_PlasmaAudio::GetSpatialMode()
+{
+  if (plMiniAudioSingleton* pBackend = plMiniAudioSingleton::GetSingleton())
+    return static_cast<int>(pBackend->GetSpatialMode());
+
+  const plCVarInt* pCVar = Find<plCVarInt>("PlasmaAudio.SpatialMode");
+  return pCVar != nullptr ? plMath::Max(pCVar->GetValue(), 0) : 0;
+}
+
+void plScriptExtensionClass_PlasmaAudio::SetAmbisonicOrder(int iOrder)
+{
+  if (plCVarInt* pCVar = Find<plCVarInt>("PlasmaAudio.AmbisonicOrder"))
+    *pCVar = plMath::Clamp(iOrder, 1, static_cast<int>(plAudioAmbisonics::MaxOrder));
+}
+
+bool plScriptExtensionClass_PlasmaAudio::IsAmbisonicActive()
+{
+  const plMiniAudioSingleton* pBackend = plMiniAudioSingleton::GetSingleton();
+  return pBackend != nullptr && pBackend->IsAmbisonicActive();
 }
 
 PL_STATICLINK_FILE(PlasmaAudioPlugin, PlasmaAudioPlugin_Scripting_ScriptExtensionClass_PlasmaAudio);

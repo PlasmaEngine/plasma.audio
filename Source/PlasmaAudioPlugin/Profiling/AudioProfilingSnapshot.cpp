@@ -256,6 +256,14 @@ void plAudioProfilingSnapshot::Clear()
   m_sHeadphoneMode.Clear();
   m_fHrtfMicroseconds = 0.0f;
   m_uiHrtfMaxFullVoices = 0;
+  m_sSpatialMode.Clear();
+  m_uiAmbisonicOrder = 0;
+  m_bBinauralFields = false;
+  m_uiSoundFieldPool = 0;
+  m_uiAmbisonicVoices = 0;
+  m_fSoundFieldMicroseconds = 0.0f;
+  m_fAmbisonicEncodeMicroseconds = 0.0f;
+  m_SoundFields.Clear();
 }
 
 void plAudioProfilingSnapshot::Write(plStreamWriter& inout_stream) const
@@ -390,6 +398,31 @@ void plAudioProfilingSnapshot::Write(plStreamWriter& inout_stream) const
     {
       WriteValue(inout_stream, voice.m_fAcousticDb[b]);
       WriteValue(inout_stream, voice.m_fDirectDb[b]);
+    }
+  }
+
+  // version 7: sound fields
+  inout_stream.WriteString(m_sSpatialMode).AssertSuccess();
+  WriteValue(inout_stream, m_uiAmbisonicOrder);
+  WriteValue(inout_stream, static_cast<plUInt8>(m_bBinauralFields ? 1 : 0));
+  WriteValue(inout_stream, m_uiSoundFieldPool);
+  WriteValue(inout_stream, m_uiAmbisonicVoices);
+  WriteValue(inout_stream, m_fSoundFieldMicroseconds);
+  WriteValue(inout_stream, m_fAmbisonicEncodeMicroseconds);
+
+  WriteValue(inout_stream, m_SoundFields.GetCount());
+  for (const plAudioSoundFieldSnapshotEntry& field : m_SoundFields)
+  {
+    inout_stream.WriteString(field.m_sBus).AssertSuccess();
+    WriteValue(inout_stream, field.m_uiVoices);
+    WriteValue(inout_stream, static_cast<plUInt8>(field.m_bIdle ? 1 : 0));
+
+    // the map is all cells or none
+    const plUInt8 uiHasMap = field.m_EnergyMap.GetCount() == plAudioSoundFieldSnapshotEntry::EnergyMapWidth * plAudioSoundFieldSnapshotEntry::EnergyMapHeight ? 1 : 0;
+    WriteValue(inout_stream, uiHasMap);
+    if (uiHasMap != 0)
+    {
+      inout_stream.WriteBytes(field.m_EnergyMap.GetData(), field.m_EnergyMap.GetCount() * sizeof(float)).AssertSuccess();
     }
   }
 }
@@ -591,6 +624,42 @@ plResult plAudioProfilingSnapshot::ReadSections(plStreamReader& inout_stream, pl
     {
       PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, voice.m_fAcousticDb[b]));
       PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, voice.m_fDirectDb[b]));
+    }
+  }
+
+  if (uiVersion < 7)
+    return PL_SUCCESS;
+
+  // sound fields
+  PL_SUCCEED_OR_RETURN(inout_stream.ReadString(m_sSpatialMode, MaxSnapshotStringBytes));
+  PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, m_uiAmbisonicOrder));
+  plUInt8 uiBinaural = 0;
+  PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, uiBinaural));
+  m_bBinauralFields = uiBinaural != 0;
+  PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, m_uiSoundFieldPool));
+  PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, m_uiAmbisonicVoices));
+  PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, m_fSoundFieldMicroseconds));
+  PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, m_fAmbisonicEncodeMicroseconds));
+
+  plUInt32 uiFields = 0;
+  PL_SUCCEED_OR_RETURN(ReadCount(inout_stream, uiFields));
+  m_SoundFields.SetCount(uiFields);
+  for (plAudioSoundFieldSnapshotEntry& field : m_SoundFields)
+  {
+    PL_SUCCEED_OR_RETURN(inout_stream.ReadString(field.m_sBus, MaxSnapshotStringBytes));
+    PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, field.m_uiVoices));
+    plUInt8 uiIdle = 0;
+    PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, uiIdle));
+    field.m_bIdle = uiIdle != 0;
+
+    plUInt8 uiHasMap = 0;
+    PL_SUCCEED_OR_RETURN(ReadValue(inout_stream, uiHasMap));
+    if (uiHasMap != 0)
+    {
+      const plUInt32 uiCells = plAudioSoundFieldSnapshotEntry::EnergyMapWidth * plAudioSoundFieldSnapshotEntry::EnergyMapHeight;
+      field.m_EnergyMap.SetCountUninitialized(uiCells);
+      if (inout_stream.ReadBytes(field.m_EnergyMap.GetData(), uiCells * sizeof(float)) != uiCells * sizeof(float))
+        return PL_FAILURE;
     }
   }
 

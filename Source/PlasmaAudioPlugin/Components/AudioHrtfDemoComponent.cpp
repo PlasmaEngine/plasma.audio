@@ -17,7 +17,8 @@
 #include <RendererCore/Pipeline/View.h>
 #include <RendererCore/RenderWorld/RenderWorld.h>
 
-constexpr plTypeVersion kVersion_AudioHrtfDemoComponent = 1;
+// 2: the spatial mode and order keys and the swarm
+constexpr plTypeVersion kVersion_AudioHrtfDemoComponent = 2;
 
 // clang-format off
 PL_BEGIN_COMPONENT_TYPE(plAudioHrtfDemoComponent, kVersion_AudioHrtfDemoComponent, plComponentMode::Static)
@@ -27,6 +28,11 @@ PL_BEGIN_COMPONENT_TYPE(plAudioHrtfDemoComponent, kVersion_AudioHrtfDemoComponen
     PL_MEMBER_PROPERTY("ToggleKey", m_sToggleKey)->AddAttributes(new plDefaultValueAttribute(plStringView("keyboard_h"))),
     PL_MEMBER_PROPERTY("ShowLabels", m_bShowLabels)->AddAttributes(new plDefaultValueAttribute(true)),
     PL_MEMBER_PROPERTY("ListenerFollowsGameCamera", m_bListenerFollowsGameCamera)->AddAttributes(new plDefaultValueAttribute(true)),
+    PL_MEMBER_PROPERTY("SpatialModeKey", m_sSpatialModeKey)->AddAttributes(new plDefaultValueAttribute(plStringView("keyboard_m"))),
+    PL_MEMBER_PROPERTY("OrderKey", m_sOrderKey)->AddAttributes(new plDefaultValueAttribute(plStringView("keyboard_o"))),
+    PL_MEMBER_PROPERTY("SwarmEvent", m_sSwarmEvent)->AddAttributes(new plDynamicStringEnumAttribute("AudioSystem.Trigger")),
+    PL_MEMBER_PROPERTY("SwarmCount", m_uiSwarmCount)->AddAttributes(new plDefaultValueAttribute(128), new plClampValueAttribute(0, 512)),
+    PL_MEMBER_PROPERTY("SwarmRadius", m_fSwarmRadius)->AddAttributes(new plDefaultValueAttribute(12.0f), new plClampValueAttribute(1.0f, 100.0f), new plSuffixAttribute(" m")),
   }
   PL_END_PROPERTIES;
   PL_BEGIN_ATTRIBUTES
@@ -64,10 +70,18 @@ namespace
         return "Lite (left/right only)";
       case 2:
         return "Pan";
+      case 3:
+        return "Ambi (sound field)";
       default:
         return "panned";
     }
   }
+
+  /// the runtime sources of the swarm, which are not labelled
+  constexpr const char* s_szSwarmName = "Swarm";
+
+  /// the swarm starts this many sources per frame at most, so their loads and starts do not all land in one update
+  constexpr plUInt32 s_uiSwarmStartsPerFrame = 4;
 } // namespace
 
 plAudioHrtfDemoComponent::plAudioHrtfDemoComponent() = default;
@@ -82,6 +96,13 @@ void plAudioHrtfDemoComponent::SerializeComponent(plWorldWriter& inout_stream) c
   s << m_sToggleKey;
   s << m_bShowLabels;
   s << m_bListenerFollowsGameCamera;
+
+  // version 2
+  s << m_sSpatialModeKey;
+  s << m_sOrderKey;
+  s << m_sSwarmEvent;
+  s << m_uiSwarmCount;
+  s << m_fSwarmRadius;
 }
 
 void plAudioHrtfDemoComponent::DeserializeComponent(plWorldReader& inout_stream)
@@ -89,10 +110,19 @@ void plAudioHrtfDemoComponent::DeserializeComponent(plWorldReader& inout_stream)
   SUPER::DeserializeComponent(inout_stream);
 
   auto& s = inout_stream.GetStream();
-  s.ReadVersion(kVersion_AudioHrtfDemoComponent);
+  const plTypeVersion uiVersion = s.ReadVersion(kVersion_AudioHrtfDemoComponent);
   s >> m_sToggleKey;
   s >> m_bShowLabels;
   s >> m_bListenerFollowsGameCamera;
+
+  if (uiVersion >= 2)
+  {
+    s >> m_sSpatialModeKey;
+    s >> m_sOrderKey;
+    s >> m_sSwarmEvent;
+    s >> m_uiSwarmCount;
+    s >> m_fSwarmRadius;
+  }
 }
 
 void plAudioHrtfDemoComponent::OnSimulationStarted()
@@ -101,8 +131,18 @@ void plAudioHrtfDemoComponent::OnSimulationStarted()
 
   if (const plCVarInt* pMode = FindIntCVar("PlasmaAudio.HeadphoneMode"))
     m_iModeBefore = pMode->GetValue();
+  if (const plCVarInt* pSpatialMode = FindIntCVar("PlasmaAudio.SpatialMode"))
+    m_iSpatialModeBefore = pSpatialMode->GetValue();
+  if (const plCVarInt* pLowTier = FindIntCVar("PlasmaAudio.HrtfLowTier"))
+    m_iLowTierBefore = pLowTier->GetValue();
+  if (const plCVarInt* pOrder = FindIntCVar("PlasmaAudio.AmbisonicOrder"))
+    m_iOrderBefore = pOrder->GetValue();
 
   m_bModeChanged = false;
+  m_bSpatialModeChanged = false;
+  m_bOrderChanged = false;
+
+  SpawnSwarm();
 
   // the tiers are read from the Audio Profiler's voice snapshot
   if (plCVarInt* pHz = FindIntCVar("PlasmaAudio.ProfilerSnapshotHz"); pHz != nullptr && pHz->GetValue() <= 0)
@@ -122,6 +162,26 @@ void plAudioHrtfDemoComponent::OnDeactivated()
 
     m_bModeChanged = false;
   }
+
+  if (m_bSpatialModeChanged)
+  {
+    if (plCVarInt* pSpatialMode = FindIntCVar("PlasmaAudio.SpatialMode"))
+      *pSpatialMode = m_iSpatialModeBefore;
+    if (plCVarInt* pLowTier = FindIntCVar("PlasmaAudio.HrtfLowTier"))
+      *pLowTier = m_iLowTierBefore;
+
+    m_bSpatialModeChanged = false;
+  }
+
+  if (m_bOrderChanged)
+  {
+    if (plCVarInt* pOrder = FindIntCVar("PlasmaAudio.AmbisonicOrder"))
+      *pOrder = m_iOrderBefore;
+
+    m_bOrderChanged = false;
+  }
+
+  DestroySwarm();
 
   if (m_bSnapshotTurnedOn)
   {
@@ -145,6 +205,18 @@ void plAudioHrtfDemoComponent::Update()
   {
     ToggleMode();
   }
+
+  if (!m_sSpatialModeKey.IsEmpty() && plInputManager::TryGetInputSlotState(m_sSpatialModeKey, keyState, fKeyValue) && keyState == plKeyState::Pressed)
+  {
+    SwitchSpatialMode();
+  }
+
+  if (!m_sOrderKey.IsEmpty() && plInputManager::TryGetInputSlotState(m_sOrderKey, keyState, fKeyValue) && keyState == plKeyState::Pressed)
+  {
+    StepOrder();
+  }
+
+  StartSwarm();
 
   if (m_bListenerFollowsGameCamera)
   {
@@ -189,6 +261,135 @@ void plAudioHrtfDemoComponent::ToggleMode()
   m_bModeChanged = true;
 }
 
+void plAudioHrtfDemoComponent::SwitchSpatialMode()
+{
+  const plMiniAudioSingleton* pBackend = plMiniAudioSingleton::GetSingleton();
+  if (pBackend == nullptr)
+    return;
+
+  if (pBackend->IsHeadphoneOutput())
+  {
+    // headphones: the voices below the Full cap go to the binaural sound field (Ambi) or to Lite
+    if (plCVarInt* pLowTier = FindIntCVar("PlasmaAudio.HrtfLowTier"))
+    {
+      *pLowTier = pLowTier->GetValue() == static_cast<plInt32>(plAudioHrtfLowTier::Ambi) ? static_cast<plInt32>(plAudioHrtfLowTier::Lite) : static_cast<plInt32>(plAudioHrtfLowTier::Ambi);
+      m_bSpatialModeChanged = true;
+    }
+    return;
+  }
+
+  if (plCVarInt* pSpatialMode = FindIntCVar("PlasmaAudio.SpatialMode"))
+  {
+    *pSpatialMode = static_cast<plInt32>(pBackend->IsAmbisonicActive() ? plAudioSpatialMode::Panning : plAudioSpatialMode::Ambisonics);
+    m_bSpatialModeChanged = true;
+  }
+}
+
+void plAudioHrtfDemoComponent::StepOrder()
+{
+  plCVarInt* pOrder = FindIntCVar("PlasmaAudio.AmbisonicOrder");
+  if (pOrder == nullptr)
+    return;
+
+  *pOrder = plMath::Clamp(pOrder->GetValue(), 1, 3) % 3 + 1;
+  m_bOrderChanged = true;
+}
+
+void plAudioHrtfDemoComponent::SpawnSwarm()
+{
+  DestroySwarm();
+
+  if (m_sSwarmEvent.IsEmpty() || m_uiSwarmCount == 0)
+    return;
+
+  plWorld* pWorld = GetWorld();
+  m_Swarm.Reserve(m_uiSwarmCount);
+
+  // every source of the swarm is mixed for real, with room for the scene's own; put back with the swarm
+  constexpr plInt32 iSceneVoices = 16;
+  if (plCVarInt* pMaxReal = FindIntCVar("PlasmaAudio.MaxRealVoices"); pMaxReal != nullptr && pMaxReal->GetValue() < static_cast<plInt32>(m_uiSwarmCount) + iSceneVoices)
+  {
+    m_iMaxRealVoicesBefore = pMaxReal->GetValue();
+    *pMaxReal = static_cast<plInt32>(m_uiSwarmCount) + iSceneVoices;
+  }
+
+  // a Fibonacci spiral from a little below the horizon to nearly overhead, so the sources surround the listener without
+  // sitting under the floor
+  constexpr float fLowest = -0.25f;
+  constexpr float fHighest = 0.95f;
+  const plAngle goldenAngle = plAngle::MakeFromRadian(plMath::Pi<float>() * (3.0f - plMath::Sqrt(5.0f)));
+
+  for (plUInt32 i = 0; i < m_uiSwarmCount; ++i)
+  {
+    const float z = plMath::Lerp(fLowest, fHighest, (static_cast<float>(i) + 0.5f) / static_cast<float>(m_uiSwarmCount));
+    const float fRing = plMath::Sqrt(plMath::Max(0.0f, 1.0f - z * z));
+    const plAngle azimuth = goldenAngle * static_cast<float>(i);
+
+    plGameObjectDesc desc;
+    desc.m_sName.Assign(s_szSwarmName);
+    desc.m_hParent = GetOwner()->GetHandle();
+    desc.m_bDynamic = true;
+    desc.m_LocalPosition = plVec3(fRing * plMath::Cos(azimuth), fRing * plMath::Sin(azimuth), z) * m_fSwarmRadius;
+
+    plGameObject* pObject = nullptr;
+    const plGameObjectHandle hObject = pWorld->CreateObject(desc, pObject);
+
+    plAudioTriggerComponent* pTrigger = nullptr;
+    plAudioTriggerComponent::CreateComponent(pObject, pTrigger);
+    pTrigger->SetPlayTrigger(m_sSwarmEvent);
+    pTrigger->SetLooping(true);
+
+    m_Swarm.PushBack(hObject);
+  }
+
+  m_uiSwarmStarted = 0;
+}
+
+void plAudioHrtfDemoComponent::StartSwarm()
+{
+  plUInt32 uiStarts = 0;
+  while (m_uiSwarmStarted < m_Swarm.GetCount() && uiStarts < s_uiSwarmStartsPerFrame)
+  {
+    plGameObject* pObject = nullptr;
+    plAudioTriggerComponent* pTrigger = nullptr;
+    if (!GetWorld()->TryGetObject(m_Swarm[m_uiSwarmStarted], pObject) || !pObject->TryGetComponentOfBaseType(pTrigger))
+    {
+      ++m_uiSwarmStarted;
+      continue;
+    }
+
+    // a trigger created this frame cannot play before its simulation has started: it is tried again next frame
+    pTrigger->Play();
+    if (!pTrigger->IsPlaying() && !pTrigger->IsStarting() && pTrigger->GetState() != plAudioSystemTriggerState::Loading)
+      return;
+
+    ++m_uiSwarmStarted;
+    ++uiStarts;
+  }
+}
+
+void plAudioHrtfDemoComponent::DestroySwarm()
+{
+  if (plWorld* pWorld = GetWorld())
+  {
+    for (const plGameObjectHandle& hObject : m_Swarm)
+    {
+      pWorld->DeleteObjectDelayed(hObject);
+    }
+  }
+
+  m_Swarm.Clear();
+  m_uiSwarmStarted = 0;
+
+  if (m_iMaxRealVoicesBefore >= 0)
+  {
+    if (plCVarInt* pMaxReal = FindIntCVar("PlasmaAudio.MaxRealVoices"))
+      *pMaxReal = m_iMaxRealVoicesBefore;
+
+    m_iMaxRealVoicesBefore = -1;
+  }
+}
+
 void plAudioHrtfDemoComponent::ReadSnapshot()
 {
   const plTime tNow = plTime::Now();
@@ -210,12 +411,20 @@ void plAudioHrtfDemoComponent::ReadSnapshot()
 
   m_Voices.Clear();
   plMemoryUtils::ZeroFillArray(m_TierCounts);
+  m_uiPannedVoices = 0;
+  m_bAmbisonicsActive = snapshot.m_uiAmbisonicOrder > 0;
+  m_uiAmbisonicOrder = snapshot.m_uiAmbisonicOrder;
 
   for (const plAudioVoiceSnapshotEntry& voice : snapshot.m_Voices)
   {
     const bool bReal = voice.m_uiState == plAudioVoiceSnapshotEntry::Real;
     if (bReal)
-      ++m_TierCounts[plMath::Min<plUInt32>(voice.m_uiSpatializerTier, 3)];
+    {
+      if (voice.m_uiSpatializerTier < PL_ARRAY_SIZE(m_TierCounts))
+        ++m_TierCounts[voice.m_uiSpatializerTier];
+      else
+        ++m_uiPannedVoices;
+    }
 
     if (voice.m_sEntity.IsEmpty())
       continue;
@@ -261,19 +470,50 @@ void plAudioHrtfDemoComponent::DrawPanel()
     y += 20;
   }
 
+  // the sound fields: on speakers instead of miniaudio's panning, on headphones below the Full cap
+  {
+    plStringBuilder sFields;
+    if (m_bAmbisonicsActive)
+      sFields.SetFormat("Ambisonic sound fields ON, order {} ({} channels)", m_uiAmbisonicOrder, (m_uiAmbisonicOrder + 1) * (m_uiAmbisonicOrder + 1));
+    else
+      sFields = bHeadphones ? "Ambisonic sound fields off: Lite below the Full cap" : "Ambisonic sound fields off: miniaudio's panning";
+    plDebugRenderer::Draw2DText(context, sFields, plVec2I32(20, y), m_bAmbisonicsActive ? s_OnColor : s_OffColor, 14);
+    y += 20;
+  }
+
   plStringBuilder sCounts;
-  sCounts.SetFormat("Voices: {} Full, {} Lite, {} Pan, {} panned", m_TierCounts[0], m_TierCounts[1], m_TierCounts[2], m_TierCounts[3]);
+  sCounts.SetFormat("Voices: {} Full, {} Lite, {} Pan, {} Ambi, {} panned", m_TierCounts[0], m_TierCounts[1], m_TierCounts[2], m_TierCounts[3], m_uiPannedVoices);
   plDebugRenderer::Draw2DText(context, sCounts, plVec2I32(20, y), s_DimColor, 14);
   y += 20;
 
-  if (!m_sToggleKey.IsEmpty())
+  auto KeyName = [](plStringView sSlot)
   {
-    plStringBuilder sKey = m_sToggleKey;
+    plStringBuilder sKey = sSlot;
     sKey.TrimWordStart("keyboard_");
     sKey.ToUpper();
+    return sKey;
+  };
 
+  if (!m_sToggleKey.IsEmpty())
+  {
     plStringBuilder sHint;
-    sHint.SetFormat("Press {} to switch (listen on headphones)", sKey);
+    sHint.SetFormat("Press {} to switch (listen on headphones)", KeyName(m_sToggleKey));
+    plDebugRenderer::Draw2DText(context, sHint, plVec2I32(20, y), s_TextColor, 14);
+    y += 20;
+  }
+
+  if (!m_sSpatialModeKey.IsEmpty())
+  {
+    plStringBuilder sHint;
+    sHint.SetFormat(bHeadphones ? "Press {} for the sound fields or Lite below the Full cap" : "Press {} for the sound fields or miniaudio's panning", KeyName(m_sSpatialModeKey));
+    plDebugRenderer::Draw2DText(context, sHint, plVec2I32(20, y), s_TextColor, 14);
+    y += 20;
+  }
+
+  if (!m_sOrderKey.IsEmpty())
+  {
+    plStringBuilder sHint;
+    sHint.SetFormat("Press {} to step the order 1, 2, 3", KeyName(m_sOrderKey));
     plDebugRenderer::Draw2DText(context, sHint, plVec2I32(20, y), s_TextColor, 14);
   }
 }
@@ -299,6 +539,10 @@ void plAudioHrtfDemoComponent::DrawSources()
 
     const plAudioTriggerComponent* pTrigger = nullptr;
     if (pObject == GetOwner() || !pObject->TryGetComponentOfBaseType(pTrigger) || !pTrigger->IsActive())
+      continue;
+
+    // the swarm is too many to label: the panel counts it
+    if (pObject->GetName() == s_szSwarmName)
       continue;
 
     const plVec3 vPos = pObject->GetGlobalPosition();

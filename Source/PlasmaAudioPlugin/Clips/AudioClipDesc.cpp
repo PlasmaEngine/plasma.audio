@@ -3,8 +3,9 @@
 #include <Foundation/IO/Stream.h>
 #include <PlasmaAudioPlugin/Clips/AudioClipDesc.h>
 #include <PlasmaAudioPlugin/Codecs/OpusCodec.h>
+#include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonics.h>
 
-static constexpr plTypeVersion kAudioClipHeaderVersion = 3;
+static constexpr plTypeVersion kAudioClipHeaderVersion = 4;
 
 namespace
 {
@@ -38,7 +39,11 @@ void plAudioClipHeader::Write(plStreamWriter& inout_stream) const
   inout_stream << static_cast<plUInt8>(m_eCodec);
   inout_stream << static_cast<plUInt8>(m_eLoadMode);
   inout_stream << m_uiChannels;
-  inout_stream << static_cast<plUInt8>(m_bHasLoop ? 1 : 0);
+  inout_stream << static_cast<plUInt8>((m_bHasLoop ? 1 : 0) | (m_bAmbisonic ? 2 : 0));
+  if (m_bAmbisonic)
+  {
+    inout_stream << m_uiAmbisonicSourceFormat;
+  }
 
   inout_stream << m_uiSampleRate;
   inout_stream << m_uiFrames;
@@ -86,6 +91,17 @@ plResult plAudioClipHeader::Read(plStreamReader& inout_stream)
   m_eCodec = static_cast<plAudioClipCodec::Enum>(uiCodec);
   m_eLoadMode = static_cast<plAudioClipLoadMode::Enum>(uiLoadMode);
   m_bHasLoop = (uiFlags & 1) != 0;
+
+  m_bAmbisonic = false;
+  m_uiAmbisonicSourceFormat = 0;
+  if (uiVersion >= 4 && (uiFlags & 2) != 0)
+  {
+    m_bAmbisonic = true;
+    inout_stream >> m_uiAmbisonicSourceFormat;
+
+    if (plAudioAmbisonics::GetOrderForChannelCount(m_uiChannels) < 1)
+      return PL_FAILURE;
+  }
 
   inout_stream >> m_uiSampleRate;
   inout_stream >> m_uiFrames;

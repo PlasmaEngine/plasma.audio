@@ -31,6 +31,9 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAdpcmDataSource
   plAtomicInteger32 m_iUnderruns;
   plDynamicArray<plInt16> m_BlockPcm;  ///< decoded frames of m_uiCachedBlock
   plDynamicArray<plUInt8> m_BlockData; ///< encoded bytes of the block being decoded
+
+  /// An ambisonic clip: the channels have no speaker positions (MA_CHANNEL_AUX_n). Init() clears it; set it after.
+  bool m_bAuxChannelMap = false;
 };
 
 /// \brief Sets up the source. Memory is only allocated here, and only when the arrays kept from a previous use are
@@ -52,6 +55,9 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plPcmByteDataSource
   plUInt64 m_uiFrames = 0;
   plUInt64 m_uiCursor = 0;
   plAtomicInteger32 m_iUnderruns;
+
+  /// An ambisonic clip: the channels have no speaker positions (MA_CHANNEL_AUX_n). Init() clears it; set it after.
+  bool m_bAuxChannelMap = false;
 };
 
 PL_PLASMAAUDIOPLUGIN_DLL ma_result plPcmByteDataSource_Init(plAudioByteSource* pBytes, plUInt8 uiChannels, plUInt32 uiSampleRate, plUInt64 uiFrames, plPcmByteDataSource* pSource);

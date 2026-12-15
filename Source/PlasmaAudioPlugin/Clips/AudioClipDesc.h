@@ -33,8 +33,9 @@ struct plAudioClipLanguageEntry
 
 /// \brief The header of a compiled audio clip (.plBinAudioClip), written after the plAssetFileHeader.
 ///
-/// Binary layout (version 3):
-///   u8 codec, u8 loadMode, u8 channels, u8 flags (bit 0: has loop)
+/// Binary layout (version 4):
+///   u8 codec, u8 loadMode, u8 channels, u8 flags (bit 0: has loop, bit 1: ambisonic)
+///   when ambisonic: u8 source format (plAudioAmbisonicFormat the file was imported from; the payload is ambiX)
 ///   u32 sampleRate, u64 frames, u64 loopStart, u64 loopEnd
 ///   float measuredLufs, float appliedGainDb
 ///   u32 blockFrames (ADPCM 505, Opus 960, PCM 0), u32 blockBytes (ADPCM 256 * channels, otherwise 0)
@@ -43,7 +44,7 @@ struct plAudioClipLanguageEntry
 ///   u32 languageCount, then per language: string language, u32 primingBytes, u32 loopPrimingBytes, u64 payloadBytes,
 ///     u32 seekEntries, then (u64 byteOffset, u64 frame) per entry
 ///
-/// Older versions still read: version 2 has one seek table for all languages, written as u32 seekEntries plus
+/// Older versions still read: version 3 has no ambisonic flag; version 2 has one seek table for all languages, written as u32 seekEntries plus
 /// entries between the peaks and languageCount, and no seek table per language; version 1 additionally has no preSkip
 /// (read as 0).
 ///
@@ -79,7 +80,7 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioClipHeader
   plDynamicArray<plAudioClipSeekEntry> m_SeekTable;
   plDynamicArray<plAudioClipLanguageEntry> m_Languages;
 
-  /// \brief Writes version 3, with the seek table of every language entry (m_SeekTable itself is not written).
+  /// \brief Writes version 4, with the seek table of every language entry (m_SeekTable itself is not written).
   void Write(plStreamWriter& inout_stream) const;
   plResult Read(plStreamReader& inout_stream);
 
@@ -107,5 +108,12 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioClipHeader
   plUInt64 GetLoopPrimingOffset() const;
 
   /// \brief The version the header was read from (Read()), or the current version.
-  plUInt16 m_uiVersion = 3;
+  plUInt16 m_uiVersion = 4;
+
+  /// \brief An ambisonic sound field in ambiX (ACN order, SN3D scaling) of 4, 9 or 16 channels: played into the bus's
+  /// sound field, turned against the listener, instead of being panned. The channels have no speaker positions.
+  bool m_bAmbisonic = false;
+
+  /// \brief The plAudioAmbisonicFormat of the imported file (the payload is converted to ambiX at import).
+  plUInt8 m_uiAmbisonicSourceFormat = 0;
 };

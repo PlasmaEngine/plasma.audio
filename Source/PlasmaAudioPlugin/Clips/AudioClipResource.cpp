@@ -190,6 +190,22 @@ plResult plAudioClipResource::CreateVoiceSource(plAudioClipVoiceSource& out_sour
         return PL_FAILURE;
       }
 
+      // miniaudio's buffer declares speaker positions; an ambisonic field reads the same samples without them
+      if (m_Header.m_bAmbisonic)
+      {
+        out_source.m_MemBytes.SetData(plArrayPtr<const plUInt8>(reinterpret_cast<const plUInt8*>(m_Pcm.GetData()), static_cast<plUInt32>(m_Header.m_uiFrames * uiChannels * sizeof(plInt16))));
+        if (plPcmByteDataSource_Init(&out_source.m_MemBytes, uiChannels, m_Header.m_uiSampleRate, m_Header.m_uiFrames, &out_source.m_PcmBytes) != MA_SUCCESS)
+        {
+          out_source.m_MemBytes.SetData({});
+          return PL_FAILURE;
+        }
+
+        out_source.m_PcmBytes.m_bAuxChannelMap = true;
+        out_source.m_Kind = plAudioClipVoiceSource::Kind::PcmBytes;
+        out_source.m_pSource = &out_source.m_PcmBytes;
+        return PL_SUCCESS;
+      }
+
       if (ma_audio_buffer_ref_init(ma_format_s16, uiChannels, m_Pcm.GetData(), m_Header.m_uiFrames, &out_source.m_PcmRef) != MA_SUCCESS)
         return PL_FAILURE;
 
@@ -211,6 +227,7 @@ plResult plAudioClipResource::CreateVoiceSource(plAudioClipVoiceSource& out_sour
           return PL_FAILURE;
         }
 
+        out_source.m_Adpcm.m_bAuxChannelMap = m_Header.m_bAmbisonic;
         out_source.m_Kind = plAudioClipVoiceSource::Kind::Adpcm;
         out_source.m_pSource = &out_source.m_Adpcm;
         return PL_SUCCESS;
@@ -224,6 +241,7 @@ plResult plAudioClipResource::CreateVoiceSource(plAudioClipVoiceSource& out_sour
           return PL_FAILURE;
         }
 
+        out_source.m_PcmBytes.m_bAuxChannelMap = m_Header.m_bAmbisonic;
         out_source.m_Kind = plAudioClipVoiceSource::Kind::PcmBytes;
         out_source.m_pSource = &out_source.m_PcmBytes;
         return PL_SUCCESS;
@@ -265,6 +283,7 @@ plResult plAudioClipResource::CreateVoiceSource(plAudioClipVoiceSource& out_sour
           return PL_FAILURE;
         }
 
+        out_source.m_Adpcm.m_bAuxChannelMap = m_Header.m_bAmbisonic;
         out_source.m_Kind = plAudioClipVoiceSource::Kind::Adpcm;
         out_source.m_pSource = &out_source.m_Adpcm;
         return PL_SUCCESS;
@@ -289,6 +308,7 @@ plResult plAudioClipResource::CreateVoiceSource(plAudioClipVoiceSource& out_sour
         return PL_FAILURE;
       }
 
+      out_source.m_PcmBytes.m_bAuxChannelMap = m_Header.m_bAmbisonic;
       out_source.m_Kind = plAudioClipVoiceSource::Kind::PcmBytes;
       out_source.m_pSource = &out_source.m_PcmBytes;
       return PL_SUCCESS;

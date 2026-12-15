@@ -3,6 +3,7 @@
 #include <MiniAudio/miniaudio.h>
 #include <PlasmaAudioPlugin/Dsp/AudioFft.h>
 #include <PlasmaAudioPlugin/Dsp/AudioPartitionedConvolver.h>
+#include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonics.h>
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfSet.h>
 
 #include <atomic>
@@ -17,6 +18,7 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfTier
     Full, ///< the blended HRIR pair of its direction plus the interaural delay: front, back and height can be heard
     Lite, ///< the interaural delay plus a head-shadow filter on the far ear; left and right only, about a biquad's cost
     Pan,  ///< equal-power stereo panning
+    Ambi, ///< encoded into the bus's ambisonic sound field, which one binaural decode renders for all such voices
 
     Default = Full
   };
@@ -35,6 +37,13 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfTier
 ///
 /// The spread blends the point source into two decorrelated copies of the voice (allpass chains), heard everywhere at
 /// 360 degrees.
+///
+/// Ambi tier: a node prepared with an ambisonic order has a second output with that order's channels, which the
+/// spatializer connects to its bus's binaural sound field while the voice is at Ambi. The tier encodes the voice there
+/// (its spread as order weights) instead of rendering it per voice; a change to or from Ambi crossfades between the two
+/// outputs. The field's filters carry a modelling delay (m_uiExtraLatency), and every other tier is delayed by the same
+/// amount, so the crossfade has no jump in time. The field's share is set where the voice enters the field, one block
+/// and the modelling delay before it is heard, so the ears' side of that crossfade starts as much later.
 ///
 /// Near field: closer than NearFieldDistance a source is no longer "far" for the head, and the measured (far-field)
 /// responses no longer hold. The far ear gets quieter (up to 15 dB at 0.15 m, from the side) and a low pass that closes
@@ -77,7 +86,14 @@ struct plMaHrtfNode
 
   // written by the device thread, read anywhere
   std::atomic<plUInt8> m_uiActiveTier = plAudioHrtfTier::Full;
+  std::atomic<bool> m_bFieldOutputInUse = false; ///< the Ambi tier is heard or fading: output 1 must stay connected
   std::atomic<plUInt64>* m_pCostNanoseconds = nullptr; ///< processing time is added here when set
+
+  // the Ambi tier, fixed by PrepareNode
+  plUInt32 m_uiAmbiOrder = 0;    ///< 0 = no field output
+  plUInt32 m_uiAmbiChannels = 0; ///< channels of output 1
+  plUInt32 m_uiExtraLatency = 0; ///< the binaural field's modelling delay, added to every other tier
+  float m_fAmbiGains[plAudioAmbisonics::MaxChannels] = {};
 
   // device thread
   struct DelayLine
@@ -128,8 +144,10 @@ struct plMaHrtfNode
 namespace plMiniAudioHrtf
 {
   /// \brief Allocates the node's buffers for the set (at its sample rate), uiIrLength taps (at most the set's length)
-  /// and uiChannels in and out. Does not touch the graph; may be called again for another set after FreeNode().
-  PL_PLASMAAUDIOPLUGIN_DLL plResult PrepareNode(plMaHrtfNode* pNode, const plAudioHrtfSet* pSet, plUInt32 uiIrLength, plUInt32 uiChannels);
+  /// and uiChannels in and out. With uiAmbiOrder > 0 the node gets the Ambi tier's output of that order, and every
+  /// other tier is delayed by uiExtraLatency frames to line up with the field. Does not touch the graph; may be called
+  /// again for another set after FreeNode().
+  PL_PLASMAAUDIOPLUGIN_DLL plResult PrepareNode(plMaHrtfNode* pNode, const plAudioHrtfSet* pSet, plUInt32 uiIrLength, plUInt32 uiChannels, plUInt32 uiAmbiOrder = 0, plUInt32 uiExtraLatency = 0);
   PL_PLASMAAUDIOPLUGIN_DLL void FreeNode(plMaHrtfNode* pNode);
 
   /// \brief Puts a prepared node into the engine's graph (pCallbacks may be null) with its signal state cleared.
@@ -141,7 +159,8 @@ namespace plMiniAudioHrtf
   /// \brief Clears all signal state, as if nothing had played through the node yet.
   PL_PLASMAAUDIOPLUGIN_DLL void ResetNode(plMaHrtfNode* pNode);
 
-  /// \brief Processes uiFrames of interleaved input (pNode->m_uiChannels each) into the output. The node's process
-  /// callback calls this; tests call it directly on a prepared node.
-  PL_PLASMAAUDIOPLUGIN_DLL void ProcessNode(plMaHrtfNode* pNode, const float* pInput, float* pOutput, plUInt32 uiFrames);
+  /// \brief Processes uiFrames of interleaved input (pNode->m_uiChannels each) into the output, and the Ambi tier's
+  /// encoding into pFieldOutput (m_uiAmbiChannels each) when the node has one. The node's process callback calls this;
+  /// tests call it directly on a prepared node.
+  PL_PLASMAAUDIOPLUGIN_DLL void ProcessNode(plMaHrtfNode* pNode, const float* pInput, float* pOutput, plUInt32 uiFrames, float* pFieldOutput = nullptr);
 } // namespace plMiniAudioHrtf

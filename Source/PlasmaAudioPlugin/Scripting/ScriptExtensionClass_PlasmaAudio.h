@@ -29,6 +29,19 @@ public:
   /// \brief A .plAudioHrtf file for headphone mode; empty uses the profile's set, else the built-in one.
   static void SetHrtfSet(plStringView sFile);
   static plString GetHrtfSet();
+
+  /// \brief How voices are placed on speakers: 0 = Panning, 1 = Ambisonics, 2 = Auto (ambisonics with 4 or more
+  /// speakers); -1 goes back to the platform profile's mode.
+  static void SetSpatialMode(int iMode);
+
+  /// \brief The mode the player picked, or the profile's while they have not (0 = Panning, 1 = Ambisonics, 2 = Auto).
+  static int GetSpatialMode();
+
+  /// \brief The order of the sound fields, 1 to 3.
+  static void SetAmbisonicOrder(int iOrder);
+
+  /// \brief Whether voices are rendered into sound fields right now: ambisonic speakers, or headphones with the Ambi tier.
+  static bool IsAmbisonicActive();
 };
 
 PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plScriptExtensionClass_PlasmaAudio);

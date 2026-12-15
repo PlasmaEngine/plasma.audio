@@ -16,6 +16,8 @@
 struct plCVarEvent;
 class plAudioHrtfSet;
 class plAudioHrtfSpatializer;
+class plAudioAmbisonicSpatializer;
+class plAudioSoundFieldManager;
 
 /// \brief Owns the miniaudio context and engine: output device selection, master volume / mute / pause,
 /// legacy sound groups and the listener slots.
@@ -103,6 +105,37 @@ public:
 
   /// \brief The HRTF spatializer, or null before startup. Active only while IsHeadphoneOutput().
   plAudioHrtfSpatializer* GetHrtfSpatializer() { return m_pHrtf.Borrow(); }
+
+  ///@}
+
+  /// \name Ambisonics
+  /// On speakers, PlasmaAudio.SpatialMode (a Save cvar; -1 = the platform profile's mode) chooses miniaudio's panning or
+  /// ambisonics: every spatialized voice encoded into its bus's sound field and decoded once for the layout. In headphone
+  /// mode, PlasmaAudio.HrtfLowTier renders the voices below the Full cap into binaurally decoded sound fields (Ambi) or
+  /// with the Lite tier. PlasmaAudio.AmbisonicOrder (1 to 3) sets the order. A change re-initializes the output within a
+  /// fade, like a headphone mode switch.
+  ///@{
+
+  /// \brief The speaker mode the player or the profile asks for.
+  plAudioSpatialMode::Enum GetSpatialMode() const;
+
+  /// \brief Sets PlasmaAudio.SpatialMode; the output switches within a fade.
+  void SetSpatialMode(plAudioSpatialMode::Enum mode);
+
+  /// \brief The ambisonic order asked for (1 to 3).
+  plUInt32 GetAmbisonicOrder() const;
+
+  /// \brief Sets PlasmaAudio.AmbisonicOrder; the output switches within a fade.
+  void SetAmbisonicOrder(plUInt32 uiOrder);
+
+  /// \brief Whether voices are rendered into sound fields now: ambisonic speakers, or headphones with the Ambi tier.
+  bool IsAmbisonicActive() const { return m_bAmbisonicsActive; }
+
+  /// \brief The sound fields of the current output, or null before startup. Prepared only while IsAmbisonicActive().
+  plAudioSoundFieldManager* GetSoundFields() { return m_pSoundFields.Borrow(); }
+
+  /// \brief The speaker-mode ambisonic spatializer, or null before startup.
+  plAudioAmbisonicSpatializer* GetAmbisonicSpatializer() { return m_pAmbisonics.Borrow(); }
 
   ///@}
 
@@ -236,8 +269,12 @@ private:
   /// Decides headphones or speakers for the device about to be opened (null = the default device).
   void ResolveHeadphoneMode(const ma_device_id* pDeviceId);
 
-  /// After the engine exists: prepares and activates the HRTF spatializer in headphone mode, deactivates it otherwise.
+  /// After the engine exists: prepares and activates the HRTF spatializer in headphone mode, or the ambisonic one on
+  /// speakers in ambisonic mode, and the sound fields either uses.
   void ApplyHeadphoneMode();
+
+  /// Speakers: activates ambisonics when PlasmaAudio.SpatialMode resolves to it. Returns whether it did.
+  bool ApplySpeakerAmbisonics();
 
   /// The HRTF set PlasmaAudio.HrtfSet or the profile names, else the built-in one; loaded once per path.
   const plAudioHrtfSet* LoadHrtfSet();
@@ -274,7 +311,7 @@ private:
   bool m_bParametricFallback = false; ///< the parametric head stands in while m_bHrtfSetMissing
   plTime m_LastHrtfSetRetry;
   const plAudioHrtfSet* m_pPreparedHrtfSet = nullptr; ///< the set m_pHrtf was prepared from, with the rate, channels and length
-  plUInt32 m_uiPreparedHrtfKey[3] = {};
+  plUInt32 m_uiPreparedHrtfKey[4] = {}; ///< rate, channels, length, Ambi order
   plString m_sProfileHrtfSet;
   bool m_bHeadphonesResolved = false; ///< what ResolveHeadphoneMode decided for the device being opened
   bool m_bHrtfActive = false;
@@ -283,6 +320,11 @@ private:
   bool m_bSwitchFadingOut = false;   ///< fading out; the device change follows at 0
   bool m_bSwitchFadingIn = false;
   std::atomic<bool> m_bHeadphoneSwitchRequested = false;
+
+  // ambisonics
+  plUniquePtr<plAudioSoundFieldManager> m_pSoundFields;
+  plUniquePtr<plAudioAmbisonicSpatializer> m_pAmbisonics;
+  bool m_bAmbisonicsActive = false;
 
   // written by the device notification callback (device thread) and the cvar handler (main thread)
   std::atomic<bool> m_bDeviceLost = false;

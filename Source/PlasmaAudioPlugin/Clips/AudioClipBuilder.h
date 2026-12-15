@@ -6,6 +6,7 @@
 #include <Foundation/Math/Constants.h>
 #include <Foundation/Strings/String.h>
 #include <PlasmaAudioPlugin/Codecs/AudioCodec.h>
+#include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonics.h>
 
 class plStreamWriter;
 
@@ -31,7 +32,8 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioClipBuildSettings
   plAudioClipLoadMode::Enum m_eLoadMode = plAudioClipLoadMode::Default;
 
   /// \brief Total bitrate of an Opus clip, all channels together (a stereo clip spends about half on each channel).
-  /// Opus clips are mono or stereo.
+  /// Opus clips are mono or stereo, or ambisonic (m_bAmbisonic), whose channels get at least
+  /// plOpusCodec::MinMultistreamBitrate each.
   plUInt32 m_uiOpusBitrateKbps = 96;
 
   /// \brief Output sample rate, 0 keeps the source rate. Opus always encodes at 48 kHz.
@@ -58,6 +60,12 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioClipBuildSettings
   /// \brief Language names of the per-language sources passed to plAudioClipBuilder::Build. Entry 0 must be ""
   /// (the default language). Empty means a single default language.
   plDynamicArray<plString> m_Languages;
+
+  /// \brief The source is an ambisonic sound field of 4, 9 or 16 channels (orders 1 to 3) in m_eAmbisonicFormat. It is
+  /// converted to ambiX and kept at its channel count (m_bForceMono does not apply); the loudness is measured on the
+  /// omnidirectional channel. Opus clips of 9 and 16 channels are encoded as one Opus stream per channel.
+  bool m_bAmbisonic = false;
+  plAudioAmbisonicFormat::Enum m_eAmbisonicFormat = plAudioAmbisonicFormat::Default;
 };
 
 /// \brief Turns decoded source audio into the .plBinAudioClip format (see plAudioClipHeader).

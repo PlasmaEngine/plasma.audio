@@ -1,7 +1,12 @@
 #include <PlasmaAudioPlugin/PlasmaAudioPluginPCH.h>
 
 #include <Foundation/Logging/Log.h>
+#include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonicBinauralDesign.h>
+#include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioSoundField.h>
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfSpatializer.h>
+
+// a node's crossfade to and from Ambi waits out the binaural field's block (GetAmbiFadeLag in AudioHrtfNode.cpp)
+static_assert(plAudioSoundFieldManager::BinauralBlockSize == plMaHrtfNode::BlockSize, "The Ambi crossfade lag assumes the field and the node share a block size");
 
 namespace
 {
@@ -29,7 +34,7 @@ plAudioHrtfSpatializer::~plAudioHrtfSpatializer()
   }
 }
 
-plResult plAudioHrtfSpatializer::Prepare(const plAudioHrtfSet& set, plUInt32 uiSampleRate, plUInt32 uiChannels, plUInt32 uiIrLength, plUInt32 uiPoolSize)
+plResult plAudioHrtfSpatializer::Prepare(const plAudioHrtfSet& set, plUInt32 uiSampleRate, plUInt32 uiChannels, plUInt32 uiIrLength, plUInt32 uiPoolSize, plUInt32 uiAmbiOrder)
 {
   PL_LOCK(m_Mutex);
 
@@ -46,6 +51,9 @@ plResult plAudioHrtfSpatializer::Prepare(const plAudioHrtfSet& set, plUInt32 uiS
     plMiniAudioHrtf::FreeNode(&pSlot->m_Node);
   m_Slots.Clear();
 
+  m_pFields = nullptr;
+  m_uiAmbiOrder = plMath::Min(uiAmbiOrder, plAudioAmbisonics::MaxOrder);
+
   set.MakeResampled(uiSampleRate, m_Set);
   if (!m_Set.IsValid())
     return PL_FAILURE;
@@ -59,7 +67,7 @@ plResult plAudioHrtfSpatializer::Prepare(const plAudioHrtfSet& set, plUInt32 uiS
   for (plUInt32 i = 0; i < uiPoolSize; ++i)
   {
     plUniquePtr<Slot> pSlot = PL_DEFAULT_NEW(Slot);
-    if (plMiniAudioHrtf::PrepareNode(&pSlot->m_Node, &m_Set, m_uiIrLength, m_uiChannels).Failed())
+    if (plMiniAudioHrtf::PrepareNode(&pSlot->m_Node, &m_Set, m_uiIrLength, m_uiChannels, m_uiAmbiOrder, plAudioAmbisonicBinauralDesign::ModellingDelay).Failed())
     {
       m_Slots.Clear();
       m_Set.Clear();
@@ -100,7 +108,7 @@ ma_node* plAudioHrtfSpatializer::CreateVoiceNode(ma_engine* pEngine)
     }
 
     plUniquePtr<Slot> pSlot = PL_DEFAULT_NEW(Slot);
-    if (plMiniAudioHrtf::PrepareNode(&pSlot->m_Node, &m_Set, m_uiIrLength, m_uiChannels).Failed())
+    if (plMiniAudioHrtf::PrepareNode(&pSlot->m_Node, &m_Set, m_uiIrLength, m_uiChannels, m_uiAmbiOrder, plAudioAmbisonicBinauralDesign::ModellingDelay).Failed())
       return nullptr;
     pSlot->m_Node.m_pCostNanoseconds = &m_uiCostNanoseconds;
     pFree = pSlot.Borrow();
@@ -114,6 +122,9 @@ ma_node* plAudioHrtfSpatializer::CreateVoiceNode(ma_engine* pEngine)
 
   pFree->m_bInUse = true;
   pFree->m_bTierSet = false;
+  pFree->m_pBusInput = nullptr;
+  pFree->m_pField = nullptr;
+  pFree->m_bFieldConnected = false;
   pFree->m_fAudibility = 1.0f;
   pFree->m_fSpread = 0.0f;
   pFree->m_bAlwaysFull = false;
@@ -127,9 +138,113 @@ void plAudioHrtfSpatializer::DestroyVoiceNode(ma_node* pNode)
 
   if (Slot* pSlot = FindSlot(pNode))
   {
+    ReleaseField(*pSlot);
     plMiniAudioHrtf::DetachNode(&pSlot->m_Node, &pSlot->m_Callbacks);
     pSlot->m_bInUse = false;
+    pSlot->m_pBusInput = nullptr;
   }
+}
+
+void plAudioHrtfSpatializer::SetSoundFields(plAudioSoundFieldManager* pFields)
+{
+  PL_LOCK(m_Mutex);
+
+  for (const auto& pSlot : m_Slots)
+  {
+    PL_ASSERT_DEV(!pSlot->m_bInUse, "The HRTF spatializer's sound fields must be set while no voice exists.");
+  }
+
+  // only fields of the order the nodes were prepared with
+  m_pFields = (pFields != nullptr && m_uiAmbiOrder > 0 && pFields->IsPrepared() && pFields->GetOrder() == m_uiAmbiOrder) ? pFields : nullptr;
+}
+
+bool plAudioHrtfSpatializer::AcquireField(Slot& ref_slot)
+{
+  if (ref_slot.m_pField != nullptr)
+    return true;
+
+  if (m_pFields == nullptr || ref_slot.m_pBusInput == nullptr || ref_slot.m_Node.m_uiAmbiOrder == 0)
+    return false;
+
+  ref_slot.m_pField = m_pFields->Acquire(ref_slot.m_pBusInput);
+  return ref_slot.m_pField != nullptr;
+}
+
+bool plAudioHrtfSpatializer::ConnectField(Slot& ref_slot)
+{
+  if (ref_slot.m_bFieldConnected)
+    return true;
+
+  if (ref_slot.m_pField == nullptr || ma_node_attach_output_bus(&ref_slot.m_Node.m_Base, 1, &ref_slot.m_pField->m_Base, 0) != MA_SUCCESS)
+    return false;
+
+  ref_slot.m_bFieldConnected = true;
+  return true;
+}
+
+void plAudioHrtfSpatializer::DisconnectField(Slot& ref_slot)
+{
+  if (!ref_slot.m_bFieldConnected)
+    return;
+
+  ma_node_detach_output_bus(&ref_slot.m_Node.m_Base, 1);
+  ref_slot.m_bFieldConnected = false;
+}
+
+void plAudioHrtfSpatializer::ReleaseField(Slot& ref_slot)
+{
+  DisconnectField(ref_slot);
+
+  if (ref_slot.m_pField == nullptr)
+    return;
+
+  if (m_pFields != nullptr)
+    m_pFields->Release(ref_slot.m_pField);
+  ref_slot.m_pField = nullptr;
+}
+
+plResult plAudioHrtfSpatializer::AttachVoiceNode(ma_node* pNode, const plAudioSpatialVoiceTargets& targets)
+{
+  PL_LOCK(m_Mutex);
+
+  Slot* pSlot = FindSlot(pNode);
+  if (pSlot == nullptr || !pSlot->m_bInUse || targets.m_pBusInput == nullptr)
+    return PL_FAILURE;
+
+  // a field that no longer goes to this bus (another bus, or the bus was rebuilt) is not this voice's any more
+  if (pSlot->m_pField != nullptr && pSlot->m_pField->m_Base.pOutputBuses[0].pInputNode != targets.m_pBusInput)
+    ReleaseField(*pSlot);
+
+  // The bus's field is taken before output 0 is attached. A bus reads its newest inputs first, so the voice, newer than
+  // the field, runs before the field reads output 1 in every period. Were the field attached after the voice, it would
+  // read output 1 before the voice ran and hear the voice one period late, off the ears' fade.
+  pSlot->m_pBusInput = targets.m_pBusInput;
+  AcquireField(*pSlot);
+
+  if (ma_node_attach_output_bus(pNode, 0, targets.m_pBusInput, 0) != MA_SUCCESS)
+    return PL_FAILURE;
+
+  // a voice at Ambi before a mixer rebuild goes on in the rebuilt bus's field
+  if (pSlot->m_bTierSet && pSlot->m_uiTier == plAudioHrtfTier::Ambi && !ConnectField(*pSlot))
+  {
+    pSlot->m_uiTier = plAudioHrtfTier::Lite;
+    pSlot->m_Node.m_uiRequestedTier.store(plAudioHrtfTier::Lite, std::memory_order_relaxed);
+  }
+
+  return PL_SUCCESS;
+}
+
+void plAudioHrtfSpatializer::DetachVoiceNode(ma_node* pNode)
+{
+  PL_LOCK(m_Mutex);
+
+  Slot* pSlot = FindSlot(pNode);
+  if (pSlot == nullptr || !pSlot->m_bInUse)
+    return;
+
+  ma_node_detach_output_bus(pNode, 0);
+  ReleaseField(*pSlot);
+  pSlot->m_pBusInput = nullptr;
 }
 
 plAudioHrtfSpatializer::Slot* plAudioHrtfSpatializer::FindSlot(const ma_node* pNode) const
@@ -170,8 +285,13 @@ plVec3 plAudioHrtfSpatializer::ToListenerSpace(const plAudioSpatialVoiceState& s
 
 plUInt8 plAudioHrtfSpatializer::ChooseTier(const Slot& slot, plTime now) const
 {
+  const plUInt8 uiLowTier = m_pFields != nullptr ? plAudioHrtfTier::Ambi : plAudioHrtfTier::Lite;
+
   if (m_iForcedTier >= 0)
-    return static_cast<plUInt8>(plMath::Min<plInt32>(m_iForcedTier, plAudioHrtfTier::Pan));
+  {
+    const plUInt8 uiForced = static_cast<plUInt8>(plMath::Min<plInt32>(m_iForcedTier, plAudioHrtfTier::Ambi));
+    return uiForced == plAudioHrtfTier::Ambi ? uiLowTier : uiForced;
+  }
 
   if (slot.m_fSpread >= FullSpreadDegrees)
     return plAudioHrtfTier::Pan;
@@ -191,7 +311,7 @@ plUInt8 plAudioHrtfSpatializer::ChooseTier(const Slot& slot, plTime now) const
       ++uiRank;
   }
 
-  return uiRank < m_uiMaxFullVoices ? plAudioHrtfTier::Full : plAudioHrtfTier::Lite;
+  return uiRank < m_uiMaxFullVoices ? plAudioHrtfTier::Full : uiLowTier;
 }
 
 void plAudioHrtfSpatializer::UpdateVoice(ma_node* pNode, const plAudioSpatialVoiceState& state)
@@ -218,14 +338,22 @@ void plAudioHrtfSpatializer::UpdateVoice(ma_node* pNode, const plAudioSpatialVoi
   pSlot->m_bAlwaysFull = state.m_bAlwaysBestQuality;
   pSlot->m_LastUpdate = now;
 
-  const plUInt8 uiTier = ChooseTier(*pSlot, now);
+  plUInt8 uiTier = ChooseTier(*pSlot, now);
   if (!pSlot->m_bTierSet || (uiTier != pSlot->m_uiTier && now - pSlot->m_TierSince >= MinTierTime))
   {
+    // the field output is connected before the node is asked to render into it; the field is the one taken on attach
+    if (uiTier == plAudioHrtfTier::Ambi && !ConnectField(*pSlot))
+      uiTier = plAudioHrtfTier::Lite;
+
     pSlot->m_uiTier = uiTier;
     pSlot->m_TierSince = now;
     pSlot->m_bTierSet = true;
     node.m_uiRequestedTier.store(uiTier, std::memory_order_relaxed);
   }
+
+  // and disconnected once the node has faded away from Ambi; the field stays the voice's until it is detached
+  if (pSlot->m_bFieldConnected && pSlot->m_uiTier != plAudioHrtfTier::Ambi && !node.m_bFieldOutputInUse.load(std::memory_order_relaxed))
+    DisconnectField(*pSlot);
 }
 
 plInt32 plAudioHrtfSpatializer::GetVoiceTier(const ma_node* pNode) const
@@ -244,7 +372,7 @@ plAudioHrtfSpatializer::Stats plAudioHrtfSpatializer::TakeStats()
   for (const auto& pSlot : m_Slots)
   {
     if (pSlot->m_bInUse)
-      ++stats.m_uiVoices[plMath::Min<plUInt32>(pSlot->m_Node.m_uiActiveTier.load(std::memory_order_relaxed), plAudioHrtfTier::Pan)];
+      ++stats.m_uiVoices[plMath::Min<plUInt32>(pSlot->m_Node.m_uiActiveTier.load(std::memory_order_relaxed), plAudioHrtfTier::Ambi)];
   }
   stats.m_fCostMicroseconds = m_uiCostNanoseconds.exchange(0, std::memory_order_relaxed) / 1000.0;
   return stats;

@@ -2,6 +2,7 @@
 
 #include <Core/World/Component.h>
 #include <Core/World/ComponentManager.h>
+#include <Foundation/Containers/DynamicArray.h>
 #include <Foundation/Containers/HashTable.h>
 #include <PlasmaAudioPlugin/PlasmaAudioPluginDLL.h>
 
@@ -21,6 +22,13 @@ using plAudioHrtfDemoComponentManager = plComponentManagerSimple<class plAudioHr
 ///
 /// The tiers come from the voice snapshot of the Audio Profiler. While the component is active it turns the snapshot on
 /// at 10 Hz if it was off (`PlasmaAudio.ProfilerSnapshotHz`) and turns it off again afterwards.
+///
+/// Ambisonics: the spatial mode key switches the speakers between Panning and Ambisonics (`PlasmaAudio.SpatialMode`) and
+/// headphones between the Ambi and the Lite tier (`PlasmaAudio.HrtfLowTier`); the order key steps
+/// `PlasmaAudio.AmbisonicOrder` through 1, 2 and 3. All three are put back when the component deactivates. With a swarm
+/// event the component places SwarmCount looping sources on a sphere around itself at runtime (objects named "Swarm",
+/// not labelled) and starts them a few per frame, so the many-voice case of the sound fields can be heard and profiled.
+/// While the swarm exists `PlasmaAudio.MaxRealVoices` is raised to hold it, and put back with it.
 class PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfDemoComponent : public plComponent
 {
   PL_DECLARE_COMPONENT_TYPE(plAudioHrtfDemoComponent, plComponent, plAudioHrtfDemoComponentManager);
@@ -76,6 +84,49 @@ private:
 
   /// the tier of each audio entity's voice (a real voice before a virtual one), by entity (game object) name
   plHashTable<plString, VoiceInfo> m_Voices;
-  plUInt32 m_TierCounts[4] = {};
+  plUInt32 m_TierCounts[4] = {}; ///< real voices at Full, Lite, Pan and Ambi (the HRTF tiers and the speaker sound fields)
   plTime m_LastSnapshotRead;
+
+  //////////////////////////////////////////////////////////////////////////
+  // Ambisonics (since version 2)
+
+public:
+  /// \brief The input slot that switches the speakers between miniaudio's panning and the ambisonic sound fields, and
+  /// headphones between the Ambi and the Lite tier below the Full cap, for example "keyboard_m".
+  plString m_sSpatialModeKey = "keyboard_m"; // [ property ]
+
+  /// \brief The input slot that steps the ambisonic order 1, 2, 3, for example "keyboard_o".
+  plString m_sOrderKey = "keyboard_o"; // [ property ]
+
+  /// \brief An event the swarm plays: SwarmCount looping copies around the component, started a few at a time once the
+  /// scene simulates. Empty: no swarm.
+  plString m_sSwarmEvent; // [ property ]
+
+  /// \brief How many sources the swarm has.
+  plUInt32 m_uiSwarmCount = 128; // [ property ]
+
+  /// \brief The radius of the sphere the swarm's sources sit on, in metres.
+  float m_fSwarmRadius = 12.0f; // [ property ]
+
+private:
+  void SwitchSpatialMode();
+  void StepOrder();
+  void SpawnSwarm();
+  void StartSwarm();
+  void DestroySwarm();
+
+  // the cvars as they were before the demo changed them, put back when it deactivates
+  plInt32 m_iSpatialModeBefore = -1;
+  plInt32 m_iOrderBefore = -1;
+  plInt32 m_iLowTierBefore = -1;
+  bool m_bSpatialModeChanged = false;
+  bool m_bOrderChanged = false;
+
+  plUInt32 m_uiPannedVoices = 0; ///< real voices panned by miniaudio
+  bool m_bAmbisonicsActive = false;
+  plUInt32 m_uiAmbisonicOrder = 0;
+
+  plDynamicArray<plGameObjectHandle> m_Swarm;
+  plUInt32 m_uiSwarmStarted = 0;
+  plInt32 m_iMaxRealVoicesBefore = -1; ///< PlasmaAudio.MaxRealVoices before the swarm raised it, -1 while it has not
 };

@@ -52,8 +52,26 @@ namespace
 
     const plUInt64 uiSourceFrames = source.GetFrames();
 
+    // an ambisonic field keeps its channels and is converted to ambiX
+    if (settings.m_bAmbisonic)
+    {
+      const plInt32 iOrder = plAudioAmbisonics::GetOrderForChannelCount(source.m_uiChannels);
+      if (iOrder < 1)
+      {
+        plLog::Error("An ambisonic audio clip needs 4, 9 or 16 channels (order 1, 2 or 3), the source has {}", source.m_uiChannels);
+        return PL_FAILURE;
+      }
+
+      out_audio.m_uiChannels = source.m_uiChannels;
+      out_audio.m_Samples = source.m_Samples;
+      if (plAudioAmbisonics::ConvertToAmbiX(settings.m_eAmbisonicFormat, static_cast<plUInt32>(iOrder), out_audio.m_Samples.GetData(), uiSourceFrames).Failed())
+      {
+        plLog::Error("The ambisonic audio clip cannot be converted from this format at order {}", iOrder);
+        return PL_FAILURE;
+      }
+    }
     // downmix
-    if (settings.m_bForceMono && source.m_uiChannels > 1)
+    else if (settings.m_bForceMono && source.m_uiChannels > 1)
     {
       out_audio.m_uiChannels = 1;
       out_audio.m_Samples.SetCountUninitialized(static_cast<plUInt32>(uiSourceFrames));
@@ -151,19 +169,32 @@ namespace
       }
     }
 
-    // loudness, measured at 48 kHz
+    // loudness, measured at 48 kHz; an ambisonic field on its omnidirectional channel, which is what a listener hears of
+    // it from every direction on average
     {
-      plLoudnessMeter meter(uiChannels);
+      const plUInt8 uiMeasureChannels = settings.m_bAmbisonic ? 1 : uiChannels;
+      plLoudnessMeter meter(uiMeasureChannels);
+
+      plDynamicArray<float> omni;
+      if (settings.m_bAmbisonic)
+      {
+        omni.SetCountUninitialized(static_cast<plUInt32>(out_audio.GetFrames()));
+        for (plUInt32 f = 0; f < omni.GetCount(); ++f)
+        {
+          omni[f] = out_audio.m_Samples[f * uiChannels];
+        }
+      }
+      const plDynamicArray<float>& measured = settings.m_bAmbisonic ? omni : out_audio.m_Samples;
 
       if (out_audio.m_uiSampleRate == plLoudnessMeter::SampleRate)
       {
-        meter.Process(out_audio.m_Samples.GetData(), out_audio.GetFrames());
+        meter.Process(measured.GetData(), measured.GetCount() / uiMeasureChannels);
       }
       else
       {
         plDynamicArray<float> measureCopy;
-        PL_SUCCEED_OR_RETURN(plAudioClipBuilder::Resample(out_audio.m_Samples, uiChannels, out_audio.m_uiSampleRate, plLoudnessMeter::SampleRate, measureCopy));
-        meter.Process(measureCopy.GetData(), measureCopy.GetCount() / uiChannels);
+        PL_SUCCEED_OR_RETURN(plAudioClipBuilder::Resample(measured, uiMeasureChannels, out_audio.m_uiSampleRate, plLoudnessMeter::SampleRate, measureCopy));
+        meter.Process(measureCopy.GetData(), measureCopy.GetCount() / uiMeasureChannels);
       }
 
       out_audio.m_fMeasuredLufs = static_cast<float>(meter.GetIntegratedLufs());
@@ -371,6 +402,8 @@ plResult plAudioClipBuilder::Build(plArrayPtr<const plAudioClipSourcePcm* const>
   header.m_eCodec = settings.m_eCodec;
   header.m_eLoadMode = settings.m_eLoadMode;
   header.m_uiChannels = uiChannels;
+  header.m_bAmbisonic = settings.m_bAmbisonic;
+  header.m_uiAmbisonicSourceFormat = settings.m_bAmbisonic ? static_cast<plUInt8>(settings.m_eAmbisonicFormat) : 0;
   header.m_bHasLoop = main.m_bHasLoop;
   header.m_uiSampleRate = uiTargetRate;
   header.m_uiFrames = uiFrames;
