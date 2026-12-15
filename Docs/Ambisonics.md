@@ -1,0 +1,168 @@
+# Ambisonics: sound fields and ambisonic clips
+
+PlasmaAudio > Output > Spatialisation
+
+PlasmaAudio can place sounds through **ambisonic sound fields** instead of panning each voice between the speakers.
+Every voice is encoded into the sound field of the bus it plays on, and each field is decoded once for the output: for
+the speaker layout, or binaurally for headphones. The same fields play **ambisonic clips** (ambiX, FuMa or N3D
+recordings and renders of orders 1 to 3), which stay fixed in the world while the listener turns.
+
+What it gives over panning:
+
+- **Even loudness around the listener.** A source moving around the room keeps its level between the speakers instead
+  of dipping between them and peaking on them (around the horizon 1 to 2 dB of ripple, against up to 7 dB for
+  miniaudio's panning on 5.1).
+- **Height and the gaps of a layout.** A source above or behind a 5.1 listener is decoded onto the speakers that image
+  it best (AllRAD), not snapped to the nearest one.
+- **Cost that does not grow with the voice count on headphones.** Below the **Full voices** cap, each headphone voice
+  is a cheap encode; one binaural decode per bus renders them all, with front, back and height (the Lite tier only has
+  left and right).
+- **Sound field recordings.** Ambience beds recorded with an ambisonic microphone or rendered by a DAW play as they were
+  made.
+
+## Modes
+
+### Speakers: Spatial mode
+
+The platform profile's **Speakers** setting, or the cvar `PlasmaAudio.SpatialMode` (saved with the player's settings):
+
+| Value | Mode | Behaviour |
+| --- | --- | --- |
+| -1 | Profile | The platform profile's mode (the default until the player picks one). |
+| 0 | Panning | miniaudio's panning, voice by voice. The default of every profile. |
+| 1 | Ambisonics | Every spatialized voice goes through its bus's sound field, decoded once for the layout. |
+| 2 | Auto | Ambisonics on 4 or more speakers, Panning on stereo and mono. |
+
+The order is the profile's **Order**, or `PlasmaAudio.AmbisonicOrder` (1 to 3): order 1 has 4 channels per field, order
+2 has 9, order 3 has 16. Higher orders place sounds more sharply and cost more. Desktop profiles default to order 3,
+mobile ones to order 1.
+
+Changing the mode or the order fades the output out, re-initializes it like a device change (every playing event
+carries on where it was) and fades back in.
+
+### Headphones: the Ambi tier
+
+In headphone mode the most audible voices still render at Full (the full HRTF per voice). The others play at the
+profile's **Low tier** (`PlasmaAudio.HrtfLowTier`):
+
+| Low tier | What the voices below the Full cap get |
+| --- | --- |
+| Ambisonic (desktop default) | The **Ambi** tier: encoded into the bus's sound field, decoded binaurally once per bus. Front, back and height can be heard. |
+| Lite (mobile default) | The interaural delay and a head shadow per voice: left and right only. |
+
+The Ambi tier needs order 2 or 3 and the measured head: at order 1, and while the parametric head stands in for a
+measured set that has not loaded, the low tier is Lite. Tier changes between Full and Ambi crossfade without a click,
+the same as between Full and Lite.
+
+The binaural decoder is designed from the HRTF set in use when the output starts (MagLS: least squares on the low
+frequencies, magnitude only above the order's limit, then diffuse-field equalised). It is as loud as the Full tier
+over all directions. It adds 32 frames of latency to every headphone tier (0.7 ms at 48 kHz), so the tiers stay in time
+with each other.
+
+## Level
+
+Sound fields are level-matched to the panning they replace:
+
+- **Speakers.** The decoder is scaled so that a source has the loudness of miniaudio's panning averaged over all
+  directions (`Ambisonics/SpeakerFields` measures 0.0 dB). One difference: miniaudio also plays every panned voice full
+  band from the LFE channel; the sound fields leave the LFE to the events that send to it.
+- **Headphones.** The Ambi tier is as loud as Full over all directions (`Ambisonics/BinauralTier`: within 0.2 dB).
+- **Clips.** An ambisonic clip's loudness is measured on its omnidirectional channel (W), so **Normalise LUFS** gives it
+  the level a mono clip of that loudness would have.
+
+The safety limiter of headphone mode covers the sound fields as well.
+
+## Ambisonic clips
+
+### Importing
+
+1. Import the multichannel WAV as an **Audio Clip** asset.
+2. Tick **Ambisonic Clip** (group Ambisonics) and pick the **Source Format**:
+
+| Source format | Channel order and scaling | Notes |
+| --- | --- | --- |
+| ambiX (default) | ACN, SN3D | The format of most current tools and of YouTube 360. Stored as is. |
+| FuMa | Furse-Malham (W X Y Z ...) | Older B-format recordings, orders 1 to 3. Converted to ambiX at import. |
+| N3D | ACN, N3D | Converted to ambiX at import. |
+
+A file of 4, 9 or 16 channels whose name says so (`ambix`, `ambisonic`, `bformat`, `b-format`, `foa`, `hoa`, `fuma`)
+is detected when it is imported: the box is ticked, and the format is FuMa when the name says `fuma`, N3D when it says
+`n3d`, else ambiX. Other channel counts are
+refused for an ambisonic clip, and **Force Mono** is ignored.
+
+Codecs: PCM, IMA ADPCM and Opus. An ambisonic Opus clip codes each channel as its own stream with at least 32 kbit/s per
+channel (order 1: 128 kbit/s, order 3: 512 kbit/s), in CELT mode so the channels stay in phase with each other. That is
+still 24 times smaller than 16-bit PCM at order 3.
+
+### Playing
+
+An ambisonic clip plays through any Audio Event, like a mono or stereo clip:
+
+- **Spatialize off:** the bed is aligned with the world: its front is the world's +X, its left +Y and its up +Z. Turn
+  the listener and the field stays where it is.
+- **Spatialize on:** the bed turns with the emitter, so a recording can be pointed by rotating its object. The
+  event's distance curve sets its volume; the field itself is not moved or narrowed by the distance.
+
+In Ambisonics mode (and in the Ambi tier) the bed is added to its bus's sound field. In Panning mode, or on headphones
+without the Ambi tier, it decodes itself for the output layout (AllRAD for speakers; on headphones a stereo decode, so
+the bed keeps left and right but not front, back and height).
+
+Beds do not take occlusion, the event's filters or environment sends: they are already the room.
+
+## Setting it up per platform
+
+1. Open **Project Settings > Plasma Audio > Audio Platforms** and pick the profile's tab.
+2. Under **Spatialisation**, set **Speakers** (Panning, Ambisonics or Auto) and **Order, low tier**.
+3. The **Est. cost** bar shows what the sound fields of the pool cost per 10 ms with 32 voices, against the
+   1.5 ms HRTF budget. A mobile profile counts three times the desktop cost.
+
+**Sound fields** (`PlasmaAudio.SoundFieldPool`) is how many buses can hold a field at once without allocating; a field is
+taken by the first ambisonic voice of a bus and given back when the last one stops and its decode has rung out. On
+headphones every HRTF voice of a bus holds the field, whatever its tier, so it is in place before the voice moves to Ambi.
+More buses than that grow the pool on the update thread, with a warning.
+
+## For players: scripting
+
+The script class `PlasmaAudio` has:
+
+| Function | |
+| --- | --- |
+| `SetSpatialMode(int)` | -1 = the profile's, 0 = Panning, 1 = Ambisonics, 2 = Auto. Saved like `PlasmaAudio.SpatialMode`. |
+| `GetSpatialMode()` | The setting (-1 to 2). |
+| `SetAmbisonicOrder(int)` | 1 to 3. |
+| `IsAmbisonicActive()` | Whether sound fields render the output now (speakers in Ambisonics, or headphones with the Ambi tier). |
+
+C++: `plMiniAudioSingleton::SetSpatialMode`, `SetAmbisonicOrder`, `IsAmbisonicActive`.
+
+## What it costs
+
+Per 10 ms of audio on a desktop CPU (development build), as the `Ambisonics` tests measure it:
+
+| Work | Order 3 | Notes |
+| --- | --- | --- |
+| Encode one voice | about 4 us | Scales with the channels: order 1 about a quarter. |
+| Decode one field for speakers | about 2 us per speaker | 7.1: about 16 us. |
+| Decode one field binaurally | about 30 us | 16 x 2 filters of 512 taps, in blocks of 128 frames. |
+
+A field whose input has been silent for longer than its decode rings (a binaural one: about 16 ms) skips its decode, so
+an idle field costs only the check for silence. Nothing allocates on the audio thread: the pools of fields and voice nodes are prepared with the
+output.
+
+## Checking it
+
+- **Audio Profiler > Sound fields:** the mode, the order and the cost, and a card per field with its voices and an
+  energy map: the field's loudness over all directions, front in the middle, left to the left, 30 dB of range. A source
+  shows as a bright spot where it is heard. The map is only computed while the profiler records.
+- **Audio Profiler > Voices:** the 3D column says **Ambi** for a voice in a sound field.
+- **The HRTF demo** (`Samples/HrtfDemo`): press **M** to switch between the sound fields and panning (on headphones,
+  between the Ambi and Lite tiers), **O** to step the order, and listen to the ambisonic bed and the swarm of 128
+  sources around the listener.
+
+## Limits
+
+- Ambisonic clips must be orders 1 to 3 (4, 9 or 16 channels); mixed-order and non-diegetic (head-locked stereo)
+  channels are not supported.
+- The speaker decoder is AllRAD with max-rE weighting, mirrored to be exactly symmetric left to right. Layouts are
+  miniaudio's channel maps: its 4-channel layout is FL, FR, FC, BC (not a square quad).
+- Changing the mode or the order re-initializes the output (with a fade) instead of crossfading two decoders.
+- The binaural decoder is designed from the measured set only; the parametric head uses Lite.
