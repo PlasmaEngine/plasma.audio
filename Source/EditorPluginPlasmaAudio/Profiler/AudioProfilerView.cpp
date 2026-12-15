@@ -1948,7 +1948,7 @@ void plEditorUiAudioProfilerView::DrawSoundFields()
     if (m_bHasSnapshot && s.m_uiAmbisonicOrder > 0)
     {
       plStringBuilder sCost;
-      sCost.SetFormat("decode {} us \xC2\xB7 encode {} us ({} voices) per 10 ms", plArgF(s.m_fSoundFieldMicroseconds, 1), plArgF(s.m_fAmbisonicEncodeMicroseconds, 1), s.m_uiAmbisonicVoices);
+      sCost.SetFormat("decode {} us \xC2\xB7 speaker encode {} us per 10 ms \xC2\xB7 {} voices encoded", plArgF(s.m_fSoundFieldMicroseconds, 1), plArgF(s.m_fAmbisonicEncodeMicroseconds, 1), s.m_uiAmbisonicVoices);
       m_Writer.Text(plRectFloat(0.0f, tool.y, tool.width - 10.0f, s_fToolRow), sCost, Foreground(), FontSize - 2, plUiTextHAlign::Right, plUiTextVAlign::Center, true);
     }
   }

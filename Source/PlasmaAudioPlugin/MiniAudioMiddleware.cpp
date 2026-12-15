@@ -275,14 +275,18 @@ void plPlasmaAudioMiddleware::UpdateProfilingSnapshot()
   m_ProfilingSnapshot.m_sHeadphoneMode = m_pBackend->GetHeadphoneModeReason();
   m_ProfilingSnapshot.m_fHrtfMicroseconds = 0.0f;
   m_ProfilingSnapshot.m_uiHrtfMaxFullVoices = 0;
+  plUInt32 uiHrtfAmbiVoices = 0;
   if (plAudioHrtfSpatializer* pHrtf = m_pBackend->GetHrtfSpatializer())
   {
     const plAudioHrtfSpatializer::Stats stats = pHrtf->TakeStats();
+    uiHrtfAmbiVoices = stats.m_uiAmbiVoices;
     const double fPeriods = (tNow - m_LastHrtfStatsTime).GetSeconds() / 0.01;
     m_ProfilingSnapshot.m_fHrtfMicroseconds = fPeriods > 0.0 && m_LastHrtfStatsTime.IsPositive() ? static_cast<float>(stats.m_fCostMicroseconds / fPeriods) : 0.0f;
     m_ProfilingSnapshot.m_uiHrtfMaxFullVoices = pHrtf->GetMaxFullVoices();
   }
   FillSoundFieldSnapshot((tNow - m_LastHrtfStatsTime).GetSeconds() / 0.01, m_LastHrtfStatsTime.IsPositive());
+  // the HRTF voices at the Ambi tier feed the fields too; their encode time is in the HRTF time
+  m_ProfilingSnapshot.m_uiAmbisonicVoices += uiHrtfAmbiVoices;
   m_LastHrtfStatsTime = tNow;
 
   FillBusSnapshot();
@@ -362,7 +366,7 @@ void plPlasmaAudioMiddleware::FillSoundFieldSnapshot(double fPeriods, bool bHasP
   for (const plAudioSoundFieldManager::FieldStats& fieldStats : stats.m_Fields)
   {
     plAudioSoundFieldSnapshotEntry& field = snapshot.m_SoundFields.ExpandAndGetRef();
-    field.m_uiVoices = fieldStats.m_uiVoices;
+    field.m_uiVoices = fieldStats.m_uiFeeders;
     field.m_bIdle = fieldStats.m_bIdle;
 
     field.m_sBus = "Master";

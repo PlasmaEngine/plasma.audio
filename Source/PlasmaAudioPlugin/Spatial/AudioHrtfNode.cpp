@@ -438,17 +438,26 @@ namespace
     PL_IGNORE_UNUSED(pFrameCountIn);
     auto* pNode = reinterpret_cast<plMaHrtfNode*>(pNodeBase);
 
+    // null for the first buffer nothing fed (MA_NODE_FLAG_ALLOW_NULL_INPUT), silenced after that
+    const float* pInput = ppFramesIn != nullptr ? ppFramesIn[0] : nullptr;
+
     const plTime tStart = pNode->m_pCostNanoseconds != nullptr ? plTime::Now() : plTime::MakeZero();
-    plMiniAudioHrtf::ProcessNode(pNode, ppFramesIn[0], ppFramesOut[0], *pFrameCountOut, pNode->m_uiAmbiOrder > 0 ? ppFramesOut[1] : nullptr);
+    plMiniAudioHrtf::ProcessNode(pNode, pInput, ppFramesOut[0], *pFrameCountOut, pNode->m_uiAmbiOrder > 0 ? ppFramesOut[1] : nullptr);
 
     if (pNode->m_pCostNanoseconds != nullptr)
       pNode->m_pCostNanoseconds->fetch_add(static_cast<plUInt64>((plTime::Now() - tStart).GetNanoseconds()), std::memory_order_relaxed);
   }
 
-  ma_node_vtable g_plMaHrtfNodeVTable = {plMaHrtfNodeProcess, nullptr, 1, 1, 0};
+  // processed whether or not anything feeds it, so an ended voice's node plays out its tail
+  constexpr ma_uint32 HrtfNodeFlags = MA_NODE_FLAG_CONTINUOUS_PROCESSING | MA_NODE_FLAG_ALLOW_NULL_INPUT;
+
+  ma_node_vtable g_plMaHrtfNodeVTable = {plMaHrtfNodeProcess, nullptr, 1, 1, HrtfNodeFlags};
 
   // with the Ambi tier: output 1 carries the voice's ambiX encoding to the bus's sound field
-  ma_node_vtable g_plMaHrtfNodeAmbiVTable = {plMaHrtfNodeProcess, nullptr, 1, 2, 0};
+  ma_node_vtable g_plMaHrtfNodeAmbiVTable = {plMaHrtfNodeProcess, nullptr, 1, 2, HrtfNodeFlags};
+
+  // the input of a node nothing feeds, one block of the most channels
+  float s_Silence[plMaHrtfNode::BlockSize * MA_MAX_CHANNELS] = {}; // never written
 } // namespace
 
 plResult plMiniAudioHrtf::PrepareNode(plMaHrtfNode* pNode, const plAudioHrtfSet* pSet, plUInt32 uiIrLength, plUInt32 uiChannels, plUInt32 uiAmbiOrder, plUInt32 uiExtraLatency)
@@ -487,6 +496,9 @@ plResult plMiniAudioHrtf::PrepareNode(plMaHrtfNode* pNode, const plAudioHrtfSet*
 
   pNode->m_Scratch.Allocate(3 * plMaHrtfNode::BlockSize);
   pNode->m_Response.Allocate(2 * pNode->m_uiIrLength);
+
+  // after the last input: the block and the delays, the response, and a crossfade or warm-up still under way
+  pNode->m_uiTailFrames = pNode->m_uiLatency + uiMaxDelay + pNode->m_uiIrLength + plMaHrtfNode::WarmupFrames + plMaHrtfNode::FadeFrames;
 
   ResetNode(pNode);
   return PL_SUCCESS;
@@ -571,17 +583,45 @@ void plMiniAudioHrtf::ResetNode(plMaHrtfNode* pNode)
   pNode->m_fSpread.store(0.0f, std::memory_order_relaxed);
   pNode->m_bFieldOutputInUse.store(false, std::memory_order_relaxed);
   plMemoryUtils::ZeroFill(pNode->m_fAmbiGains, plAudioAmbisonics::MaxChannels);
+  pNode->m_uiSilentFrames = 0;
+  pNode->m_bTailDone.store(false, std::memory_order_relaxed);
 }
 
 void plMiniAudioHrtf::ProcessNode(plMaHrtfNode* pNode, const float* pInput, float* pOutput, plUInt32 uiFrames, float* pFieldOutput)
 {
+  // m_uiSilentFrames counts the frames since the last input that was not silence; Quiet marks a node that has rung out
+  // since. miniaudio passes null for the first buffer nothing fed, then its cached input buffer, silenced: both are
+  // silence here. A live voice that is silent is processed the same way; only an ended one is freed on m_bTailDone.
+  constexpr plUInt32 Quiet = 0xFFFFFFFFu;
+  bool bSilentInput = true;
+  for (plUInt32 i = 0; pInput != nullptr && i < uiFrames * pNode->m_uiChannels; ++i)
+  {
+    if (pInput[i] != 0.0f)
+    {
+      bSilentInput = false;
+      break;
+    }
+  }
+
+  if (!bSilentInput)
+  {
+    pNode->m_uiSilentFrames = 0;
+    pNode->m_bTailDone.store(false, std::memory_order_relaxed);
+  }
+  else if (pNode->m_uiSilentFrames == Quiet)
+  {
+    // rung out in an earlier buffer, which the bus and the field have both read by now
+    pNode->m_bTailDone.store(true, std::memory_order_release);
+  }
+
   // in chunks of at most one block, so the scratch buffers fit and parameters ramp over short spans
   plUInt32 uiDone = 0;
   bool bFieldInUse = false;
   while (uiDone < uiFrames)
   {
     const plUInt32 n = plMath::Min(uiFrames - uiDone, plMaHrtfNode::BlockSize);
-    bFieldInUse |= ProcessChunk(pNode, pInput + uiDone * pNode->m_uiChannels, pOutput + uiDone * pNode->m_uiChannels, pFieldOutput != nullptr ? pFieldOutput + uiDone * pNode->m_uiAmbiChannels : nullptr, n);
+    const float* pChunkIn = pInput != nullptr ? pInput + uiDone * pNode->m_uiChannels : s_Silence;
+    bFieldInUse |= ProcessChunk(pNode, pChunkIn, pOutput + uiDone * pNode->m_uiChannels, pFieldOutput != nullptr ? pFieldOutput + uiDone * pNode->m_uiAmbiChannels : nullptr, n);
     uiDone += n;
   }
 
@@ -590,4 +630,21 @@ void plMiniAudioHrtf::ProcessNode(plMaHrtfNode* pNode, const float* pInput, floa
   // the next buffer, by when the field has taken them.
   if (uiFrames > 0)
     pNode->m_bFieldOutputInUse.store(bFieldInUse, std::memory_order_relaxed);
+
+  // With silent input past the block, delays, response and fades, the node has rung out once a whole buffer is below
+  // -120 dBFS: what is left is the spread's all-pass decay. The next buffer says so (m_bTailDone).
+  if (bSilentInput && pNode->m_uiSilentFrames != Quiet)
+  {
+    pNode->m_uiSilentFrames = plMath::Min(pNode->m_uiSilentFrames + uiFrames, Quiet - 1);
+    if (pNode->m_uiSilentFrames >= pNode->m_uiTailFrames)
+    {
+      float fPeak = 0.0f;
+      for (plUInt32 i = 0; i < uiFrames * pNode->m_uiChannels; ++i)
+        fPeak = plMath::Max(fPeak, plMath::Abs(pOutput[i]));
+      for (plUInt32 i = 0; pFieldOutput != nullptr && i < uiFrames * pNode->m_uiAmbiChannels; ++i)
+        fPeak = plMath::Max(fPeak, plMath::Abs(pFieldOutput[i]));
+      if (fPeak < 1e-6f)
+        pNode->m_uiSilentFrames = Quiet;
+    }
+  }
 }

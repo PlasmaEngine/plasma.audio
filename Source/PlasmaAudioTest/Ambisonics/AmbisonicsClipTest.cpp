@@ -647,6 +647,22 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, FallbackDecode)
   }
 
   {
+    // more outputs than 16 (22.2 has 24): the clip still decodes, from the front
+    ClipRig rig(24, false);
+    if (!PL_TEST_BOOL(rig.m_bValid))
+      return;
+
+    double powers[24];
+    rig.Measure("PlasmaAudioTest:AmbiFallback", powers);
+    double fTotal = 0.0;
+    for (double fPower : powers)
+      fTotal += fPower;
+    Report("Ambisonics/FallbackDecode: 24 ch total %.1f dB, FL %.1f FR %.1f BL %.1f BR %.1f dB", ToDb(fTotal), ToDb(powers[0]), ToDb(powers[1]), ToDb(powers[4]), ToDb(powers[5]));
+    PL_TEST_BOOL_MSG(fTotal > 1e-4, "24 channels: the clip did not play");
+    PL_TEST_BOOL_MSG(powers[0] + powers[1] > powers[4] + powers[5], "24 channels: the front is not louder than the back");
+  }
+
+  {
     // the same noise as a mono voice panned to the front
     plAudioEventResourceDescriptor res = plAudioTestUtils::MakeSingleInstrumentEvent(mono);
     res.m_Desc.m_bSpatialize = true;

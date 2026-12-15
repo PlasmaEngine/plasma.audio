@@ -17,6 +17,7 @@
 #include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioSoundField.h>
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfBaker.h>
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfSpatializer.h>
+#include <PlasmaAudioPlugin/Spatial/AudioParametricHead.h>
 #include <PlasmaAudioTest/Harness/OfflineAudio.h>
 #include <PlasmaAudioTest/Spatial/HrtfTestUtils.h>
 #include <TestFramework/Utilities/TestLogInterface.h>
@@ -326,6 +327,7 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, SpeakerFields)
         if (PL_TEST_INT(fieldStats.m_Fields.GetCount(), 1))
         {
           PL_TEST_INT(fieldStats.m_Fields[0].m_uiVoices, 1);
+          PL_TEST_INT(fieldStats.m_Fields[0].m_uiFeeders, 1);
           PL_TEST_BOOL(!fieldStats.m_Fields[0].m_bIdle);
         }
         Report("Ambisonics/SpeakerFields: %u ch, encode %.1f us, decode %.1f us over the run", uiChannels, voiceStats.m_fCostMicroseconds, fieldStats.m_fCostMicroseconds);
@@ -406,6 +408,65 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, SpeakerFields)
       Report("Ambisonics/SpeakerFields: %u ch, energy vector at most %.1f degrees off the source within 120 degrees of the front", uiChannels, fWorst);
     }
   }
+}
+
+PL_CREATE_SIMPLE_TEST(Ambisonics, MonoSpread)
+{
+  // On a mono output the field decodes W only. A voice's spread takes energy out of the higher orders and the encoder
+  // makes up for it; with no higher orders decoded there is nothing to make up, so the level stays that of panning at
+  // every spread.
+  plDynamicArray<float> noise;
+  MakeNoise(noise, 48000, 37, 0.1f);
+
+  const float spreads[] = {0.0f, 90.0f, 180.0f, 360.0f};
+  double fWorst = 0.0;
+  plStringBuilder sLevels;
+  for (float fSpread : spreads)
+  {
+    plStringBuilder sId;
+    sId.SetFormat("PlasmaAudioTest:AmbiMonoSpread{}", static_cast<plUInt32>(fSpread));
+    plAudioEventResourceDescriptor res = plAudioTestUtils::MakeSingleInstrumentEvent(noise);
+    res.m_Desc.m_uiMaxInstances = 0;
+    res.m_Desc.m_eStealing = plAudioEventStealingMode::None;
+    res.m_Desc.m_bSpatialize = true;
+    res.m_Desc.m_eAttenuationCurve = plAudioAttenuationCurve::None;
+    res.m_Desc.m_fSpread = fSpread;
+    res.m_Desc.m_Instruments[0].m_bLoop = true;
+    plAudioTestUtils::CreateEventResource(sId, std::move(res));
+
+    double fPower[2] = {};
+    for (plUInt32 uiPath = 0; uiPath < 2; ++uiPath)
+    {
+      SpeakerRig rig(1, uiPath == 0);
+      if (!PL_TEST_BOOL_MSG(rig.m_bValid, "mono rig"))
+        return;
+
+      plPlasmaAudioEventManager manager;
+      plPlasmaAudioEntityData entity(590);
+      entity.m_LastTransform.m_vPosition = plVec3(1.0f, -1.5f, 0.5f);
+      plPlasmaAudioEventData eventData;
+      if (!PL_TEST_RESULT(manager.ActivateEvent(sId, &entity, &eventData, rig.m_Engine.GetBusGraph(), rig.m_Engine.GetEngine())))
+        return;
+
+      plDynamicArray<float> samples;
+      rig.m_Engine.RenderBlocksAll(6, &manager, samples);
+      samples.Clear();
+      rig.m_Engine.RenderBlocksAll(20, &manager, samples);
+      ChannelPowers(samples, 1, &fPower[uiPath]);
+      if (uiPath == 0)
+        PL_TEST_INT_MSG(rig.m_Ambi.TakeStats().m_uiVoices, 1, "mono, spread %.0f: the voice is not in the field", fSpread);
+
+      manager.StopAll(true);
+      rig.m_Engine.RenderBlocks(4, &manager, nullptr);
+    }
+
+    const double fDifference = ToDb(fPower[0]) - ToDb(fPower[1]);
+    fWorst = plMath::Max(fWorst, plMath::Abs(fDifference));
+    sLevels.AppendFormat(" {}: {}", fSpread, plArgF(fDifference, 2));
+    PL_TEST_BOOL_MSG(plMath::Abs(fDifference) < 0.5, "mono, spread %.0f: field %+.2f dB against panning", fSpread, fDifference);
+  }
+
+  Report("Ambisonics/MonoSpread: field against panning on mono, dB by spread (degrees):%s; at most %.2f dB", sLevels.GetData(), fWorst);
 }
 
 PL_CREATE_SIMPLE_TEST(Ambisonics, SpeakerNoClicks)
@@ -675,6 +736,16 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, BinauralTier)
     Measure(tiers[t], plVec3(0, 1, 0), right[t]);
     Measure(tiers[t], plVec3(1, 0, 0), front[t]);
 
+    if (t == 0)
+    {
+      // at Full the voice holds its bus's field without feeding it: the profiler counts only feeders
+      const plAudioSoundFieldManager::Stats fieldStats = fields.TakeStats();
+      for (const plAudioSoundFieldManager::FieldStats& field : fieldStats.m_Fields)
+      {
+        PL_TEST_INT(field.m_uiFeeders, 0);
+      }
+    }
+
     if (t == 1)
     {
       const plAudioHrtfSpatializer::Stats stats = spatializer.TakeStats();
@@ -684,6 +755,7 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, BinauralTier)
       if (PL_TEST_INT(fieldStats.m_Fields.GetCount(), 1))
       {
         PL_TEST_INT(fieldStats.m_Fields[0].m_uiVoices, 1);
+        PL_TEST_INT(fieldStats.m_Fields[0].m_uiFeeders, 1);
       }
       Report("Ambisonics/BinauralTier: binaural decode %.1f us over the run", fieldStats.m_fCostMicroseconds);
     }
@@ -1127,6 +1199,101 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, MagLsLongSet)
   PL_TEST_BOOL(fDifference <= 1e-5f * fPeak);
 }
 
+PL_CREATE_SIMPLE_TEST(Ambisonics, BinauralRates)
+{
+  // The built-in set at High quality resampled to 48, 96 and 192 kHz, as the engine prepares it for those device rates.
+  // The decoder's filters are sized for the resampled responses (at 192 kHz they no longer fit the default length), the
+  // design succeeds, and the decoded field keeps the Full tier's level over the set's directions. Its timing against
+  // Full at these rates is BinauralCues'. The parametric head, chosen on purpose (PlasmaAudio.HrtfHeadModel 1), gets the
+  // Ambi tier as well: its design is checked the same way at 48 kHz.
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+  plAudioHrtfSet parametric;
+  if (!PL_TEST_RESULT(plAudioParametricHead::MakeSet(plAudioParametricHead::AverageRadius, 48000, parametric)))
+    return;
+
+  struct Case
+  {
+    const plAudioHrtfSet* m_pSet;
+    plUInt32 m_uiRate;
+    const char* m_szHead;
+  };
+  const Case cases[] = {{&set, 48000, "built-in"}, {&set, 96000, "built-in"}, {&set, 192000, "built-in"}, {&parametric, 48000, "parametric"}};
+
+  constexpr plUInt32 uiOrder = 3;
+  for (const Case& testCase : cases)
+  {
+    const plUInt32 uiRate = testCase.m_uiRate;
+    const bool bParametric = testCase.m_pSet == &parametric;
+    plAudioHrtfSpatializer spatializer;
+    if (!PL_TEST_RESULT(spatializer.Prepare(*testCase.m_pSet, uiRate, 2, 256, 1, uiOrder)))
+      return;
+
+    const plAudioHrtfSet& rs = spatializer.GetSet();
+    const plUInt32 uiTaps = spatializer.GetIrLength();
+    const plUInt32 uiLength = plAudioAmbisonicBinauralDesign::GetFilterLength(rs, uiTaps);
+
+    plAudioSoundFieldDecoder unsized;
+    const bool bDefaultFits = plAudioAmbisonicBinauralDesign::DesignMagLs(rs, uiOrder, 2, unsized, plAudioAmbisonicBinauralDesign::DefaultFilterLength, uiTaps).Succeeded();
+
+    plAudioSoundFieldDecoder decoder;
+    plStopwatch timer;
+    if (!PL_TEST_RESULT_MSG(plAudioAmbisonicBinauralDesign::DesignMagLs(rs, uiOrder, 2, decoder, uiLength, uiTaps), "%u Hz: no design with %u-tap filters", uiRate, uiLength))
+      continue;
+    const double fDesignMs = timer.GetRunningTotal().GetMilliseconds();
+
+    plDynamicArray<double> weights;
+    plAudioAmbisonicBinauralDesign::ComputeDirectionWeights(rs, weights);
+
+    // over the set's directions, both ears: the Full tier's energy (the taps it convolves, at its level) and the field's
+    const double fFullLevel = static_cast<double>(rs.GetLoudnessGain()) * plMaHrtfNode::PanLawGain;
+    const plUInt32 uiChannels = plAudioAmbisonics::GetNumChannels(uiOrder);
+    double fFullEnergy = 0.0;
+    double fAmbiEnergy = 0.0;
+    for (plUInt32 j = 0; j < rs.GetNumDirections(); ++j)
+    {
+      double y[plAudioAmbisonics::MaxChannels] = {};
+      const plVec3 v = plAudioAmbisonics::ListenerSpaceToAmbiX(rs.GetDirection(j).GetNormalized());
+      plAudioAmbisonics::EncodeSn3d(uiOrder, v.x, v.y, v.z, y);
+
+      for (plUInt32 e = 0; e < 2; ++e)
+      {
+        const float* pIr = rs.GetIr(j, e);
+        for (plUInt32 t = 0; t < uiTaps; ++t)
+        {
+          fFullEnergy += weights[j] * plMath::Square(fFullLevel * pIr[t]);
+        }
+
+        for (plUInt32 t = 0; t < uiLength; ++t)
+        {
+          double fSum = 0.0;
+          for (plUInt32 c = 0; c < uiChannels; ++c)
+          {
+            fSum += y[c] * decoder.m_Filters[(c * 2 + e) * uiLength + t];
+          }
+          fAmbiEnergy += weights[j] * fSum * fSum;
+        }
+      }
+    }
+
+    const double fLevel = ToDb(fAmbiEnergy) - ToDb(fFullEnergy);
+    Report("Ambisonics/BinauralRates: %s head, %u Hz, %u taps at High; filters of %u taps (the default %u %s), designed in %.1f ms; Ambi %+.2f dB against Full over the set", testCase.m_szHead, uiRate, uiTaps, uiLength, plAudioAmbisonicBinauralDesign::DefaultFilterLength, bDefaultFits ? "fit" : "do not fit", fDesignMs, fLevel);
+    PL_TEST_BOOL_MSG(plMath::Abs(fLevel) < 0.5, "%s head, %u Hz: Ambi %+.2f dB against Full", testCase.m_szHead, uiRate, fLevel);
+    if (bParametric)
+      continue;
+    if (uiRate == 48000)
+    {
+      PL_TEST_INT(uiLength, plAudioAmbisonicBinauralDesign::DefaultFilterLength);
+    }
+    if (uiRate == 192000)
+    {
+      // the case the default length cannot hold, which left the engine without the Ambi tier
+      PL_TEST_BOOL(!bDefaultFits);
+    }
+  }
+}
+
 PL_CREATE_SIMPLE_TEST(Ambisonics, RebuildDuringTierChange)
 {
   // A mixer rebuild right after a voice at Ambi is asked for Full, and one block later. The device keeps rendering Ambi
@@ -1393,13 +1560,13 @@ namespace plAmbiRenderTestDetail
   }
 
   /// The lag of the right ear against the left (positive: the right ear hears later), from the cross-correlation of
-  /// the low band within 1 ms.
-  plInt32 InterauralLag(const EarResponse* pEars)
+  /// the low band within iMaxLag frames (1 ms at 48 kHz).
+  plInt32 InterauralLag(const EarResponse* pEars, plInt32 iMaxLag = 48)
   {
     const plUInt32 n = EarResponse::FftSize;
     plInt32 iBest = 0;
     double fBest = -1e30;
-    for (plInt32 iLag = -48; iLag <= 48; ++iLag)
+    for (plInt32 iLag = -iMaxLag; iLag <= iMaxLag; ++iLag)
     {
       double fSum = 0.0;
       for (plUInt32 t = 0; t < n; ++t)
@@ -1564,150 +1731,160 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, BinauralCues)
   // only up there, so the high band keeps no time difference between the ears (the low band, and the level difference,
   // carry the side). A decoder that lost its delay above the fitting band would start the high band at its filters' first
   // frames, the modelling delay and the ears' delay early, on both ears.
-  plAudioHrtfSpatializer spatializer;
+  //
+  // At 48, 96 and 192 kHz, the rates a device may run at, with the set resampled and the filters sized as the engine
+  // does it (High quality, 256 taps of the set): the same gates in time, in frames at each rate.
+  for (plUInt32 uiEngineRate : {48000u, 96000u, 192000u})
   {
-    plAudioHrtfSet builtIn;
-    if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(builtIn).Succeeded()))
-      return;
-    if (!PL_TEST_RESULT(spatializer.Prepare(builtIn, plOfflineAudioEngine::SampleRate, 2, 256, 1, 3)))
-      return;
-  }
-  const plAudioHrtfSet& set = spatializer.GetSet();
-  const double fRate = set.GetSampleRate();
-
-  constexpr plUInt32 uiOrder = 3;
-  plAudioSoundFieldDecoder decoder;
-  if (!PL_TEST_RESULT(plAudioAmbisonicBinauralDesign::DesignMagLs(set, uiOrder, 2, decoder)))
-    return;
-  const plUInt32 uiLength = decoder.m_uiFilterLength;
-  const plUInt32 uiChannels = plAudioAmbisonics::GetNumChannels(uiOrder);
-
-  // the Full tier's response at set direction j, and the decoded field's for a voice encoded there
-  auto MakeResponses = [&](plUInt32 j, EarResponse* out_pFull, EarResponse* out_pAmbi)
-  {
-    const double fFullGain = static_cast<double>(set.GetLoudnessGain()) * plMaHrtfNode::PanLawGain;
-    double y[plAudioAmbisonics::MaxChannels];
-    const plVec3 v = plAudioAmbisonics::ListenerSpaceToAmbiX(set.GetDirection(j).GetNormalized());
-    plAudioAmbisonics::EncodeSn3d(uiOrder, v.x, v.y, v.z, y);
-
-    plDynamicArray<double> ir;
-    for (plUInt32 e = 0; e < 2; ++e)
+    const double fScale = uiEngineRate / 48000.0;
+    plAudioHrtfSpatializer spatializer;
     {
-      const plUInt32 uiDelay = static_cast<plUInt32>(std::lround((e == 0 ? set.GetDelayLeft(j) : set.GetDelayRight(j)) + plAudioAmbisonicBinauralDesign::ModellingDelay));
-      ir.Clear();
-      ir.SetCount(uiDelay + set.GetIrLength());
-      for (plUInt32 t = 0; t < set.GetIrLength(); ++t)
-      {
-        ir[uiDelay + t] = fFullGain * set.GetIr(j, e)[t];
-      }
-      out_pFull[e].Set(ir, fRate);
+      plAudioHrtfSet builtIn;
+      if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(builtIn).Succeeded()))
+        return;
+      if (!PL_TEST_RESULT(spatializer.Prepare(builtIn, uiEngineRate, 2, 256, 1, 3)))
+        return;
+    }
+    const plAudioHrtfSet& set = spatializer.GetSet();
+    const plUInt32 uiTaps = spatializer.GetIrLength();
+    const plUInt32 uiWindow = static_cast<plUInt32>(96 * fScale);
+    const plInt32 iMaxLag = static_cast<plInt32>(48 * fScale); // 1 ms
+    const double fRate = set.GetSampleRate();
 
-      ir.Clear();
-      ir.SetCount(uiLength);
-      for (plUInt32 n = 0; n < uiChannels; ++n)
+    constexpr plUInt32 uiOrder = 3;
+    plAudioSoundFieldDecoder decoder;
+    if (!PL_TEST_RESULT(plAudioAmbisonicBinauralDesign::DesignMagLs(set, uiOrder, 2, decoder, plAudioAmbisonicBinauralDesign::GetFilterLength(set, uiTaps), uiTaps)))
+      return;
+    const plUInt32 uiLength = decoder.m_uiFilterLength;
+    const plUInt32 uiChannels = plAudioAmbisonics::GetNumChannels(uiOrder);
+
+    // the Full tier's response at set direction j, and the decoded field's for a voice encoded there
+    auto MakeResponses = [&](plUInt32 j, EarResponse* out_pFull, EarResponse* out_pAmbi)
+    {
+      const double fFullGain = static_cast<double>(set.GetLoudnessGain()) * plMaHrtfNode::PanLawGain;
+      double y[plAudioAmbisonics::MaxChannels];
+      const plVec3 v = plAudioAmbisonics::ListenerSpaceToAmbiX(set.GetDirection(j).GetNormalized());
+      plAudioAmbisonics::EncodeSn3d(uiOrder, v.x, v.y, v.z, y);
+
+      plDynamicArray<double> ir;
+      for (plUInt32 e = 0; e < 2; ++e)
       {
-        const float* pFilter = decoder.m_Filters.GetData() + (n * 2 + e) * uiLength;
-        for (plUInt32 t = 0; t < uiLength; ++t)
+        const plUInt32 uiDelay = static_cast<plUInt32>(std::lround((e == 0 ? set.GetDelayLeft(j) : set.GetDelayRight(j)) + plAudioAmbisonicBinauralDesign::ModellingDelay));
+        ir.Clear();
+        ir.SetCount(uiDelay + uiTaps);
+        for (plUInt32 t = 0; t < uiTaps; ++t)
         {
-          ir[t] += y[n] * pFilter[t];
+          ir[uiDelay + t] = fFullGain * set.GetIr(j, e)[t];
+        }
+        out_pFull[e].Set(ir, fRate);
+
+        ir.Clear();
+        ir.SetCount(uiLength);
+        for (plUInt32 n = 0; n < uiChannels; ++n)
+        {
+          const float* pFilter = decoder.m_Filters.GetData() + (n * 2 + e) * uiLength;
+          for (plUInt32 t = 0; t < uiLength; ++t)
+          {
+            ir[t] += y[n] * pFilter[t];
+          }
+        }
+        out_pAmbi[e].Set(ir, fRate);
+      }
+    };
+
+    auto FindDirection = [&](const plVec3& vTarget) -> plUInt32
+    {
+      plUInt32 uiBest = 0;
+      for (plUInt32 j = 1; j < set.GetNumDirections(); ++j)
+      {
+        if (set.GetDirection(j).GetNormalized().Dot(vTarget) > set.GetDirection(uiBest).GetNormalized().Dot(vTarget))
+          uiBest = j;
+      }
+      return uiBest;
+    };
+
+    // listener space: +x front, +y right, +z up
+    struct Case
+    {
+      const char* m_szName;
+      plVec3 m_vDirection;
+      EarResponse m_Full[2];
+      EarResponse m_Ambi[2];
+    };
+    const float s = 0.70710678f;
+    Case cases[] = {
+      {"front", plVec3(1, 0, 0)},
+      {"back", plVec3(-1, 0, 0)},
+      {"right", plVec3(0, 1, 0)},
+      {"left", plVec3(0, -1, 0)},
+      {"front right", plVec3(s, s, 0)},
+      {"back left", plVec3(-s, -s, 0)},
+      {"front up", plVec3(s, 0, s)},
+      {"front down", plVec3(s, 0, -s)},
+    };
+
+    double fWorstOnset = 0.0;
+    for (Case& c : cases)
+    {
+      const plUInt32 j = FindDirection(c.m_vDirection);
+      MakeResponses(j, c.m_Full, c.m_Ambi);
+      const plVec3 vActual = set.GetDirection(j).GetNormalized();
+
+      // the high band's onset: where its energy is centred, around the Full response's peak in that band
+      double fOnset[2];
+      for (plUInt32 e = 0; e < 2; ++e)
+      {
+        const plUInt32 uiPeak = PeakIndex(c.m_Full[e].m_High);
+        fOnset[e] = EnergyCentre(c.m_Ambi[e].m_High, uiPeak, uiWindow) - EnergyCentre(c.m_Full[e].m_High, uiPeak, uiWindow);
+      }
+      const plInt32 iItdFull = InterauralLag(c.m_Full, iMaxLag);
+      const plInt32 iItdAmbi = InterauralLag(c.m_Ambi, iMaxLag);
+      const double fIldFull = ToDb(c.m_Full[1].Energy()) - ToDb(c.m_Full[0].Energy());
+      const double fIldAmbi = ToDb(c.m_Ambi[1].Energy()) - ToDb(c.m_Ambi[0].Energy());
+
+      // the near ear: within 3 dB of the other, both are
+      const bool bMedian = plMath::Abs(fIldFull) < 3.0;
+      const plUInt32 uiNear = fIldFull > 0.0 ? 1 : 0;
+      for (plUInt32 e = 0; e < 2; ++e)
+      {
+        if (bMedian || e == uiNear)
+        {
+          fWorstOnset = plMath::Max(fWorstOnset, plMath::Abs(fOnset[e]));
+          PL_TEST_BOOL_MSG(plMath::Abs(fOnset[e]) < 6.0 * fScale, "%u Hz, %s: the high band starts %+.1f frames from Full's at the near ear", uiEngineRate, c.m_szName, fOnset[e]);
+        }
+        else
+        {
+          PL_TEST_BOOL_MSG(fOnset[e] < 6.0 * fScale && fOnset[e] > -(plMath::Abs(iItdFull) + 6.0 * fScale), "%u Hz, %s: the high band starts %+.1f frames from Full's at the far ear (ITD %d)", uiEngineRate, c.m_szName, fOnset[e], iItdFull);
         }
       }
-      out_pAmbi[e].Set(ir, fRate);
-    }
-  };
 
-  auto FindDirection = [&](const plVec3& vTarget) -> plUInt32
-  {
-    plUInt32 uiBest = 0;
-    for (plUInt32 j = 1; j < set.GetNumDirections(); ++j)
+      Report("Ambisonics/BinauralCues: %6u Hz %-11s (set %+.2f %+.2f %+.2f): high band %+.1f / %+.1f frames against Full (L / R); ITD %+d frames (Full %+d); R-L %+.1f dB (Full %+.1f dB)", uiEngineRate, c.m_szName, vActual.x, vActual.y, vActual.z, fOnset[0], fOnset[1], iItdAmbi, iItdFull, fIldAmbi, fIldFull);
+
+      // within 3 frames, or 15 % of a wide difference (about the just noticeable change of a lateral source's ITD)
+      PL_TEST_BOOL_MSG(plMath::Abs(iItdAmbi - iItdFull) <= plMath::Max(3.0 * fScale, 0.15 * plMath::Abs(iItdFull)), "%u Hz, %s: ITD %+d frames, Full %+d", uiEngineRate, c.m_szName, iItdAmbi, iItdFull);
+      PL_TEST_BOOL_MSG(plMath::Abs(fIldAmbi - fIldFull) < 3.0, "%u Hz, %s: R-L %+.1f dB, Full %+.1f dB", uiEngineRate, c.m_szName, fIldAmbi, fIldFull);
+    }
+    Report("Ambisonics/BinauralCues: %6u Hz, the high band starts at most %.1f frames (%.2f ms) from Full's at the near ear", uiEngineRate, fWorstOnset, 1000.0 * fWorstOnset / fRate);
+
+    // the sides are heard on their sides
+    PL_TEST_BOOL(InterauralLag(cases[2].m_Ambi, iMaxLag) < -5 * fScale); // right: the left ear hears later
+    PL_TEST_BOOL(InterauralLag(cases[3].m_Ambi, iMaxLag) > 5 * fScale);
+
+    // front/back and up/down: nearer the own direction's response than the mirror's
+    auto Discriminates = [&](plUInt32 a, plUInt32 b)
     {
-      if (set.GetDirection(j).GetNormalized().Dot(vTarget) > set.GetDirection(uiBest).GetNormalized().Dot(vTarget))
-        uiBest = j;
-    }
-    return uiBest;
-  };
-
-  // listener space: +x front, +y right, +z up
-  struct Case
-  {
-    const char* m_szName;
-    plVec3 m_vDirection;
-    EarResponse m_Full[2];
-    EarResponse m_Ambi[2];
-  };
-  const float s = 0.70710678f;
-  Case cases[] = {
-    {"front", plVec3(1, 0, 0)},
-    {"back", plVec3(-1, 0, 0)},
-    {"right", plVec3(0, 1, 0)},
-    {"left", plVec3(0, -1, 0)},
-    {"front right", plVec3(s, s, 0)},
-    {"back left", plVec3(-s, -s, 0)},
-    {"front up", plVec3(s, 0, s)},
-    {"front down", plVec3(s, 0, -s)},
-  };
-
-  double fWorstOnset = 0.0;
-  for (Case& c : cases)
-  {
-    const plUInt32 j = FindDirection(c.m_vDirection);
-    MakeResponses(j, c.m_Full, c.m_Ambi);
-    const plVec3 vActual = set.GetDirection(j).GetNormalized();
-
-    // the high band's onset: where its energy is centred, around the Full response's peak in that band
-    double fOnset[2];
-    for (plUInt32 e = 0; e < 2; ++e)
-    {
-      const plUInt32 uiPeak = PeakIndex(c.m_Full[e].m_High);
-      fOnset[e] = EnergyCentre(c.m_Ambi[e].m_High, uiPeak, 96) - EnergyCentre(c.m_Full[e].m_High, uiPeak, 96);
-    }
-    const plInt32 iItdFull = InterauralLag(c.m_Full);
-    const plInt32 iItdAmbi = InterauralLag(c.m_Ambi);
-    const double fIldFull = ToDb(c.m_Full[1].Energy()) - ToDb(c.m_Full[0].Energy());
-    const double fIldAmbi = ToDb(c.m_Ambi[1].Energy()) - ToDb(c.m_Ambi[0].Energy());
-
-    // the near ear: within 3 dB of the other, both are
-    const bool bMedian = plMath::Abs(fIldFull) < 3.0;
-    const plUInt32 uiNear = fIldFull > 0.0 ? 1 : 0;
-    for (plUInt32 e = 0; e < 2; ++e)
-    {
-      if (bMedian || e == uiNear)
-      {
-        fWorstOnset = plMath::Max(fWorstOnset, plMath::Abs(fOnset[e]));
-        PL_TEST_BOOL_MSG(plMath::Abs(fOnset[e]) < 6.0, "%s: the high band starts %+.1f frames from Full's at the near ear", c.m_szName, fOnset[e]);
-      }
-      else
-      {
-        PL_TEST_BOOL_MSG(fOnset[e] < 6.0 && fOnset[e] > -(plMath::Abs(iItdFull) + 6.0), "%s: the high band starts %+.1f frames from Full's at the far ear (ITD %d)", c.m_szName, fOnset[e], iItdFull);
-      }
-    }
-
-    Report("Ambisonics/BinauralCues: %-11s (set %+.2f %+.2f %+.2f): high band %+.1f / %+.1f frames against Full (L / R); ITD %+d frames (Full %+d); R-L %+.1f dB (Full %+.1f dB)", c.m_szName, vActual.x, vActual.y, vActual.z, fOnset[0], fOnset[1], iItdAmbi, iItdFull, fIldAmbi, fIldFull);
-
-    // within 3 frames, or 15 % of a wide difference (about the just noticeable change of a lateral source's ITD)
-    PL_TEST_BOOL_MSG(plMath::Abs(iItdAmbi - iItdFull) <= plMath::Max(3.0, 0.15 * plMath::Abs(iItdFull)), "%s: ITD %+d frames, Full %+d", c.m_szName, iItdAmbi, iItdFull);
-    PL_TEST_BOOL_MSG(plMath::Abs(fIldAmbi - fIldFull) < 3.0, "%s: R-L %+.1f dB, Full %+.1f dB", c.m_szName, fIldAmbi, fIldFull);
+      const double fOwnA = SpectralDistance(cases[a].m_Ambi, cases[a].m_Full, fRate);
+      const double fMirrorA = SpectralDistance(cases[a].m_Ambi, cases[b].m_Full, fRate);
+      const double fOwnB = SpectralDistance(cases[b].m_Ambi, cases[b].m_Full, fRate);
+      const double fMirrorB = SpectralDistance(cases[b].m_Ambi, cases[a].m_Full, fRate);
+      Report("Ambisonics/BinauralCues: %6u Hz, %s %.1f dB from its own response, %.1f dB from %s's; %s %.1f dB from its own, %.1f dB from %s's", uiEngineRate, cases[a].m_szName, fOwnA, fMirrorA, cases[b].m_szName, cases[b].m_szName, fOwnB, fMirrorB, cases[a].m_szName);
+      PL_TEST_BOOL_MSG(fOwnA < fMirrorA, "%s is not nearer its own response", cases[a].m_szName);
+      PL_TEST_BOOL_MSG(fOwnB < fMirrorB, "%s is not nearer its own response", cases[b].m_szName);
+    };
+    Discriminates(0, 1); // front, back
+    Discriminates(4, 5); // front right, back left
+    Discriminates(6, 7); // up, down
   }
-  Report("Ambisonics/BinauralCues: the high band starts at most %.1f frames (%.2f ms) from Full's at the near ear", fWorstOnset, 1000.0 * fWorstOnset / fRate);
-
-  // the sides are heard on their sides
-  PL_TEST_BOOL(InterauralLag(cases[2].m_Ambi) < -5); // right: the left ear hears later
-  PL_TEST_BOOL(InterauralLag(cases[3].m_Ambi) > 5);
-
-  // front/back and up/down: nearer the own direction's response than the mirror's
-  auto Discriminates = [&](plUInt32 a, plUInt32 b)
-  {
-    const double fOwnA = SpectralDistance(cases[a].m_Ambi, cases[a].m_Full, fRate);
-    const double fMirrorA = SpectralDistance(cases[a].m_Ambi, cases[b].m_Full, fRate);
-    const double fOwnB = SpectralDistance(cases[b].m_Ambi, cases[b].m_Full, fRate);
-    const double fMirrorB = SpectralDistance(cases[b].m_Ambi, cases[a].m_Full, fRate);
-    Report("Ambisonics/BinauralCues: %s %.1f dB from its own response, %.1f dB from %s's; %s %.1f dB from its own, %.1f dB from %s's", cases[a].m_szName, fOwnA, fMirrorA, cases[b].m_szName, cases[b].m_szName, fOwnB, fMirrorB, cases[a].m_szName);
-    PL_TEST_BOOL_MSG(fOwnA < fMirrorA, "%s is not nearer its own response", cases[a].m_szName);
-    PL_TEST_BOOL_MSG(fOwnB < fMirrorB, "%s is not nearer its own response", cases[b].m_szName);
-  };
-  Discriminates(0, 1); // front, back
-  Discriminates(4, 5); // front right, back left
-  Discriminates(6, 7); // up, down
 }
 
 PL_CREATE_SIMPLE_TEST(Ambisonics, FieldTail)
@@ -1933,6 +2110,187 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, FieldReleasedBeforeLastInput)
   PL_TEST_INT(outputs[1].GetCount(), outputs[0].GetCount());
   PL_TEST_BOOL(fDifference < 1e-4f * fPeak);
   PL_TEST_BOOL(uiCollectedAt > uiLastSound);
+}
+
+namespace plAmbiRenderTestDetail
+{
+  /// A silent node the bus reads after an HRTF voice and before the voice's field (a bus reads its newest inputs first).
+  /// It ends the voice there, as the audio update can while the device callback runs: the sound goes, then the event
+  /// gives its node back to the spatializer (ReleaseVoiceNode, as plPlasmaAudioEventInstance::ReleaseVoiceChain does).
+  struct VoiceEndHook
+  {
+    ma_node_base m_Base; // must be first
+    plAudioHrtfSpatializer* m_pSpatializer = nullptr;
+    ma_node* m_pVoice = nullptr;
+    BurstNode* m_pInput = nullptr;
+    bool m_bEndVoice = false;
+    bool m_bEnded = false;
+  };
+
+  void VoiceEndHookProcess(ma_node* pNodeBase, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut)
+  {
+    PL_IGNORE_UNUSED(ppFramesIn);
+    PL_IGNORE_UNUSED(pFrameCountIn);
+    auto* p = reinterpret_cast<VoiceEndHook*>(pNodeBase);
+    plMemoryUtils::ZeroFill(ppFramesOut[0], *pFrameCountOut * 2);
+
+    if (p->m_bEndVoice && !p->m_bEnded && p->m_pInput->m_uiBurstLeft == 0)
+    {
+      ma_node_detach_output_bus(&p->m_pInput->m_Base, 0);
+      p->m_pSpatializer->ReleaseVoiceNode(p->m_pVoice);
+      p->m_bEnded = true;
+    }
+  }
+
+  ma_node_vtable g_VoiceEndHookVTable = {VoiceEndHookProcess, nullptr, 0, 1, 0};
+} // namespace plAmbiRenderTestDetail
+
+PL_CREATE_SIMPLE_TEST(Ambisonics, VoiceEndsBetweenReads)
+{
+  // A voice whose sound ends in a period after the bus has read its ears and before its field has read its field output,
+  // which miniaudio holds for the field until later in the same period. The voice is released right there. At Ambi and
+  // at Full the output must be what it is when the voice lives on: the field decodes that last buffer, and the node plays
+  // out the block, delays and response it still holds. Its slot and field are given back once it has.
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+
+  constexpr plUInt32 uiPeriod = 480;
+  constexpr plUInt32 uiBurst = 3 * uiPeriod;
+  constexpr plUInt32 uiTotal = 20 * uiPeriod;
+  const plUInt8 tiers[] = {plAudioHrtfTier::Ambi, plAudioHrtfTier::Full};
+  const char* tierNames[] = {"Ambi", "Full"};
+
+  for (plUInt32 uiTier = 0; uiTier < 2; ++uiTier)
+  {
+    plDynamicArray<float> outputs[2];
+    plUInt32 uiEndedIn = 0;
+    plUInt32 uiLetGoAt = 0;
+
+    for (plUInt32 uiRun = 0; uiRun < 2; ++uiRun)
+    {
+      const bool bEnd = uiRun == 1;
+
+      plAudioHrtfSpatializer spatializer;
+      if (!PL_TEST_RESULT(spatializer.Prepare(set, plOfflineAudioEngine::SampleRate, plOfflineAudioEngine::Channels, 256, 2, 1)))
+        return;
+
+      plAudioSoundFieldDecoder decoder;
+      if (!PL_TEST_RESULT(plAudioAmbisonicBinauralDesign::DesignMagLs(spatializer.GetSet(), 1, plOfflineAudioEngine::Channels, decoder, plAudioAmbisonicBinauralDesign::DefaultFilterLength, spatializer.GetIrLength())))
+        return;
+
+      plOfflineAudioEngine engine;
+      if (!PL_TEST_BOOL(engine.IsValid()))
+        return;
+
+      plAudioSoundFieldManager fields;
+      if (!PL_TEST_RESULT(fields.Prepare(engine.GetEngine(), std::move(decoder), 1)))
+        return;
+      spatializer.SetSoundFields(&fields);
+      spatializer.SetForcedTier(tiers[uiTier]);
+
+      // the field the voice takes (the bus's), held here only to watch it
+      ma_node* pEndpoint = ma_node_graph_get_endpoint(ma_engine_get_node_graph(engine.GetEngine()));
+      plMaSoundFieldNode* pField = fields.Acquire(pEndpoint);
+      if (!PL_TEST_BOOL(pField != nullptr))
+        return;
+
+      ma_node* pVoice = spatializer.CreateVoiceNode(engine.GetEngine());
+      if (!PL_TEST_BOOL(pVoice != nullptr))
+        return;
+      plAudioSpatialVoiceTargets targets;
+      targets.m_pBusInput = pEndpoint;
+      if (!PL_TEST_RESULT(spatializer.AttachVoiceNode(pVoice, targets)))
+        return;
+      fields.Release(pField);
+
+      plAudioSpatialVoiceState state;
+      state.m_vEmitterPosition = plVec3(1.0f, 1.0f, 0.0f);
+      state.m_vApparentPosition = state.m_vEmitterPosition;
+      spatializer.UpdateVoice(pVoice, state);
+
+      BurstNode burst;
+      burst.m_uiChannels = plOfflineAudioEngine::Channels;
+      burst.m_uiBurstLeft = uiBurst;
+      ma_uint32 uiChannels = plOfflineAudioEngine::Channels;
+      ma_node_config cfg = ma_node_config_init();
+      cfg.vtable = &g_BurstNodeVTable;
+      cfg.pOutputChannels = &uiChannels;
+      if (!PL_TEST_INT(ma_node_init(ma_engine_get_node_graph(engine.GetEngine()), &cfg, nullptr, &burst.m_Base), MA_SUCCESS))
+        return;
+      ma_node_attach_output_bus(&burst.m_Base, 0, pVoice, 0);
+
+      // the hook between the field and the voice: attached after the field, then the voice again after the hook
+      VoiceEndHook hook;
+      hook.m_pSpatializer = &spatializer;
+      hook.m_pVoice = pVoice;
+      hook.m_pInput = &burst;
+      hook.m_bEndVoice = bEnd;
+      cfg.vtable = &g_VoiceEndHookVTable;
+      if (!PL_TEST_INT(ma_node_init(ma_engine_get_node_graph(engine.GetEngine()), &cfg, nullptr, &hook.m_Base), MA_SUCCESS))
+        return;
+      ma_node_attach_output_bus(&hook.m_Base, 0, pEndpoint, 0);
+      ma_node_attach_output_bus(pVoice, 0, pEndpoint, 0);
+
+      plDynamicArray<float> scratch;
+      for (plUInt32 uiPos = 0; uiPos < uiTotal; uiPos += uiPeriod)
+      {
+        scratch.SetCount(uiPeriod * 2);
+        ma_uint64 uiRead = 0;
+        PL_TEST_INT(ma_engine_read_pcm_frames(engine.GetEngine(), scratch.GetData(), uiPeriod, &uiRead), MA_SUCCESS);
+        outputs[uiRun].PushBackRange(scratch.GetArrayPtr());
+
+        if (bEnd)
+        {
+          if (hook.m_bEnded && uiEndedIn == 0)
+            uiEndedIn = uiPos + uiPeriod;
+
+          // the audio update's collection after the callback
+          spatializer.CollectDrainedNodes();
+          if (hook.m_bEnded && uiLetGoAt == 0 && pField->m_uiRefCount == 0)
+            uiLetGoAt = uiPos + uiPeriod;
+        }
+      }
+
+      if (bEnd)
+      {
+        PL_TEST_BOOL_MSG(hook.m_bEnded, "the voice did not end");
+      }
+      else
+      {
+        ma_node_detach_output_bus(&burst.m_Base, 0);
+        spatializer.DetachVoiceNode(pVoice);
+        spatializer.DestroyVoiceNode(pVoice);
+      }
+
+      ma_node_uninit(&hook.m_Base, nullptr);
+      ma_node_uninit(&burst.m_Base, nullptr);
+      spatializer.CollectDrainedNodes(true);
+      spatializer.SetForcedTier(-1);
+      spatializer.SetSoundFields(nullptr);
+      fields.Shutdown();
+    }
+
+    float fPeak = 0.0f;
+    float fDifference = 0.0f;
+    plUInt32 uiLastSound = 0;
+    for (plUInt32 i = 0; i < outputs[0].GetCount() && i < outputs[1].GetCount(); ++i)
+    {
+      fPeak = plMath::Max(fPeak, plMath::Abs(outputs[0][i]));
+      fDifference = plMath::Max(fDifference, plMath::Abs(outputs[1][i] - outputs[0][i]));
+    }
+    for (plUInt32 i = 0; i < outputs[0].GetCount(); ++i)
+    {
+      if (plMath::Abs(outputs[0][i]) > 1e-4f * fPeak)
+        uiLastSound = i / 2;
+    }
+
+    Report("Ambisonics/VoiceEndsBetweenReads: %s, a voice released between the ears' and the field's reads differs from one that lives on by %.2e of peak %.3f; released in the period ending at frame %u, its sound ends at frame %u, its slot and field are given back at %u", tierNames[uiTier], fDifference, fPeak, uiEndedIn, uiLastSound, uiLetGoAt);
+    PL_TEST_BOOL(fPeak > 0.01f);
+    PL_TEST_INT(outputs[1].GetCount(), outputs[0].GetCount());
+    PL_TEST_BOOL_MSG(fDifference < 1e-4f * fPeak, "%s: the released voice lost the end of its sound", tierNames[uiTier]);
+    PL_TEST_BOOL_MSG(uiEndedIn > 0 && uiLetGoAt > uiLastSound, "%s: the node was freed at frame %u, before its sound ended at %u", tierNames[uiTier], uiLetGoAt, uiLastSound);
+  }
 }
 
 PL_CREATE_SIMPLE_TEST(Ambisonics, FieldPoolGrowth)

@@ -18,7 +18,8 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioSoundFieldDecoder
   plUInt32 m_uiOrder = 1;
   plUInt32 m_uiOutputChannels = 2; ///< the engine's channel count
 
-  /// The order weights the decoder was designed with; encoders scale their spread against them.
+  /// The order weights the decoder was designed with, 0 for an order it does not decode; encoders scale their spread
+  /// against them.
   float m_fOrderWeights[plAudioAmbisonics::MaxOrder + 1] = {1.0f, 1.0f, 1.0f, 1.0f};
 
   /// Loudspeakers: [output][ambiX channel], m_uiOutputChannels x GetNumChannels(m_uiOrder).
@@ -87,6 +88,10 @@ struct plMaSoundFieldNode
   plUInt32 m_uiPublishedFrames = 0;
   std::atomic<plUInt32> m_uiCovarianceState = Accumulating;
   ///@}
+
+  /// Nodes whose output is attached to the field now (plAudioSoundFieldManager::AttachFeeder()), out of the
+  /// m_uiRefCount holders: an HRTF voice holds its field at every tier but feeds it only at Ambi.
+  std::atomic<plUInt32> m_uiFeeders = 0;
 };
 
 /// \brief Hands out one sound field per output bus to the ambisonic voices routed there.
@@ -135,15 +140,23 @@ public:
   /// it every tick; Acquire(), Release() and TakeStats() call it too.
   void CollectRungOut();
 
+  /// \brief Attaches output uiOutputBus of pNode to the field's input, counted as a feeder (FieldStats::m_uiFeeders).
+  static plResult AttachFeeder(ma_node* pNode, plUInt32 uiOutputBus, plMaSoundFieldNode* pField);
+
+  /// \brief Detaches output uiOutputBus of pNode, attached to pField by AttachFeeder().
+  static void DetachFeeder(ma_node* pNode, plUInt32 uiOutputBus, plMaSoundFieldNode* pField);
+
   struct FieldStats
   {
     const void* m_pBusInput = nullptr;
-    plUInt32 m_uiVoices = 0;
+    plUInt32 m_uiVoices = 0; ///< voices and beds holding the field (Acquire() less Release())
     bool m_bIdle = true;
 
     /// While profiling: the field's covariance (N x N, full) averaged over the frames since the previous published sum,
     /// empty until the device thread has published one
     plDynamicArray<float> m_Covariance;
+
+    plUInt32 m_uiFeeders = 0; ///< of those, the ones attached to it now: what the field hears
   };
 
   struct Stats

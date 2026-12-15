@@ -26,6 +26,8 @@ plAudioHrtfSpatializer::~plAudioHrtfSpatializer()
   if (plAudioSpatializer::GetActive() == this)
     plAudioSpatializer::SetActive(nullptr);
 
+  CollectDrainedNodes(true);
+
   for (auto& pSlot : m_Slots)
   {
     PL_ASSERT_DEV(!pSlot->m_bInUse, "An HRTF voice node still exists while its spatializer is destroyed.");
@@ -37,6 +39,8 @@ plAudioHrtfSpatializer::~plAudioHrtfSpatializer()
 plResult plAudioHrtfSpatializer::Prepare(const plAudioHrtfSet& set, plUInt32 uiSampleRate, plUInt32 uiChannels, plUInt32 uiIrLength, plUInt32 uiPoolSize, plUInt32 uiAmbiOrder)
 {
   PL_LOCK(m_Mutex);
+
+  CollectDrainedNodes(true);
 
   for (const auto& pSlot : m_Slots)
   {
@@ -88,6 +92,8 @@ ma_node* plAudioHrtfSpatializer::CreateVoiceNode(ma_engine* pEngine)
   if (!m_Set.IsValid() || ma_engine_get_channels(pEngine) != m_uiChannels)
     return nullptr; // miniaudio pans the voice
 
+  CollectDrainedNodes();
+
   Slot* pFree = nullptr;
   for (auto& pSlot : m_Slots)
   {
@@ -125,6 +131,7 @@ ma_node* plAudioHrtfSpatializer::CreateVoiceNode(ma_engine* pEngine)
   pFree->m_pBusInput = nullptr;
   pFree->m_pField = nullptr;
   pFree->m_bFieldConnected = false;
+  pFree->m_bDraining = false;
   pFree->m_fAudibility = 1.0f;
   pFree->m_fSpread = 0.0f;
   pFree->m_bAlwaysFull = false;
@@ -136,18 +143,62 @@ void plAudioHrtfSpatializer::DestroyVoiceNode(ma_node* pNode)
 {
   PL_LOCK(m_Mutex);
 
-  if (Slot* pSlot = FindSlot(pNode))
+  Slot* pSlot = FindSlot(pNode);
+  if (pSlot == nullptr || !pSlot->m_bInUse || pSlot->m_bDraining)
+    return;
+
+  FreeSlot(*pSlot);
+}
+
+void plAudioHrtfSpatializer::ReleaseVoiceNode(ma_node* pNode)
+{
+  PL_LOCK(m_Mutex);
+
+  Slot* pSlot = FindSlot(pNode);
+  if (pSlot == nullptr || !pSlot->m_bInUse || pSlot->m_bDraining)
+    return;
+
+  // The voice's sound is gone, but the node still holds its last block, its delays and its response tail; the bus has
+  // read the ears and the field may yet read output 1 later in this period. The node stays connected to both and plays
+  // that out with silence at its input (CollectDrainedNodes frees it after).
+  pSlot->m_bDraining = true;
+}
+
+void plAudioHrtfSpatializer::FreeSlot(Slot& ref_slot)
+{
+  ma_node_detach_output_bus(&ref_slot.m_Node.m_Base, 0);
+  ReleaseField(ref_slot);
+  plMiniAudioHrtf::DetachNode(&ref_slot.m_Node, &ref_slot.m_Callbacks);
+  ref_slot.m_bInUse = false;
+  ref_slot.m_bDraining = false;
+  ref_slot.m_pBusInput = nullptr;
+}
+
+void plAudioHrtfSpatializer::CollectDrainedNodes(bool bForce)
+{
+  PL_LOCK(m_Mutex);
+
+  for (auto& pSlot : m_Slots)
   {
-    ReleaseField(*pSlot);
-    plMiniAudioHrtf::DetachNode(&pSlot->m_Node, &pSlot->m_Callbacks);
-    pSlot->m_bInUse = false;
-    pSlot->m_pBusInput = nullptr;
+    if (!pSlot->m_bDraining)
+      continue;
+
+    // Done once the node has output only silence for a whole buffer: the device thread says so at the start of a buffer,
+    // after the bus and the field have read everything before it. Done as well once nothing reads the node any more (its
+    // bus or field was taken down by a mixer rebuild).
+    const plMaHrtfNode& node = pSlot->m_Node;
+    const bool bBusReads = node.m_Base.pOutputBuses[0].pInputNode != nullptr;
+    const bool bFieldReads = pSlot->m_bFieldConnected && pSlot->m_pField != nullptr && pSlot->m_pField->m_Base.pOutputBuses[0].pInputNode != nullptr;
+    if (bForce || node.m_bTailDone.load(std::memory_order_acquire) || (!bBusReads && !bFieldReads))
+      FreeSlot(*pSlot);
   }
 }
 
 void plAudioHrtfSpatializer::SetSoundFields(plAudioSoundFieldManager* pFields)
 {
   PL_LOCK(m_Mutex);
+
+  CollectDrainedNodes(true);
 
   for (const auto& pSlot : m_Slots)
   {
@@ -175,7 +226,7 @@ bool plAudioHrtfSpatializer::ConnectField(Slot& ref_slot)
   if (ref_slot.m_bFieldConnected)
     return true;
 
-  if (ref_slot.m_pField == nullptr || ma_node_attach_output_bus(&ref_slot.m_Node.m_Base, 1, &ref_slot.m_pField->m_Base, 0) != MA_SUCCESS)
+  if (plAudioSoundFieldManager::AttachFeeder(&ref_slot.m_Node.m_Base, 1, ref_slot.m_pField).Failed())
     return false;
 
   ref_slot.m_bFieldConnected = true;
@@ -187,7 +238,7 @@ void plAudioHrtfSpatializer::DisconnectField(Slot& ref_slot)
   if (!ref_slot.m_bFieldConnected)
     return;
 
-  ma_node_detach_output_bus(&ref_slot.m_Node.m_Base, 1);
+  plAudioSoundFieldManager::DetachFeeder(&ref_slot.m_Node.m_Base, 1, ref_slot.m_pField);
   ref_slot.m_bFieldConnected = false;
 }
 
@@ -208,8 +259,9 @@ plResult plAudioHrtfSpatializer::AttachVoiceNode(ma_node* pNode, const plAudioSp
   PL_LOCK(m_Mutex);
 
   Slot* pSlot = FindSlot(pNode);
-  if (pSlot == nullptr || !pSlot->m_bInUse || targets.m_pBusInput == nullptr)
+  if (pSlot == nullptr || !pSlot->m_bInUse || pSlot->m_bDraining || targets.m_pBusInput == nullptr)
     return PL_FAILURE;
+
 
   // a field that no longer goes to this bus (another bus, or the bus was rebuilt) is not this voice's any more
   if (pSlot->m_pField != nullptr && pSlot->m_pField->m_Base.pOutputBuses[0].pInputNode != targets.m_pBusInput)
@@ -243,7 +295,7 @@ void plAudioHrtfSpatializer::DetachVoiceNode(ma_node* pNode)
   PL_LOCK(m_Mutex);
 
   Slot* pSlot = FindSlot(pNode);
-  if (pSlot == nullptr || !pSlot->m_bInUse)
+  if (pSlot == nullptr || !pSlot->m_bInUse || pSlot->m_bDraining)
     return;
 
   ma_node_detach_output_bus(pNode, 0);
@@ -308,7 +360,7 @@ plUInt8 plAudioHrtfSpatializer::ChooseTier(const Slot& slot, plTime now) const
   plUInt32 uiRank = 0;
   for (const auto& pOther : m_Slots)
   {
-    if (pOther.Borrow() == &slot || !pOther->m_bInUse || now - pOther->m_LastUpdate > StaleTime || pOther->m_fSpread >= FullSpreadDegrees || pOther->m_bAlwaysFull)
+    if (pOther.Borrow() == &slot || !pOther->m_bInUse || pOther->m_bDraining || now - pOther->m_LastUpdate > StaleTime || pOther->m_fSpread >= FullSpreadDegrees || pOther->m_bAlwaysFull)
       continue;
 
     if (pOther->m_fAudibility > slot.m_fAudibility || (pOther->m_fAudibility == slot.m_fAudibility && pOther.Borrow() < &slot))
@@ -364,7 +416,7 @@ plInt32 plAudioHrtfSpatializer::GetVoiceTier(const ma_node* pNode) const
 {
   PL_LOCK(m_Mutex);
   const Slot* pSlot = FindSlot(pNode);
-  return pSlot != nullptr && pSlot->m_bInUse ? pSlot->m_Node.m_uiActiveTier.load(std::memory_order_relaxed) : -1;
+  return pSlot != nullptr && pSlot->m_bInUse && !pSlot->m_bDraining ? pSlot->m_Node.m_uiActiveTier.load(std::memory_order_relaxed) : -1;
 }
 
 plAudioHrtfSpatializer::Stats plAudioHrtfSpatializer::TakeStats()
@@ -375,7 +427,7 @@ plAudioHrtfSpatializer::Stats plAudioHrtfSpatializer::TakeStats()
   stats.m_uiPoolSize = m_Slots.GetCount();
   for (const auto& pSlot : m_Slots)
   {
-    if (pSlot->m_bInUse)
+    if (pSlot->m_bInUse && !pSlot->m_bDraining)
     {
       const plUInt32 uiTier = pSlot->m_Node.m_uiActiveTier.load(std::memory_order_relaxed);
       ++(uiTier >= plAudioHrtfTier::Ambi ? stats.m_uiAmbiVoices : stats.m_uiVoices[uiTier]);

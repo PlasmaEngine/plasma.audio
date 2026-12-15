@@ -1,6 +1,18 @@
 #include <PlasmaAudioTest/PlasmaAudioTestPCH.h>
 
+#include <PlasmaAudioPlugin/Spatial/AudioHrtfSpatializer.h>
 #include <PlasmaAudioTest/Harness/OfflineAudio.h>
+
+namespace
+{
+  /// As the audio update does after the voices: the HRTF nodes of ended voices that have played out give their slots back.
+  void CollectDrainedVoiceNodes()
+  {
+    plAudioSpatializer* pActive = plAudioSpatializer::GetActive();
+    if (pActive != nullptr && pActive->GetName() == "HRTF")
+      static_cast<plAudioHrtfSpatializer*>(pActive)->CollectDrainedNodes();
+  }
+} // namespace
 
 plOfflineAudioEngine::plOfflineAudioEngine(ma_uint32 uiChannels)
   : m_uiChannels(uiChannels)
@@ -74,6 +86,7 @@ void plOfflineAudioEngine::RenderBlocksStereo(plUInt32 uiBlocks, plPlasmaAudioEv
     if (pManager != nullptr)
     {
       pManager->Update(GetBlockDuration(), plVec3::MakeZero());
+      CollectDrainedVoiceNodes();
     }
   }
 }
@@ -94,6 +107,7 @@ void plOfflineAudioEngine::RenderBlocksAll(plUInt32 uiBlocks, plPlasmaAudioEvent
     if (pManager != nullptr)
     {
       pManager->Update(GetBlockDuration(), plVec3::MakeZero());
+      CollectDrainedVoiceNodes();
     }
   }
 }
@@ -107,6 +121,7 @@ void plOfflineAudioEngine::RenderBlocks(plUInt32 uiBlocks, plPlasmaAudioEventMan
     if (pManager != nullptr)
     {
       pManager->Update(GetBlockDuration(), plVec3::MakeZero());
+      CollectDrainedVoiceNodes();
     }
   }
 }

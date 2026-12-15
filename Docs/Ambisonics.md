@@ -50,16 +50,18 @@ profile's **Low tier** (`PlasmaAudio.HrtfLowTier`):
 | Ambisonic (desktop default) | The **Ambi** tier: encoded into the bus's sound field, decoded binaurally once per bus. Front, back and height can be heard. |
 | Lite (mobile default) | The interaural delay and a head shadow per voice: left and right only. |
 
-The Ambi tier needs order 2 or 3 and the measured head: at order 1, and while the parametric head stands in for a
-measured set that has not loaded, the low tier is Lite. Tier changes between Full and Ambi crossfade without a click,
-the same as between Full and Lite.
+The Ambi tier needs order 2 or 3 and the head the project chose. At order 1 the low tier is Lite, and so it is while
+the parametric head only stands in for a measured set that did not load. A parametric head chosen on purpose
+(`PlasmaAudio.HrtfHeadModel` 1) gets the Ambi tier, designed from its own responses (`Ambisonics/BinauralRates`). Tier
+changes between Full and Ambi crossfade without a click, the same as between Full and Lite.
 
 The binaural decoder is designed from the HRTF set in use when the output starts (MagLS: least squares on the low
 frequencies, magnitude only above the order's limit, then diffuse-field equalised). It is fitted to as many taps of
 each response as the Full tier convolves at the chosen quality, and is as loud as the Full tier over all directions
 (within 0.4 dB at Low and High, `Ambisonics/BinauralLevelByQuality`). It adds 32 frames of latency to every headphone tier (0.7 ms at 48 kHz), so the tiers stay in time
 with each other: a voice's sound reaches the near ear through the field within 0.1 ms of when Full delivers it
-(`Ambisonics/BinauralCues`). Above the order's limit (1.9 kHz at order 3) the field keeps the level difference between
+(`Ambisonics/BinauralCues`, at 48, 96 and 192 kHz). At 96 and 192 kHz the responses are resampled and the decoder's
+filters are sized for them (1024 taps at 192 kHz, `Ambisonics/BinauralRates`). Above the order's limit (1.9 kHz at order 3) the field keeps the level difference between
 the ears but not the time difference: there the far ear of a source to the side hears it as early as the near ear. The
 time difference below that limit, and the level difference, place the source; the test checks both against Full.
 
@@ -160,9 +162,14 @@ an idle field costs only the check for silence. Rendering takes nothing from the
 (`Ambisonics/SpeakerNoAllocation`): the pools of fields and voice nodes are prepared with the output. Starting a voice
 allocates its miniaudio node heaps, as for a panned voice.
 
+A headphone voice whose sound has ended keeps its HRTF node, still processed, until what the node holds has played
+out: its last block, the ears' delays, the response and any fade (about 17 ms at 48 kHz), so the end is not cut. The
+node is then given back by the next audio update (`Ambisonics/VoiceEndsBetweenReads`). The editor's platform estimate
+scales these figures with the profile's rate; above 96 kHz the binaural filters are twice as long.
+
 ## Checking it
 
-- **Audio Profiler > Sound fields:** the mode, the order and the cost, and a card per field with its voices and an
+- **Audio Profiler > Sound fields:** the mode, the order and the cost, and a card per field with the voices feeding it now and an
   energy map: the field's loudness over all directions, front in the middle, left to the left, 30 dB of range. A source
   shows as a bright spot where it is heard. The map is only computed while the profiler records.
 - **Audio Profiler > Voices:** the 3D column says **Ambi** for a voice in a sound field.
@@ -177,4 +184,7 @@ allocates its miniaudio node heaps, as for a panned voice.
 - The speaker decoder is AllRAD with max-rE weighting, mirrored to be exactly symmetric left to right. Layouts are
   miniaudio's channel maps: its 4-channel layout is FL, FR, FC, BC (not a square quad).
 - Changing the mode or the order re-initializes the output (with a fade) instead of crossfading two decoders.
-- The binaural decoder is designed from the measured set only; the parametric head uses Lite.
+- While the parametric head only stands in for a measured set that did not load, the low tier is Lite: the decoder is
+  designed when the set the project chose is there.
+- A spatializer of your own (`plAudioSpatializer`) built against an earlier version of the plugin must be rebuilt: the
+  interface gained `AttachVoiceNode`, `DetachVoiceNode`, `GetSoundFields` and `ReleaseVoiceNode`.

@@ -157,7 +157,7 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioSoundFieldSnapshotEntry
   static constexpr plUInt32 EnergyMapHeight = 16; ///< elevation cells, from above (row 0) to below
 
   plString m_sBus;          ///< the output bus the field decodes into; "Master" without a mixer
-  plUInt32 m_uiVoices = 0;  ///< voices and beds using the field (binaurally: every HRTF voice on its bus, at any tier)
+  plUInt32 m_uiVoices = 0;  ///< voices and beds feeding the field now (binaurally: the HRTF voices on its bus at the Ambi tier)
   bool m_bIdle = true;      ///< the field's input is silent and its decode skipped
 
   /// The field's energy per direction around the listener, linear, EnergyMapWidth x EnergyMapHeight row by row; empty
@@ -300,9 +300,9 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioProfilingSnapshot
   plUInt8 m_uiAmbisonicOrder = 0;        ///< order of the sound fields, 0 while none is prepared
   bool m_bBinauralFields = false;        ///< the fields decode binaurally (headphones, Ambi tier)
   plUInt32 m_uiSoundFieldPool = 0;       ///< fields prepared
-  plUInt32 m_uiAmbisonicVoices = 0;      ///< voices encoded into fields by the speaker spatializer
+  plUInt32 m_uiAmbisonicVoices = 0;      ///< voices encoded into fields: the speaker spatializer's and the HRTF voices at the Ambi tier
   float m_fSoundFieldMicroseconds = 0.0f; ///< decode time of all fields per 10 ms of audio, averaged since the last snapshot
-  float m_fAmbisonicEncodeMicroseconds = 0.0f; ///< encode time of the speaker spatializer's voices per 10 ms of audio
+  float m_fAmbisonicEncodeMicroseconds = 0.0f; ///< encode time of the speaker spatializer's voices per 10 ms of audio (the HRTF voices' is in m_fHrtfMicroseconds)
   plDynamicArray<plAudioSoundFieldSnapshotEntry> m_SoundFields;
   ///@}
 

@@ -34,6 +34,11 @@ namespace plAudioAmbisonicBinauralDesign
   /// convolves with (0: all of them). Fails for an invalid set or one with too few directions for the order.
   PL_PLASMAAUDIOPLUGIN_DLL plResult DesignMagLs(const plAudioHrtfSet& set, plUInt32 uiOrder, plUInt32 uiOutputChannels, plAudioSoundFieldDecoder& out_decoder, plUInt32 uiFilterLength = DefaultFilterLength, plUInt32 uiIrLength = 0);
 
+  /// \brief The filter length DesignMagLs() needs for the set's first uiIrLength taps (0: all of them), with the ears'
+  /// delays and the modelling delay: DefaultFilterLength, or the next power of two that holds them when the set's rate
+  /// makes its responses longer (a set resampled to 192 kHz at High quality).
+  PL_PLASMAAUDIOPLUGIN_DLL plUInt32 GetFilterLength(const plAudioHrtfSet& set, plUInt32 uiIrLength = 0);
+
   /// \brief The quadrature weights of the set's directions: a third of the solid angle of every face around each
   /// direction. They add up to 4 pi.
   PL_PLASMAAUDIOPLUGIN_DLL void ComputeDirectionWeights(const plAudioHrtfSet& set, plDynamicArray<double>& out_weights);

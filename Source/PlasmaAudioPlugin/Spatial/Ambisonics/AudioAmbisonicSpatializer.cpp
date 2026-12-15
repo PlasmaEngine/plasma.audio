@@ -198,7 +198,7 @@ void plAudioAmbisonicSpatializer::DestroyVoiceNode(ma_node* pNode)
 
   if (pSlot->m_pField != nullptr)
   {
-    ma_node_detach_output_bus(&pSlot->m_Node.m_Base, 0);
+    plAudioSoundFieldManager::DetachFeeder(&pSlot->m_Node.m_Base, 0, pSlot->m_pField);
     m_pFields->Release(pSlot->m_pField);
     pSlot->m_pField = nullptr;
   }
@@ -228,7 +228,7 @@ plResult plAudioAmbisonicSpatializer::AttachVoiceNode(ma_node* pNode, const plAu
     if (pSlot->m_pField->m_Base.pOutputBuses[0].pInputNode == targets.m_pBusInput)
       return PL_SUCCESS;
 
-    ma_node_detach_output_bus(pNode, 0);
+    plAudioSoundFieldManager::DetachFeeder(pNode, 0, pSlot->m_pField);
     m_pFields->Release(pSlot->m_pField);
     pSlot->m_pField = nullptr;
   }
@@ -237,7 +237,7 @@ plResult plAudioAmbisonicSpatializer::AttachVoiceNode(ma_node* pNode, const plAu
   if (pField == nullptr)
     return PL_FAILURE;
 
-  if (ma_node_attach_output_bus(pNode, 0, &pField->m_Base, 0) != MA_SUCCESS)
+  if (plAudioSoundFieldManager::AttachFeeder(pNode, 0, pField).Failed())
   {
     m_pFields->Release(pField);
     return PL_FAILURE;
@@ -255,7 +255,7 @@ void plAudioAmbisonicSpatializer::DetachVoiceNode(ma_node* pNode)
   if (pSlot == nullptr || pSlot->m_pField == nullptr)
     return;
 
-  ma_node_detach_output_bus(pNode, 0);
+  plAudioSoundFieldManager::DetachFeeder(pNode, 0, pSlot->m_pField);
   m_pFields->Release(pSlot->m_pField);
   pSlot->m_pField = nullptr;
 }

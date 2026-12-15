@@ -146,6 +146,20 @@ void plAudioAmbisonicBinauralDesign::ComputeDirectionWeights(const plAudioHrtfSe
   }
 }
 
+plUInt32 plAudioAmbisonicBinauralDesign::GetFilterLength(const plAudioHrtfSet& set, plUInt32 uiIrLength)
+{
+  const plUInt32 uiTaps = uiIrLength > 0 ? plMath::Min(uiIrLength, set.GetIrLength()) : set.GetIrLength();
+  const double fNeeded = static_cast<double>(uiTaps) + set.GetMaxDelay() + ModellingDelay + 2.0;
+
+  // the FFT is twice the filter length (see DesignMagLs)
+  plUInt32 uiLength = DefaultFilterLength;
+  while (2.0 * uiLength < fNeeded)
+  {
+    uiLength *= 2;
+  }
+  return uiLength;
+}
+
 plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, plUInt32 uiOrder, plUInt32 uiOutputChannels, plAudioSoundFieldDecoder& out_decoder, plUInt32 uiFilterLength, plUInt32 uiIrLength)
 {
   const plUInt32 uiTaps = uiIrLength > 0 ? plMath::Min(uiIrLength, set.GetIrLength()) : set.GetIrLength();
@@ -212,6 +226,9 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
   // cutoff it keeps only magnitudes, with a phase carried on from the bin below, so any delay left in the fitted
   // responses would be lost there. The shared delay goes back onto every bin after the fit, which keeps the whole band
   // at the Full tier's mean onset; the ears' differences from that mean stay in the fit, below the cutoff.
+  // The responses may also start after a lead-in of their own, the same for every direction and ear (a resampled set has
+  // the resampler's half width, 32 frames at 96 kHz). That is part of the shared delay too: the lead-in is the earliest
+  // frame at which any response reaches half its peak.
   double fSharedDelay = 0.0;
   {
     double fWeightSum = 0.0;
@@ -222,6 +239,29 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
     }
     fSharedDelay = fWeightSum > 0.0 ? fSharedDelay / fWeightSum : 0.0;
   }
+
+  plUInt32 uiLeadIn = uiTaps;
+  for (plUInt32 e = 0; e < 2; ++e)
+  {
+    for (plUInt32 j = 0; j < uiDirections; ++j)
+    {
+      const float* pIr = set.GetIr(j, e);
+      float fPeak = 0.0f;
+      for (plUInt32 t = 0; t < uiTaps; ++t)
+        fPeak = plMath::Max(fPeak, plMath::Abs(pIr[t]));
+
+      for (plUInt32 t = 0; t < uiLeadIn && fPeak > 0.0f; ++t)
+      {
+        if (plMath::Abs(pIr[t]) >= 0.5f * fPeak)
+        {
+          uiLeadIn = t;
+          break;
+        }
+      }
+    }
+  }
+  if (uiLeadIn == uiTaps)
+    uiLeadIn = 0;
 
   // the complete responses: minimum-phase response, then the ear's delay less the mean as a linear phase
   plDynamicArray<Complex> responses; // [ear][direction][bin]
@@ -240,7 +280,7 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
       }
       Fft(scratch.GetData(), uiFft, false);
 
-      const double fDelay = (e == 0 ? set.GetDelayLeft(j) : set.GetDelayRight(j)) - fSharedDelay;
+      const double fDelay = (e == 0 ? set.GetDelayLeft(j) : set.GetDelayRight(j)) - fSharedDelay - uiLeadIn;
       Complex* pOut = responses.GetData() + (e * uiDirections + j) * uiBins;
       for (plUInt32 k = 0; k < uiBins; ++k)
       {
@@ -329,7 +369,7 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
     const double fGain = fDecoded > 1e-30 ? plMath::Clamp(std::sqrt(fTarget / fDecoded), 0.5, 2.0) : 1.0;
 
     // with the shared delay back on as a linear phase, the same for every bin
-    const double fPhase = -2.0 * s_fPi * k * (fSharedDelay + ModellingDelay) / uiFft;
+    const double fPhase = -2.0 * s_fPi * k * (fSharedDelay + uiLeadIn + ModellingDelay) / uiFft;
     const Complex scale = std::polar(fGain, fPhase);
     for (plUInt32 e = 0; e < 2; ++e)
     {

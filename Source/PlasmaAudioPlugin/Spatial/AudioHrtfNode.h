@@ -53,6 +53,9 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfTier
 /// Level: the Full tier applies the set's loudness gain and Lite and Pan are equal power, and all are scaled by
 /// PanLawGain, so every tier is as loud as miniaudio's panning averaged over the sphere. A new voice starts at full level on its first frame: fades are the event's Fade In and Fade Out.
 ///
+/// End: the node processes continuously, so with only silence at its input (its voice's sound is gone) it still plays
+/// out what it holds; once that has rung out it says so (m_bTailDone). The spatializer frees an ended voice's node then.
+///
 /// Every buffer is allocated by plMiniAudioHrtf::PrepareNode(); processing does not allocate. The set must stay valid
 /// while the node is prepared.
 struct plMaHrtfNode
@@ -139,6 +142,12 @@ struct plMaHrtfNode
   plUInt32 m_uiAmbiChannels = 0;                 ///< fixed by PrepareNode: channels of output 1
   plUInt32 m_uiExtraLatency = 0;                 ///< fixed by PrepareNode: the binaural field's modelling delay, added to every other tier
   float m_fAmbiGains[plAudioAmbisonics::MaxChannels] = {}; ///< device thread: the voice's encoding, its spread as order weights
+
+  // The voice's end: once nothing feeds the node it plays out what it holds (its block, delays and response), then is
+  // silent. Last, like the Ambi members.
+  plUInt32 m_uiTailFrames = 0;           ///< fixed by PrepareNode: frames with no input for the block, delays, response and fades
+  plUInt32 m_uiSilentFrames = 0;         ///< device thread: frames since the last input that was not silence, 0xFFFFFFFF once rung out (below -120 dBFS)
+  std::atomic<bool> m_bTailDone = false; ///< written by the device thread: rung out, with only silence at the input since
 };
 
 namespace plMiniAudioHrtf
@@ -161,6 +170,7 @@ namespace plMiniAudioHrtf
 
   /// \brief Processes uiFrames of interleaved input (pNode->m_uiChannels each) into the output, and the Ambi tier's
   /// encoding into pFieldOutput (m_uiAmbiChannels each) when the node has one. The node's process callback calls this;
-  /// tests call it directly on a prepared node.
+  /// tests call it directly on a prepared node. A null pInput is silence. After silent input the node plays out its
+  /// tail (m_uiTailFrames); the buffer after the one that rang out sets m_bTailDone.
   PL_PLASMAAUDIOPLUGIN_DLL void ProcessNode(plMaHrtfNode* pNode, const float* pInput, float* pOutput, plUInt32 uiFrames, float* pFieldOutput = nullptr);
 } // namespace plMiniAudioHrtf

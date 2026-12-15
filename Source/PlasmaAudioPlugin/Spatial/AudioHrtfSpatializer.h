@@ -69,6 +69,16 @@ public:
   virtual plResult AttachVoiceNode(ma_node* pNode, const plAudioSpatialVoiceTargets& targets) override;
   virtual void DetachVoiceNode(ma_node* pNode) override;
 
+  /// \brief An ended voice's node drains: it stays on its bus and its field and plays out what it holds (its block, its
+  /// delays, its response; plMaHrtfNode::m_bTailDone), then CollectDrainedNodes frees it. The bus reads the ears and the
+  /// field reads output 1 later in the same period, so a node taken out at once could also lose its last field buffer.
+  virtual void ReleaseVoiceNode(ma_node* pNode) override;
+
+  /// \brief Frees the slots of ended voices whose nodes have played out, or that nothing reads any more; the audio update
+  /// calls it every tick, and CreateVoiceNode before it takes a slot. bForce frees every one: before the fields are shut
+  /// down or the set changes.
+  void CollectDrainedNodes(bool bForce = false);
+
   struct Stats
   {
     plUInt32 m_uiVoices[3] = {}; ///< nodes in use at Full, Lite and Pan (plAudioHrtfTier)
@@ -98,8 +108,9 @@ private:
     ma_allocation_callbacks m_Callbacks = {}; ///< the engine's, used to attach and detach the node
     ma_engine* m_pEngine = nullptr;           ///< whose clock times the tier changes
     ma_node* m_pBusInput = nullptr;           ///< where AttachVoiceNode sent output 0
-    plMaSoundFieldNode* m_pField = nullptr;   ///< the bus's field, held from AttachVoiceNode to DetachVoiceNode
+    plMaSoundFieldNode* m_pField = nullptr;   ///< the bus's field, held from AttachVoiceNode to DetachVoiceNode or the end of the drain
     bool m_bFieldConnected = false;           ///< output 1 feeds m_pField: while the voice is at Ambi or fading from it
+    bool m_bDraining = false;                 ///< the voice has ended; the node plays out its tail (ReleaseVoiceNode)
   };
 
   Slot* FindSlot(const ma_node* pNode) const;
@@ -108,6 +119,7 @@ private:
   bool ConnectField(Slot& ref_slot);
   void DisconnectField(Slot& ref_slot);
   void ReleaseField(Slot& ref_slot);
+  void FreeSlot(Slot& ref_slot);
 
   mutable plMutex m_Mutex;
   plAudioHrtfSet m_Set;

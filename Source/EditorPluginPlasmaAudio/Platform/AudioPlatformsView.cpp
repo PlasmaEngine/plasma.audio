@@ -504,15 +504,22 @@ void plEditorUiAudioPlatformsView::DrawSettings()
   plAudioEngineUi::Dropdown(m_Writer, plRectFloat(fControlX, GetRowY(s_uiRowAmbiOrder), 200.0f, ControlHeight), {}, s_szAmbiOrders[uiOrder - 1]);
   plAudioEngineUi::Dropdown(m_Writer, plRectFloat(fControlX + s_fHeadModelX, GetRowY(s_uiRowAmbiOrder), s_fHeadModelWidth, ControlHeight), {}, s_szLowTiers[plMath::Min<plUInt32>(m_Config.m_eHrtfLowTier.GetValue(), 1)]);
 
-  // the estimated cost of the sound fields in use: every pooled field decoded, plus the encode of the voices
+  // The estimated cost of the sound fields in use: every pooled field decoded, plus the encode of the voices. Measured
+  // at 48 kHz; the work per second grows with the rate, and above 96 kHz the binaural filters are twice as long. On
+  // speakers Panning uses no fields; Auto is counted as Ambisonics (it is on 4 or more speakers).
   label(s_uiRowAmbiCost, "Est. cost");
   {
     const bool bMobile = m_sPlatform.IsEqual_NoCase("Android");
     const float fChannelShare = static_cast<float>((uiOrder + 1) * (uiOrder + 1)) / 16.0f;
     const float fFields = static_cast<float>(plMath::Max<plUInt32>(m_Config.m_uiSoundFieldPoolSize, 1));
+    const plUInt32 uiRate = m_Config.m_uiSampleRate != 0 ? m_Config.m_uiSampleRate : 48000;
+    const float fRate = static_cast<float>(uiRate) / 48000.0f;
+    const float fBinauralFilters = uiRate > 96000 ? 2.0f : 1.0f;
+    const float fCpu = bMobile ? s_fMobileFactor : 1.0f;
+    const bool bSpeakerFields = m_Config.m_eSpatialMode != plAudioSpatialMode::Panning;
     const bool bBinaural = m_Config.m_eHrtfLowTier == plAudioHrtfLowTier::Ambi && uiOrder >= 2;
-    const float fSpeakers = (fFields * s_fFieldSpeakerMicroseconds + s_fAmbiAssumedVoices * s_fAmbiVoiceMicroseconds) * fChannelShare * (bMobile ? s_fMobileFactor : 1.0f);
-    const float fHeadphones = bBinaural ? (fFields * s_fFieldBinauralMicroseconds + s_fAmbiAssumedVoices * s_fAmbiBinauralVoiceMicroseconds) * fChannelShare * (bMobile ? s_fMobileFactor : 1.0f) : 0.0f;
+    const float fSpeakers = bSpeakerFields ? (fFields * s_fFieldSpeakerMicroseconds + s_fAmbiAssumedVoices * s_fAmbiVoiceMicroseconds) * fChannelShare * fRate * fCpu : 0.0f;
+    const float fHeadphones = bBinaural ? (fFields * s_fFieldBinauralMicroseconds * fBinauralFilters + s_fAmbiAssumedVoices * s_fAmbiBinauralVoiceMicroseconds) * fChannelShare * fRate * fCpu : 0.0f;
     const float fCost = plMath::Max(fSpeakers, fHeadphones);
     const float fShare = fCost / s_fHrtfBudgetMicroseconds;
     const plColorGammaUB color = fShare >= 0.9f ? Axis(0) : (fShare >= 0.6f ? Warning() : Accent());
@@ -526,7 +533,7 @@ void plEditorUiAudioPlatformsView::DrawSettings()
     m_Writer.Text(plRectFloat(bar.x + bar.width + 8.0f, GetRowY(s_uiRowAmbiCost), 152.0f, ControlHeight), sValue, color, FontSize - 2, plUiTextHAlign::Left, plUiTextVAlign::Center, true);
 
     plStringBuilder sNote;
-    sNote.SetFormat("{} sound fields and {} voices{}{}", plArgF(fFields, 0), plArgF(s_fAmbiAssumedVoices, 0), bBinaural ? ", binaural on headphones" : "", bMobile ? "; x3 for a mobile CPU" : "");
+    sNote.SetFormat("{} sound fields and {} voices at {} kHz{}{}{}", plArgF(fFields, 0), plArgF(s_fAmbiAssumedVoices, 0), uiRate / 1000, bSpeakerFields ? "" : ", none on speakers (Panning)", bBinaural ? ", binaural on headphones" : "", bMobile ? "; x3 for a mobile CPU" : "");
     m_Writer.Text(plRectFloat(fControlX, GetRowY(s_uiRowAmbiCost + 1) - 4.0f, fControl, 14.0f), sNote, Dim(), MinFontSize);
   }
 }

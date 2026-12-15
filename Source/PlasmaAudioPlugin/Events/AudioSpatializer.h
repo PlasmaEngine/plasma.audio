@@ -75,6 +75,12 @@ public:
   /// it has none, and the clips then decode themselves.
   virtual plAudioSoundFieldManager* GetSoundFields() const { return nullptr; }
 
+  /// \brief Gives back the node of a voice that has ended, after its sound (the node's input) is gone. The default
+  /// disconnects and destroys it (DetachVoiceNode, DestroyVoiceNode). A spatializer whose node holds a tail (latency, a
+  /// convolution) may leave it connected to play that out, and free it itself later. Last of the virtual functions, so
+  /// the others keep their places; a spatializer built against an earlier version must be rebuilt.
+  virtual void ReleaseVoiceNode(ma_node* pNode);
+
   /// \brief The spatializer new voices use; null (the default) uses miniaudio's panning.
   static void SetActive(plAudioSpatializer* pSpatializer);
   static plAudioSpatializer* GetActive();

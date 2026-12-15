@@ -204,6 +204,25 @@ plResult plAudioSoundFieldDecoder::MakeSpeakerDecoder(ma_engine* pEngine, plUInt
   out_decoder.m_uiOutputChannels = uiChannels;
   plAudioAmbisonics::GetOrderWeights(plAudioAmbisonicWeighting::MaxRe, matrix.m_uiOrder, out_decoder.m_fOrderWeights);
   out_decoder.m_Matrix = std::move(matrix.m_Matrix);
+
+  // An order the matrix does not decode (a mono output keeps W only) carries none of the output's energy, so the
+  // encoders' spread must not make up for taking it away.
+  const plUInt32 uiAmbiChannels = plAudioAmbisonics::GetNumChannels(out_decoder.m_uiOrder);
+  for (plUInt32 l = 1; l <= out_decoder.m_uiOrder; ++l)
+  {
+    bool bDecoded = false;
+    for (plUInt32 k = 0; k < uiChannels && !bDecoded; ++k)
+    {
+      for (plUInt32 c = l * l; c < (l + 1) * (l + 1) && !bDecoded; ++c)
+      {
+        bDecoded = out_decoder.m_Matrix[k * uiAmbiChannels + c] != 0.0f;
+      }
+    }
+
+    if (!bDecoded)
+      out_decoder.m_fOrderWeights[l] = 0.0f;
+  }
+
   return PL_SUCCESS;
 }
 
@@ -312,6 +331,7 @@ plResult plAudioSoundFieldManager::InitField(plMaSoundFieldNode& ref_field)
   plMemoryUtils::ZeroFill(ref_field.m_PublishedCovariance, plAudioAmbisonics::MaxChannels * plAudioAmbisonics::MaxChannels);
   ref_field.m_uiPublishedFrames = 0;
   ref_field.m_uiCovarianceState.store(plMaSoundFieldNode::Accumulating, std::memory_order_release);
+  ref_field.m_uiFeeders.store(0, std::memory_order_relaxed);
 
   if (ma_node_init_preallocated(ma_engine_get_node_graph(m_pEngine), &m_NodeConfig, ref_field.m_Heap.GetData(), &ref_field.m_Base) != MA_SUCCESS)
     return PL_FAILURE;
@@ -337,7 +357,30 @@ void plAudioSoundFieldManager::ShutdownLocked()
       pField->m_bInitialized = false;
     }
     pField->m_uiRefCount = 0;
+    pField->m_uiFeeders.store(0, std::memory_order_relaxed);
     pField->m_pBusInput = nullptr;
+  }
+}
+
+plResult plAudioSoundFieldManager::AttachFeeder(ma_node* pNode, plUInt32 uiOutputBus, plMaSoundFieldNode* pField)
+{
+  if (pNode == nullptr || pField == nullptr || ma_node_attach_output_bus(pNode, uiOutputBus, &pField->m_Base, 0) != MA_SUCCESS)
+    return PL_FAILURE;
+
+  pField->m_uiFeeders.fetch_add(1, std::memory_order_relaxed);
+  return PL_SUCCESS;
+}
+
+void plAudioSoundFieldManager::DetachFeeder(ma_node* pNode, plUInt32 uiOutputBus, plMaSoundFieldNode* pField)
+{
+  ma_node_detach_output_bus(pNode, uiOutputBus);
+
+  // a held field is never taken down, so attaches and detaches pair up; the count still never goes below 0 (Shutdown())
+  if (pField == nullptr)
+    return;
+  plUInt32 uiFeeders = pField->m_uiFeeders.load(std::memory_order_relaxed);
+  while (uiFeeders > 0 && !pField->m_uiFeeders.compare_exchange_weak(uiFeeders, uiFeeders - 1, std::memory_order_relaxed))
+  {
   }
 }
 
@@ -479,6 +522,7 @@ plAudioSoundFieldManager::Stats plAudioSoundFieldManager::TakeStats()
     FieldStats& field = stats.m_Fields.ExpandAndGetRef();
     field.m_pBusInput = pField->m_pBusInput;
     field.m_uiVoices = pField->m_uiRefCount;
+    field.m_uiFeeders = plMath::Min(pField->m_uiFeeders.load(std::memory_order_relaxed), pField->m_uiRefCount);
     field.m_bIdle = pField->m_bIdle.load(std::memory_order_relaxed);
 
     if (!m_bProfiling.load(std::memory_order_relaxed))

@@ -22,7 +22,7 @@ struct plMaSoundFieldNode;
 /// orientation crossfades from the previous one over the next processed period. Processing does not allocate.
 struct plMaAmbiBedNode
 {
-  static constexpr plUInt32 MaxOutputChannels = 16;
+  static constexpr plUInt32 MaxOutputChannels = 64; ///< engine channels the node decodes onto itself (22.2 has 24)
   static constexpr plUInt32 MatrixSize = plAudioAmbisonics::MaxChannels * plAudioAmbisonics::MaxChannels;
 
   ma_node_base m_Base; // must be first

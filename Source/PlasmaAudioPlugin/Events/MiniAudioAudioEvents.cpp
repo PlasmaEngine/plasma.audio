@@ -2272,8 +2272,8 @@ void plPlasmaAudioEventInstance::ReleaseVoiceChain(Voice& voice)
 
   if (voice.m_pSpatializerNode != nullptr)
   {
-    voice.m_pSpatializer->DetachVoiceNode(voice.m_pSpatializerNode);
-    voice.m_pSpatializer->DestroyVoiceNode(voice.m_pSpatializerNode);
+    // the sound is gone; the spatializer may let the node play out what it holds
+    voice.m_pSpatializer->ReleaseVoiceNode(voice.m_pSpatializerNode);
     voice.m_pSpatializerNode = nullptr;
     voice.m_pSpatializer = nullptr;
   }

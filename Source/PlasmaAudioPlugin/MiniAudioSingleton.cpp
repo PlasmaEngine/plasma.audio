@@ -591,6 +591,7 @@ void plMiniAudioSingleton::ApplyHeadphoneMode()
     return;
 
   // no voice exists here, so the fields are prepared again for this engine (or stay unused)
+  m_pHrtf->CollectDrainedNodes(true);
   m_pSoundFields->Shutdown();
 
   if (!m_bHeadphonesResolved)
@@ -629,13 +630,15 @@ void plMiniAudioSingleton::ApplyHeadphoneMode()
   m_uiPreparedHrtfKey[2] = uiIrLength;
   m_uiPreparedAmbiOrder = uiAmbiOrder;
 
-  // the binaural fields, designed from the set as the nodes use it (at the engine's rate, as many taps as Full)
+  // the binaural fields, designed from the set as the nodes use it (at the engine's rate, as many taps as Full), with
+  // filters long enough for those taps at that rate
   m_pHrtf->SetSoundFields(nullptr);
   if (uiAmbiOrder > 0)
   {
     plAudioSoundFieldDecoder decoder;
     const plUInt32 uiPool = static_cast<plUInt32>(plMath::Clamp<int>(cvar_PlasmaAudioSoundFieldPool, 1, 32));
-    if (plAudioAmbisonicBinauralDesign::DesignMagLs(m_pHrtf->GetSet(), uiAmbiOrder, uiChannels, decoder, plAudioAmbisonicBinauralDesign::DefaultFilterLength, m_pHrtf->GetIrLength()).Succeeded() &&
+    const plUInt32 uiFilterLength = plAudioAmbisonicBinauralDesign::GetFilterLength(m_pHrtf->GetSet(), m_pHrtf->GetIrLength());
+    if (plAudioAmbisonicBinauralDesign::DesignMagLs(m_pHrtf->GetSet(), uiAmbiOrder, uiChannels, decoder, uiFilterLength, m_pHrtf->GetIrLength()).Succeeded() &&
         m_pSoundFields->Prepare(&m_pData->m_Engine, std::move(decoder), uiPool).Succeeded())
     {
       m_pHrtf->SetSoundFields(m_pSoundFields.Borrow());
@@ -1084,6 +1087,8 @@ void plMiniAudioSingleton::UninitEngine()
   // the sound fields are nodes of this engine's graph; until the next engine applies its mode again (which can take
   // several retries after a failed recovery), nothing is rendered into fields
   m_bAmbisonicsActive.store(false, std::memory_order_release);
+  if (m_pHrtf != nullptr)
+    m_pHrtf->CollectDrainedNodes(true); // HRTF nodes still feeding a field let go of it before the fields go
   if (m_pSoundFields != nullptr)
     m_pSoundFields->Shutdown();
 
@@ -1283,6 +1288,8 @@ void plMiniAudioSingleton::UpdateSound(plTime delta)
   PL_LOCK(m_pData->m_Mutex);
 
   // fields released while they rang out leave the graph once idle, whether or not a voice or the profiler asks next
+  if (m_pHrtf != nullptr)
+    m_pHrtf->CollectDrainedNodes();
   if (m_pSoundFields != nullptr)
     m_pSoundFields->CollectRungOut();
 

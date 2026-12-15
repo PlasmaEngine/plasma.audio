@@ -269,7 +269,7 @@ plResult plAudioAmbisonicBed::Attach(plMaAmbiBedNode* pNode, ma_node* pBusInput)
   if (pField == nullptr)
     return PL_FAILURE;
 
-  if (ma_node_attach_output_bus(&pNode->m_Base, 0, &pField->m_Base, 0) != MA_SUCCESS)
+  if (plAudioSoundFieldManager::AttachFeeder(&pNode->m_Base, 0, pField).Failed())
   {
     pNode->m_pFields->Release(pField);
     return PL_FAILURE;
@@ -284,10 +284,13 @@ void plAudioAmbisonicBed::Detach(plMaAmbiBedNode* pNode)
   if (pNode == nullptr || !pNode->m_bInitialized)
     return;
 
-  ma_node_detach_output_bus(&pNode->m_Base, 0);
-
-  if (pNode->m_pField != nullptr)
+  if (pNode->m_pField == nullptr)
   {
+    ma_node_detach_output_bus(&pNode->m_Base, 0);
+  }
+  else
+  {
+    plAudioSoundFieldManager::DetachFeeder(&pNode->m_Base, 0, pNode->m_pField);
     pNode->m_pFields->Release(pNode->m_pField);
     pNode->m_pField = nullptr;
   }

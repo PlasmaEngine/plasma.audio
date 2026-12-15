@@ -35,4 +35,10 @@ void plAudioSpatializer::DetachVoiceNode(ma_node* pNode)
   }
 }
 
+void plAudioSpatializer::ReleaseVoiceNode(ma_node* pNode)
+{
+  DetachVoiceNode(pNode);
+  DestroyVoiceNode(pNode);
+}
+
 PL_STATICLINK_FILE(PlasmaAudioPlugin, PlasmaAudioPlugin_Events_AudioSpatializer);
