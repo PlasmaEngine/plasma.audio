@@ -61,7 +61,7 @@ each response as the Full tier convolves at the chosen quality, and is as loud a
 (within 0.4 dB at Low and High, `Ambisonics/BinauralLevelByQuality`). It adds 32 frames of latency to every headphone tier (0.7 ms at 48 kHz), so the tiers stay in time
 with each other: a voice's sound reaches the near ear through the field within 0.1 ms of when Full delivers it
 (`Ambisonics/BinauralCues`, at 48, 96 and 192 kHz). At 96 and 192 kHz the responses are resampled and the decoder's
-filters are sized for them (1024 taps at 192 kHz, `Ambisonics/BinauralRates`). Above the order's limit (1.9 kHz at order 3) the field keeps the level difference between
+filters are sized for them: 512 taps at 48 kHz, 1024 at 96 kHz and 2048 at 192 kHz, so a response and its delays fit before the filter's fade-out (`Ambisonics/BinauralRates`; a set with long delays gets longer filters the same way, `Ambisonics/MagLsDelayedSet`). Above the order's limit (1.9 kHz at order 3) the field keeps the level difference between
 the ears but not the time difference: there the far ear of a source to the side hears it as early as the near ear. The
 time difference below that limit, and the level difference, place the source; the test checks both against Full.
 
@@ -92,9 +92,9 @@ Panning mode it runs while an ambisonic clip decodes itself (see below), since s
 | FuMa | Furse-Malham (W X Y Z ...) | Older B-format recordings, orders 1 to 3. Converted to ambiX at import. |
 | N3D | ACN, N3D | Converted to ambiX at import. |
 
-A file of 4, 9 or 16 channels whose name says so (`ambix`, `ambisonic`, `bformat`, `b-format`, `foa`, `hoa`, `fuma`)
-is detected when it is imported: the box is ticked, and the format is FuMa when the name says `fuma`, N3D when it says
-`n3d`, else ambiX. Other channel counts are
+A file of 4, 9 or 16 channels whose name says so (`ambix`, `ambisonic`, `bformat`, `b-format` or `fuma` anywhere, `foa`
+or `hoa` as a tag that may carry the order, as in `forest_hoa3` but not `foam`) is detected when it is imported: the box is ticked, and the format is FuMa when the name says `fuma`, N3D when it says
+`n3d` as a word of its own (`room_ambix_sn3d` stays ambiX), else ambiX. Other channel counts are
 refused for an ambisonic clip, and **Force Mono** is ignored.
 
 Codecs: PCM, IMA ADPCM and Opus. An ambisonic Opus clip codes each channel as its own stream with at least 32 kbit/s per
@@ -114,7 +114,9 @@ In Ambisonics mode (and in the Ambi tier) the bed is added to its bus's sound fi
 without the Ambi tier, it decodes itself for the output layout (AllRAD for speakers; on headphones a stereo decode, so
 the bed keeps left and right but not front, back and height).
 
-Beds do not take occlusion, the event's filters or environment sends: they are already the room.
+Beds take no occlusion or acoustic filters and no environment sends: they are already the room. Their volume still
+follows the event's entity as a voice's does: the distance curve, the cone, and, without a computed acoustic path, the
+legacy occlusion and obstruction amounts. A computed acoustic path does not change a bed.
 
 ## Setting it up per platform
 
@@ -163,9 +165,12 @@ an idle field costs only the check for silence. Rendering takes nothing from the
 allocates its miniaudio node heaps, as for a panned voice.
 
 A headphone voice whose sound has ended keeps its HRTF node, still processed, until what the node holds has played
-out: its last block, the ears' delays, the response and any fade (about 17 ms at 48 kHz), so the end is not cut. The
+out: its last block, the ears' delays, the response and any fade (about 17 ms at 48 kHz), so the end is not cut. A
+spread voice waits as well for its decorrelators' echoes to fall below -120 dBFS (about 0.3 s after a fully spread
+impulse, `Hrtf/SpreadTailDrain`). The
 node is then given back by the next audio update (`Ambisonics/VoiceEndsBetweenReads`). The editor's platform estimate
-scales these figures with the profile's rate; above 96 kHz the binaural filters are twice as long.
+scales these figures with the profile's rate, and the binaural fields' by their filter length as well (twice at
+96 kHz, four times at 192 kHz).
 
 ## Checking it
 

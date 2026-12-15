@@ -103,6 +103,13 @@ namespace plAudioAmbisonics
   /// \brief Converts interleaved frames in place from eFormat to ambiX.
   PL_PLASMAAUDIOPLUGIN_DLL plResult ConvertToAmbiX(plAudioAmbisonicFormat::Enum eFormat, plUInt32 uiOrder, float* pInterleaved, plUInt64 uiFrames);
 
+  /// \brief Whether a sound file is an ambisonic sound field, as an import guesses it from its name: 4, 9 or 16 channels
+  /// and a name containing "ambix", "ambisonic", "bformat", "b-format" or "fuma", or the tag "foa" or "hoa" at the start
+  /// of a word and not followed by a letter ("hoa3" is one, "foam" and "whoa" are not). The convention is FuMa for a
+  /// "fuma" in the name, N3D for a word "n3d" on its own (between separators or the name's ends, so "sn3d" is not one),
+  /// else ambiX.
+  PL_PLASMAAUDIOPLUGIN_DLL bool GuessFormatFromFileName(plStringView sFileName, plUInt32 uiChannels, plAudioAmbisonicFormat::Enum& out_format);
+
   /// \brief The weight of each order 0 to uiOrder (uiOrder + 1 values).
   PL_PLASMAAUDIOPLUGIN_DLL void GetOrderWeights(plAudioAmbisonicWeighting::Enum eWeighting, plUInt32 uiOrder, float* out_pWeights);
 

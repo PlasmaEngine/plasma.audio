@@ -151,9 +151,9 @@ plUInt32 plAudioAmbisonicBinauralDesign::GetFilterLength(const plAudioHrtfSet& s
   const plUInt32 uiTaps = uiIrLength > 0 ? plMath::Min(uiIrLength, set.GetIrLength()) : set.GetIrLength();
   const double fNeeded = static_cast<double>(uiTaps) + set.GetMaxDelay() + ModellingDelay + 2.0;
 
-  // the FFT is twice the filter length (see DesignMagLs)
+  // the response, delayed, has to fit the stored filter before its fade-out (see DesignMagLs)
   plUInt32 uiLength = DefaultFilterLength;
-  while (2.0 * uiLength < fNeeded)
+  while (GetUsableLength(uiLength) < fNeeded)
   {
     uiLength *= 2;
   }
@@ -175,8 +175,9 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
   const plUInt32 uiFft = 2 * uiFilterLength;
   const plUInt32 uiBins = uiFft / 2 + 1;
   const double fRate = static_cast<double>(set.GetSampleRate());
-  // only the fitted taps have to fit, with the ears' delays and the modelling delay, in the FFT
-  if (uiTaps + set.GetMaxDelay() + ModellingDelay + 2 > uiFft)
+  // The fitted taps, after the ears' delays and the modelling delay, have to fit the stored filter before its fade-out
+  // (the FFT is twice as long, so they fit it too). Only the fitted taps: a set may be longer than the Full tier uses.
+  if (uiTaps + set.GetMaxDelay() + ModellingDelay + 2 > GetUsableLength(uiFilterLength))
     return PL_FAILURE;
 
   plDynamicArray<double> weights;
@@ -390,7 +391,7 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
   plAudioAmbisonics::GetOrderWeights(plAudioAmbisonicWeighting::Basic, uiOrder, out_decoder.m_fOrderWeights);
 
   const double fLevel = static_cast<double>(set.GetLoudnessGain()) * plMaHrtfNode::PanLawGain / uiFft;
-  const plUInt32 uiFade = uiFilterLength / 8;
+  const plUInt32 uiFade = uiFilterLength - GetUsableLength(uiFilterLength);
 
   for (plUInt32 n = 0; n < uiChannels; ++n)
   {

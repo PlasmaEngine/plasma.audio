@@ -229,6 +229,44 @@ namespace plAmbiClipTestDetail
 
 using namespace plAmbiClipTestDetail;
 
+PL_CREATE_SIMPLE_TEST(Ambisonics, FormatFromFileName)
+{
+  // What the import guesses from a file's name. "sn3d" is ambiX's own scaling and must not be read as N3D, which would
+  // turn orders 1 to 3 down by about 4.8, 7.0 and 8.5 dB. The short tags "foa" and "hoa" count only as tags: a 4-channel
+  // "foam" sound is not a sound field.
+  struct Case
+  {
+    const char* m_szName;
+    plUInt32 m_uiChannels;
+    bool m_bAmbisonic;
+    plAudioAmbisonicFormat::Enum m_Format;
+  };
+  const Case cases[] = {
+    {"room_ambix_sn3d", 16, true, plAudioAmbisonicFormat::AmbiX},
+    {"Room_AmbiX_SN3D", 4, true, plAudioAmbisonicFormat::AmbiX},
+    {"room_ambix_n3d", 16, true, plAudioAmbisonicFormat::N3D},
+    {"forest-hoa-N3D", 9, true, plAudioAmbisonicFormat::N3D},
+    {"n3d_ambisonic", 4, true, plAudioAmbisonicFormat::N3D},
+    {"hoa_n3d2", 9, true, plAudioAmbisonicFormat::AmbiX},
+    {"forest_fuma", 4, true, plAudioAmbisonicFormat::FuMa},
+    {"forest_bformat", 4, true, plAudioAmbisonicFormat::AmbiX},
+    {"room_ambix", 6, false, plAudioAmbisonicFormat::AmbiX},
+    {"dialogue_n3d", 4, false, plAudioAmbisonicFormat::AmbiX},
+    {"forest_hoa3", 16, true, plAudioAmbisonicFormat::AmbiX},
+    {"FOA-wind", 4, true, plAudioAmbisonicFormat::AmbiX},
+    {"foam_hit", 4, false, plAudioAmbisonicFormat::AmbiX},
+    {"whoa_vo", 4, false, plAudioAmbisonicFormat::AmbiX},
+  };
+
+  for (const Case& c : cases)
+  {
+    plAudioAmbisonicFormat::Enum format = plAudioAmbisonicFormat::FuMa;
+    const bool bAmbisonic = plAudioAmbisonics::GuessFormatFromFileName(c.m_szName, c.m_uiChannels, format);
+    PL_TEST_BOOL_MSG(bAmbisonic == c.m_bAmbisonic, "'%s', %u channels: ambisonic %d", c.m_szName, c.m_uiChannels, bAmbisonic ? 1 : 0);
+    PL_TEST_INT_MSG(format, c.m_Format, "'%s'", c.m_szName);
+  }
+}
+
 PL_CREATE_SIMPLE_TEST(Ambisonics, FuMaImport)
 {
   plDynamicArray<float> mono;

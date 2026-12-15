@@ -29,14 +29,19 @@ namespace plAudioAmbisonicBinauralDesign
   /// The head radius f_c is computed from, in metres.
   constexpr double HeadRadius = 0.0875;
 
+  /// \brief The taps of a filter of uiFilterLength before its fade-out (the last eighth fades to 0).
+  constexpr plUInt32 GetUsableLength(plUInt32 uiFilterLength) { return uiFilterLength - uiFilterLength / 8; }
+
   /// \brief A decoder of uiOrder for the set (at the set's sample rate) with filters of uiFilterLength taps (a power of
   /// two, at least 128). The fit and its level use the first uiIrLength taps of each response, the ones the Full tier
-  /// convolves with (0: all of them). Fails for an invalid set or one with too few directions for the order.
+  /// convolves with (0: all of them). Fails for an invalid set or one with too few directions for the order, and when
+  /// those taps, after the largest ear delay and the modelling delay, do not fit the filter before its fade-out
+  /// (GetFilterLength() gives a length that does).
   PL_PLASMAAUDIOPLUGIN_DLL plResult DesignMagLs(const plAudioHrtfSet& set, plUInt32 uiOrder, plUInt32 uiOutputChannels, plAudioSoundFieldDecoder& out_decoder, plUInt32 uiFilterLength = DefaultFilterLength, plUInt32 uiIrLength = 0);
 
   /// \brief The filter length DesignMagLs() needs for the set's first uiIrLength taps (0: all of them), with the ears'
-  /// delays and the modelling delay: DefaultFilterLength, or the next power of two that holds them when the set's rate
-  /// makes its responses longer (a set resampled to 192 kHz at High quality).
+  /// delays and the modelling delay: DefaultFilterLength, or the next power of two that holds them before its fade-out
+  /// when the responses are longer or later (a set resampled to 96 or 192 kHz at High quality, or one with long delays).
   PL_PLASMAAUDIOPLUGIN_DLL plUInt32 GetFilterLength(const plAudioHrtfSet& set, plUInt32 uiIrLength = 0);
 
   /// \brief The quadrature weights of the set's directions: a third of the solid angle of every face around each

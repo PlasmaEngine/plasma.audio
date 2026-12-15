@@ -166,9 +166,9 @@ struct plAudioClipAssetUtils
   /// \brief What the built clip takes in memory when loaded in the language sLanguage ("" = default).
   static plAudioClipMemoryEstimate EstimateMemory(const plAudioClipHeader& header, plStringView sLanguage);
 
-  /// \brief Whether a sound file is an ambisonic sound field, as an import guesses it: 4, 9 or 16 channels and a name
-  /// that says so ("ambix", "ambisonic", "foa", "hoa", "bformat"; "fuma" also picks the FuMa convention). The clip's
-  /// Ambisonic setting can always be changed afterwards.
+  /// \brief Whether a sound file is an ambisonic sound field, from its file name and channel count, and in which
+  /// convention (plAudioAmbisonics::GuessFormatFromFileName). The clip's Ambisonic settings can always be changed
+  /// afterwards.
   static bool DetectAmbisonic(plStringView sAbsolutePath, plUInt32 uiChannels, plAudioAmbisonicFormat::Enum& out_format);
 
   /// \brief Sets the Ambisonic properties of a newly imported clip document when DetectAmbisonic finds a sound field.

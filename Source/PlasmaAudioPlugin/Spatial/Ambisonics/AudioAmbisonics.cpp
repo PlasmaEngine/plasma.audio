@@ -230,6 +230,58 @@ plResult plAudioAmbisonics::ConvertToAmbiX(plAudioAmbisonicFormat::Enum eFormat,
   return PL_SUCCESS;
 }
 
+bool plAudioAmbisonics::GuessFormatFromFileName(plStringView sFileName, plUInt32 uiChannels, plAudioAmbisonicFormat::Enum& out_format)
+{
+  out_format = plAudioAmbisonicFormat::AmbiX;
+
+  if (GetOrderForChannelCount(uiChannels) < 1)
+    return false;
+
+  plStringBuilder sName = sFileName;
+  sName.ToLower();
+
+  // a short tag counts only at the start of a word: not inside "foam", "whoa" or "sn3d"
+  auto IsLetter = [](char c) { return c >= 'a' && c <= 'z'; };
+  auto IsDigit = [](char c) { return c >= '0' && c <= '9'; };
+  const char* szName = sName.GetData();
+  const plUInt32 uiLength = sName.GetElementCount();
+  auto HasTag = [&](const char* szTag, bool bDigitsMayFollow)
+  {
+    const plUInt32 uiTag = plStringUtils::GetStringElementCount(szTag);
+    for (const char* szAt = sName.FindSubString(szTag); szAt != nullptr; szAt = sName.FindSubString(szTag, szAt + 1))
+    {
+      const plUInt32 uiStart = static_cast<plUInt32>(szAt - szName);
+      const bool bStartsWord = uiStart == 0 || (!IsLetter(szName[uiStart - 1]) && !IsDigit(szName[uiStart - 1]));
+      const char cNext = uiStart + uiTag < uiLength ? szName[uiStart + uiTag] : '\0';
+      const bool bEndsWord = !IsLetter(cNext) && (bDigitsMayFollow || !IsDigit(cNext));
+      if (bStartsWord && bEndsWord)
+        return true;
+    }
+    return false;
+  };
+
+  // the long hints anywhere; "foa" and "hoa" as tags, which may carry the order ("hoa3")
+  const char* szHints[] = {"ambix", "ambisonic", "fuma", "bformat", "b-format"};
+  bool bHinted = HasTag("foa", true) || HasTag("hoa", true);
+  for (const char* szHint : szHints)
+  {
+    bHinted = bHinted || sName.FindSubString(szHint) != nullptr;
+  }
+
+  if (!bHinted)
+    return false;
+
+  // "n3d" as a word of its own, not part of "sn3d" or "n3d2"
+  const bool bN3d = HasTag("n3d", false);
+
+  if (sName.FindSubString("fuma") != nullptr)
+    out_format = plAudioAmbisonicFormat::FuMa;
+  else if (bN3d)
+    out_format = plAudioAmbisonicFormat::N3D;
+
+  return true;
+}
+
 void plAudioAmbisonics::GetOrderWeights(plAudioAmbisonicWeighting::Enum eWeighting, plUInt32 uiOrder, float* out_pWeights)
 {
   uiOrder = plMath::Min(uiOrder, MaxOrder);

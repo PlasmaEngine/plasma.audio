@@ -505,7 +505,8 @@ void plEditorUiAudioPlatformsView::DrawSettings()
   plAudioEngineUi::Dropdown(m_Writer, plRectFloat(fControlX + s_fHeadModelX, GetRowY(s_uiRowAmbiOrder), s_fHeadModelWidth, ControlHeight), {}, s_szLowTiers[plMath::Min<plUInt32>(m_Config.m_eHrtfLowTier.GetValue(), 1)]);
 
   // The estimated cost of the sound fields in use: every pooled field decoded, plus the encode of the voices. Measured
-  // at 48 kHz; the work per second grows with the rate, and above 96 kHz the binaural filters are twice as long. On
+  // at 48 kHz; the work per second grows with the rate, and the binaural filters grow with it too (512 taps up to
+  // 48 kHz, 1024 up to 96 kHz, 2048 above), so their convolution is counted per tap. On
   // speakers Panning uses no fields; Auto is counted as Ambisonics (it is on 4 or more speakers).
   label(s_uiRowAmbiCost, "Est. cost");
   {
@@ -514,7 +515,7 @@ void plEditorUiAudioPlatformsView::DrawSettings()
     const float fFields = static_cast<float>(plMath::Max<plUInt32>(m_Config.m_uiSoundFieldPoolSize, 1));
     const plUInt32 uiRate = m_Config.m_uiSampleRate != 0 ? m_Config.m_uiSampleRate : 48000;
     const float fRate = static_cast<float>(uiRate) / 48000.0f;
-    const float fBinauralFilters = uiRate > 96000 ? 2.0f : 1.0f;
+    const float fBinauralFilters = uiRate > 96000 ? 4.0f : (uiRate > 48000 ? 2.0f : 1.0f);
     const float fCpu = bMobile ? s_fMobileFactor : 1.0f;
     const bool bSpeakerFields = m_Config.m_eSpatialMode != plAudioSpatialMode::Panning;
     const bool bBinaural = m_Config.m_eHrtfLowTier == plAudioHrtfLowTier::Ambi && uiOrder >= 2;

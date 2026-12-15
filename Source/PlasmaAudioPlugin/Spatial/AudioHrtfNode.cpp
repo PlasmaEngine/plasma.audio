@@ -631,19 +631,36 @@ void plMiniAudioHrtf::ProcessNode(plMaHrtfNode* pNode, const float* pInput, floa
   if (uiFrames > 0)
     pNode->m_bFieldOutputInUse.store(bFieldInUse, std::memory_order_relaxed);
 
-  // With silent input past the block, delays, response and fades, the node has rung out once a whole buffer is below
-  // -120 dBFS: what is left is the spread's all-pass decay. The next buffer says so (m_bTailDone).
+  // With silent input past the block, delays, response and fades, only the spread's all-pass decorrelators can still
+  // hold sound. Their output comes in echoes with silence between them, so a quiet buffer alone says nothing: the node
+  // has rung out once a whole buffer is below -120 dBFS and so is everything the decorrelators hold (when the spread
+  // runs them). The next buffer says so (m_bTailDone).
   if (bSilentInput && pNode->m_uiSilentFrames != Quiet)
   {
     pNode->m_uiSilentFrames = plMath::Min(pNode->m_uiSilentFrames + uiFrames, Quiet - 1);
     if (pNode->m_uiSilentFrames >= pNode->m_uiTailFrames)
     {
+      constexpr float fQuiet = 1e-6f;
       float fPeak = 0.0f;
       for (plUInt32 i = 0; i < uiFrames * pNode->m_uiChannels; ++i)
         fPeak = plMath::Max(fPeak, plMath::Abs(pOutput[i]));
       for (plUInt32 i = 0; pFieldOutput != nullptr && i < uiFrames * pNode->m_uiAmbiChannels; ++i)
         fPeak = plMath::Max(fPeak, plMath::Abs(pFieldOutput[i]));
-      if (fPeak < 1e-6f)
+
+      if (fPeak < fQuiet && pNode->m_fSpreadMix > 0.0f)
+      {
+        for (const auto& ear : pNode->m_Decorrelator)
+        {
+          for (const auto& ap : ear)
+          {
+            const float* pBuffer = ap.m_Buffer.GetData();
+            for (plUInt32 i = 0; i < ap.m_Buffer.GetCount() && fPeak < fQuiet; ++i)
+              fPeak = plMath::Max(fPeak, plMath::Abs(pBuffer[i]));
+          }
+        }
+      }
+
+      if (fPeak < fQuiet)
         pNode->m_uiSilentFrames = Quiet;
     }
   }

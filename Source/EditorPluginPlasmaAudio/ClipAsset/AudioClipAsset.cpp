@@ -409,30 +409,7 @@ plStatus plAudioClipAssetUtils::FindOrCreateClip(plStringView sSourceFile, plStr
 
 bool plAudioClipAssetUtils::DetectAmbisonic(plStringView sAbsolutePath, plUInt32 uiChannels, plAudioAmbisonicFormat::Enum& out_format)
 {
-  out_format = plAudioAmbisonicFormat::AmbiX;
-
-  if (plAudioAmbisonics::GetOrderForChannelCount(uiChannels) < 1)
-    return false;
-
-  plStringBuilder sName = plPathUtils::GetFileName(sAbsolutePath);
-  sName.ToLower();
-
-  const char* szHints[] = {"ambix", "ambisonic", "fuma", "bformat", "b-format", "foa", "hoa"};
-  bool bHinted = false;
-  for (const char* szHint : szHints)
-  {
-    bHinted = bHinted || sName.FindSubString(szHint) != nullptr;
-  }
-
-  if (!bHinted)
-    return false;
-
-  if (sName.FindSubString("fuma") != nullptr)
-    out_format = plAudioAmbisonicFormat::FuMa;
-  else if (sName.FindSubString("n3d") != nullptr)
-    out_format = plAudioAmbisonicFormat::N3D;
-
-  return true;
+  return plAudioAmbisonics::GuessFormatFromFileName(plPathUtils::GetFileName(sAbsolutePath), uiChannels, out_format);
 }
 
 void plAudioClipAssetUtils::ApplyDetectedAmbisonic(plDocument* pDocument, plStringView sAbsolutePath)

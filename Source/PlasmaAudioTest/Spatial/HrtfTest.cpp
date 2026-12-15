@@ -1604,3 +1604,65 @@ PL_CREATE_SIMPLE_TEST(Hrtf, Cost)
   // the plan's budget on desktop: High with 32 voices within 1.5 ms per 10 ms period
   PL_TEST_BOOL(fHigh32 > 0.0 && fHigh32 <= 1500.0);
 }
+
+PL_CREATE_SIMPLE_TEST(Hrtf, SpreadTailDrain)
+{
+  // A fully spread impulse, then silent input read in short, uneven buffers (32, 17 and 61 frames), as a device with a
+  // small period would. The spread's all-pass decorrelators answer in echoes with silence between them, so the node may
+  // say it has rung out (m_bTailDone, after which an ended voice's node is freed) only when nothing it still holds can
+  // be heard: everything it outputs after that, kept running here, must stay below -120 dBFS, the level it calls quiet
+  // (checking only its output lets an echo at about -100 dBFS through after the node is freed). Without spread it must
+  // say so soon after its block, delays, response and fades.
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+
+  const plUInt32 reads[] = {32, 17, 61};
+  const float spreads[] = {1.0f, 0.0f};
+  for (float fSpread : spreads)
+  {
+    NodeRig rig;
+    if (!PL_TEST_BOOL(rig.Prepare(set)))
+      return;
+    rig.SetPlacement(plVec3(1, 1, 0).GetNormalized(), 2.0f, fSpread);
+    rig.SetTier(plAudioHrtfTier::Full);
+
+    // the impulse at frame 512, after the tier has settled on silence
+    constexpr plUInt32 uiImpulseAt = 512;
+    constexpr plUInt32 uiTotal = 48000;
+    plDynamicArray<float> mono;
+    mono.SetCount(uiTotal + 64);
+    mono[uiImpulseAt] = 1.0f;
+
+    plDynamicArray<float> left;
+    plDynamicArray<float> right;
+    plUInt32 uiDoneAt = 0;
+    for (plUInt32 uiPos = 0, r = 0; uiPos < uiTotal; ++r)
+    {
+      const plUInt32 uiFrames = reads[r % PL_ARRAY_SIZE(reads)];
+      rig.Process(mono, uiPos, uiFrames, left, right);
+      uiPos += uiFrames;
+      if (uiDoneAt == 0 && uiPos > uiImpulseAt + 64 && rig.m_Node.m_bTailDone.load())
+        uiDoneAt = uiPos;
+    }
+
+    float fPeak = 0.0f;
+    float fAfterDone = 0.0f;
+    for (plUInt32 i = 0; i < left.GetCount(); ++i)
+    {
+      const float fSample = plMath::Max(plMath::Abs(left[i]), plMath::Abs(right[i]));
+      fPeak = plMath::Max(fPeak, fSample);
+      if (uiDoneAt > 0 && i >= uiDoneAt)
+        fAfterDone = plMath::Max(fAfterDone, fSample);
+    }
+
+    HrtfReport("Hrtf/SpreadTailDrain: spread %.0f%%, peak %.3f; rung out %u frames after the impulse (tail %u frames), largest sample after that %.1e", fSpread * 100.0f, fPeak, uiDoneAt > 0 ? uiDoneAt - uiImpulseAt : 0, rig.m_Node.m_uiTailFrames, fAfterDone);
+    if (!PL_TEST_BOOL_MSG(uiDoneAt > 0, "spread %.0f%%: the node never rang out", fSpread * 100.0f))
+      continue;
+    PL_TEST_BOOL_MSG(fAfterDone < 1e-6f,"spread %.0f%%: %.1e after the node said it had rung out", fSpread * 100.0f, fAfterDone);
+    if (fSpread == 0.0f)
+    {
+      PL_TEST_BOOL_MSG(uiDoneAt - uiImpulseAt <= rig.m_Node.m_uiTailFrames + 3 * 61, "without spread it rang out %u frames after the impulse", uiDoneAt - uiImpulseAt);
+    }
+  }
+}
