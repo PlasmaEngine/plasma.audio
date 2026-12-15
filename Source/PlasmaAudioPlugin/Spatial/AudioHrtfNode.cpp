@@ -159,12 +159,15 @@ namespace
   }
 
   /// Frames from a voice going into the binaural field to the ears hearing it: the field convolves in blocks of the
-  /// node's BlockSize (plAudioSoundFieldManager::BinauralBlockSize) and its filters carry the modelling delay. Zero for a
-  /// fade without Ambi.
+  /// node's BlockSize (plAudioSoundFieldManager::BinauralBlockSize) and its filters carry the set's shared delay and
+  /// lead-in and the modelling delay (m_uiAmbiFadeLag), as the Full tier's responses and delays do. Zero for a fade
+  /// without Ambi.
   plUInt32 GetAmbiFadeLag(const plMaHrtfNode* p, plUInt32 uiFromTier, plUInt32 uiToTier)
   {
     const bool bAmbi = uiFromTier == plAudioHrtfTier::Ambi || uiToTier == plAudioHrtfTier::Ambi;
-    return bAmbi && p->m_uiAmbiOrder > 0 ? plMaHrtfNode::BlockSize + p->m_uiExtraLatency : 0;
+    if (!bAmbi || p->m_uiAmbiOrder == 0)
+      return 0;
+    return p->m_uiAmbiFadeLag > 0 ? p->m_uiAmbiFadeLag : plMaHrtfNode::BlockSize + p->m_uiExtraLatency;
   }
 
   /// Returns whether the chunk rendered any Ambi tier, heard or fading.
@@ -245,11 +248,12 @@ namespace
     Targets t;
     ComputeTargets(p, vDirection, fDistance, blend, t);
 
-    // the Ambi tier's encoding gains: the binaural decoder has no order weighting
+    // the Ambi tier's encoding gains: the spread keeps the level against how much of each order the binaural decoder
+    // brings to the ears
     float ambiTarget[plAudioAmbisonics::MaxChannels];
     if (p->m_uiAmbiOrder > 0)
     {
-      plAudioAmbisonicEncoder::ComputeGains(p->m_uiAmbiOrder, plAudioAmbisonics::ListenerSpaceToAmbiX(vDirection), fSpreadTarget, nullptr, ambiTarget);
+      plAudioAmbisonicEncoder::ComputeGains(p->m_uiAmbiOrder, plAudioAmbisonics::ListenerSpaceToAmbiX(vDirection), fSpreadTarget, p->m_fAmbiDecoderWeights, ambiTarget);
     }
 
     if (p->m_bFirstChunk)
@@ -585,6 +589,20 @@ void plMiniAudioHrtf::ResetNode(plMaHrtfNode* pNode)
   plMemoryUtils::ZeroFill(pNode->m_fAmbiGains, plAudioAmbisonics::MaxChannels);
   pNode->m_uiSilentFrames = 0;
   pNode->m_bTailDone.store(false, std::memory_order_relaxed);
+  pNode->m_uiReleaseGeneration.store(0, std::memory_order_relaxed);
+  pNode->m_uiDrainedGeneration.store(0, std::memory_order_relaxed);
+  pNode->m_uiSeenRelease = 0;
+}
+
+void plMiniAudioHrtf::MarkReleased(plMaHrtfNode* pNode)
+{
+  pNode->m_uiReleaseGeneration.fetch_add(1, std::memory_order_acq_rel);
+}
+
+bool plMiniAudioHrtf::HasDrainedSinceRelease(const plMaHrtfNode* pNode)
+{
+  const plUInt32 uiRelease = pNode->m_uiReleaseGeneration.load(std::memory_order_acquire);
+  return uiRelease != 0 && pNode->m_uiDrainedGeneration.load(std::memory_order_acquire) == uiRelease;
 }
 
 void plMiniAudioHrtf::ProcessNode(plMaHrtfNode* pNode, const float* pInput, float* pOutput, plUInt32 uiFrames, float* pFieldOutput)
@@ -593,6 +611,18 @@ void plMiniAudioHrtf::ProcessNode(plMaHrtfNode* pNode, const float* pInput, floa
   // since. miniaudio passes null for the first buffer nothing fed, then its cached input buffer, silenced: both are
   // silence here. A live voice that is silent is processed the same way; only an ended one is freed on m_bTailDone.
   constexpr plUInt32 Quiet = 0xFFFFFFFFu;
+
+  // A release seen for the first time: drain from the start, so a quiet state from before it (a silent spell of the live
+  // voice, or a buffer processed before the voice's last input) cannot free the node. The voice's last input is in this
+  // buffer or an earlier one, since the voice ended before the release.
+  const plUInt32 uiRelease = pNode->m_uiReleaseGeneration.load(std::memory_order_acquire);
+  if (uiRelease != pNode->m_uiSeenRelease)
+  {
+    pNode->m_uiSeenRelease = uiRelease;
+    pNode->m_uiSilentFrames = 0;
+    pNode->m_bTailDone.store(false, std::memory_order_relaxed);
+  }
+
   bool bSilentInput = true;
   for (plUInt32 i = 0; pInput != nullptr && i < uiFrames * pNode->m_uiChannels; ++i)
   {
@@ -612,6 +642,7 @@ void plMiniAudioHrtf::ProcessNode(plMaHrtfNode* pNode, const float* pInput, floa
   {
     // rung out in an earlier buffer, which the bus and the field have both read by now
     pNode->m_bTailDone.store(true, std::memory_order_release);
+    pNode->m_uiDrainedGeneration.store(uiRelease, std::memory_order_release);
   }
 
   // in chunks of at most one block, so the scratch buffers fit and parameters ramp over short spans

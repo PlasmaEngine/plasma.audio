@@ -182,6 +182,10 @@ Settings screens set the cvars, directly or through the script functions of **Pl
 A typical audio tab offers **Headphone mode** (Auto, Headphones, Speakers), shows the reason under it, and offers
 **3D audio quality** while `IsHeadphoneOutput()` is true.
 
+`IsHeadphoneOutput()` and `GetHeadphoneModeReason()` can be called from any thread, also while the audio thread rebuilds
+the output: they give the state of the last finished rebuild (`Ambisonics/BackendModeSwitchRecovery` reads them in the
+middle of one).
+
 ## Checking it in the editor
 
 - **Audition with headphones**: in **Preferences > Plasma Audio**, turn on **Audition With Headphones** to render the

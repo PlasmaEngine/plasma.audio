@@ -287,6 +287,7 @@ void plMiniAudioSingleton::Shutdown()
     m_bHrtfActive = false;
     m_bHrtfSetMissing = false;
     m_bParametricFallback = false;
+    PublishHeadphoneState();
 
     if (m_bContextInitialized)
     {
@@ -663,6 +664,19 @@ void plMiniAudioSingleton::ApplyHeadphoneMode()
   else if (cvar_PlasmaAudioHrtfHeadModel == static_cast<int>(plAudioHrtfHeadModel::Parametric))
     sReason.Append(", parametric head");
   m_sHeadphoneReason = sReason;
+}
+
+void plMiniAudioSingleton::PublishHeadphoneState()
+{
+  PL_LOCK(m_PublishedReasonMutex);
+  m_sHeadphoneReasonPublished = m_sHeadphoneReason;
+  m_bHeadphoneOutputPublished.store(m_bHrtfActive, std::memory_order_release);
+}
+
+plString plMiniAudioSingleton::GetHeadphoneModeReason() const
+{
+  PL_LOCK(m_PublishedReasonMutex);
+  return m_sHeadphoneReasonPublished;
 }
 
 bool plMiniAudioSingleton::ApplySpeakerAmbisonics()
@@ -1068,6 +1082,7 @@ plResult plMiniAudioSingleton::InitEngine()
 
   // no voice exists yet (startup, or between the detach and the restore of a device recovery)
   ApplyHeadphoneMode();
+  PublishHeadphoneState();
   plLog::Info("PlasmaAudio: {}{}{}.", m_sHeadphoneReason, m_bHrtfActive ? ", HRTF on" : "", m_bHrtfActive && IsAmbisonicActive() ? ", Ambi tier" : "");
 
   return PL_SUCCESS;

@@ -1666,3 +1666,82 @@ PL_CREATE_SIMPLE_TEST(Hrtf, SpreadTailDrain)
     }
   }
 }
+
+PL_CREATE_SIMPLE_TEST(Hrtf, ReleaseAfterSilence)
+{
+  // A voice silent long enough for its node to ring out (m_bTailDone), then a last click, then its end. The update
+  // thread can see the voice end before the device thread has processed the click, and a node freed on that stale
+  // m_bTailDone loses the click. Here the release comes first, as in that race: the node must not count as drained until
+  // a buffer begun after the release has rung out, so the click plays out in full before it does.
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+
+  NodeRig rig;
+  if (!PL_TEST_BOOL(rig.Prepare(set)))
+    return;
+  rig.SetPlacement(plVec3(1, 1, 0).GetNormalized(), 2.0f, 0.0f);
+  rig.SetTier(plAudioHrtfTier::Full);
+
+  constexpr plUInt32 uiBuffer = 480;
+  constexpr plUInt32 uiSilence = 20 * uiBuffer;
+  constexpr plUInt32 uiClickAt = uiSilence + 100;
+  constexpr plUInt32 uiTotal = uiSilence + 20 * uiBuffer;
+  plDynamicArray<float> mono;
+  mono.SetCount(uiTotal);
+  mono[uiClickAt] = 1.0f;
+
+  plDynamicArray<float> left;
+  plDynamicArray<float> right;
+  plUInt32 uiPos = 0;
+  for (; uiPos < uiSilence; uiPos += uiBuffer)
+    rig.Process(mono, uiPos, uiBuffer, left, right);
+
+  const bool bQuietBefore = rig.m_Node.m_bTailDone.load();
+  PL_TEST_BOOL(bQuietBefore);
+  PL_TEST_BOOL(!plMiniAudioHrtf::HasDrainedSinceRelease(&rig.m_Node));
+
+  // the voice ends: released before the device thread has processed the buffer with the click
+  plMiniAudioHrtf::MarkReleased(&rig.m_Node);
+  PL_TEST_BOOL_MSG(!plMiniAudioHrtf::HasDrainedSinceRelease(&rig.m_Node), "drained at the release, on the quiet state from before it");
+
+  plUInt32 uiDrainedAt = 0;
+  for (; uiPos < uiTotal; uiPos += uiBuffer)
+  {
+    rig.Process(mono, uiPos, uiBuffer, left, right);
+    if (uiDrainedAt == 0 && plMiniAudioHrtf::HasDrainedSinceRelease(&rig.m_Node))
+      uiDrainedAt = uiPos + uiBuffer;
+  }
+
+  float fClickPeak = 0.0f;
+  float fAfterDrained = 0.0f;
+  for (plUInt32 i = uiSilence; i < left.GetCount(); ++i)
+  {
+    const float fSample = plMath::Max(plMath::Abs(left[i]), plMath::Abs(right[i]));
+    if (uiDrainedAt == 0 || i < uiDrainedAt)
+      fClickPeak = plMath::Max(fClickPeak, fSample);
+    else
+      fAfterDrained = plMath::Max(fAfterDrained, fSample);
+  }
+
+  HrtfReport("Hrtf/ReleaseAfterSilence: rung out before the release %d; drained %u frames after the click (tail %u frames); click peak %.3f before that, largest sample after %.1e", bQuietBefore ? 1 : 0, uiDrainedAt > 0 ? uiDrainedAt - uiClickAt : 0, rig.m_Node.m_uiTailFrames, fClickPeak, fAfterDrained);
+  if (!PL_TEST_BOOL_MSG(uiDrainedAt > 0, "the node never drained after the release"))
+    return;
+  PL_TEST_BOOL(uiDrainedAt > uiClickAt + rig.m_Node.m_uiTailFrames);
+  PL_TEST_BOOL(fClickPeak > 0.01f);
+  PL_TEST_BOOL(fAfterDrained < 1e-6f);
+
+  // released again with nothing more to play: drained within the tail and a buffer or two, counted from the release
+  const plUInt32 uiSecondRelease = uiPos;
+  plMiniAudioHrtf::MarkReleased(&rig.m_Node);
+  PL_TEST_BOOL(!plMiniAudioHrtf::HasDrainedSinceRelease(&rig.m_Node));
+  mono.SetCount(uiTotal + 20 * uiBuffer);
+  plUInt32 uiSecondDrainedAt = 0;
+  for (; uiPos < mono.GetCount() && uiSecondDrainedAt == 0; uiPos += uiBuffer)
+  {
+    rig.Process(mono, uiPos, uiBuffer, left, right);
+    if (plMiniAudioHrtf::HasDrainedSinceRelease(&rig.m_Node))
+      uiSecondDrainedAt = uiPos + uiBuffer;
+  }
+  PL_TEST_BOOL(uiSecondDrainedAt > 0 && uiSecondDrainedAt - uiSecondRelease <= rig.m_Node.m_uiTailFrames + 3 * uiBuffer);
+}

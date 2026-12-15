@@ -148,6 +148,23 @@ struct plMaHrtfNode
   plUInt32 m_uiTailFrames = 0;           ///< fixed by PrepareNode: frames with no input for the block, delays, response and fades
   plUInt32 m_uiSilentFrames = 0;         ///< device thread: frames since the last input that was not silence, 0xFFFFFFFF once rung out (below -120 dBFS)
   std::atomic<bool> m_bTailDone = false; ///< written by the device thread: rung out, with only silence at the input since
+
+  // The drain's acknowledgement (MarkReleased, HasDrainedSinceRelease). m_bTailDone can be left over from a silent spell
+  // of the live voice, and the update thread can see the voice end before the device thread has processed the voice's
+  // last input, so a release counts as drained only once a buffer that began after it has rung out. Last, like the rest.
+  std::atomic<plUInt32> m_uiReleaseGeneration = 0; ///< written by the update thread: one more per release
+  std::atomic<plUInt32> m_uiDrainedGeneration = 0; ///< written by the device thread: the release a buffer begun after it has rung out for
+  plUInt32 m_uiSeenRelease = 0;                    ///< device thread: the release generation the last buffer began with
+
+  /// Frames from the voice's encoding to the ears hearing it through the binaural field (the field's block and its
+  /// decoder's delay, plAudioSoundFieldDecoder::m_fBinauralDelay), so a crossfade with Ambi on one side fades the ears
+  /// as the field's side arrives. Set while no voice plays (plAudioHrtfSpatializer::SetSoundFields); 0 = the block and
+  /// m_uiExtraLatency, the delay of a set without one of its own. Last, like the rest.
+  plUInt32 m_uiAmbiFadeLag = 0;
+
+  /// The binaural decoder's order weights (plAudioSoundFieldDecoder::m_fOrderWeights: how much each order of the field
+  /// reaches the ears), which the Ambi tier's spread keeps the voice's level against. Set with m_uiAmbiFadeLag.
+  float m_fAmbiDecoderWeights[plAudioAmbisonics::MaxOrder + 1] = {1.0f, 1.0f, 1.0f, 1.0f};
 };
 
 namespace plMiniAudioHrtf
@@ -173,4 +190,12 @@ namespace plMiniAudioHrtf
   /// tests call it directly on a prepared node. A null pInput is silence. After silent input the node plays out its
   /// tail (m_uiTailFrames); the buffer after the one that rang out sets m_bTailDone.
   PL_PLASMAAUDIOPLUGIN_DLL void ProcessNode(plMaHrtfNode* pNode, const float* pInput, float* pOutput, plUInt32 uiFrames, float* pFieldOutput = nullptr);
+
+  /// \brief The voice feeding the node has ended (any thread). From the next buffer the device thread begins, the node
+  /// drains again from its start: whatever it rang out of before does not count.
+  PL_PLASMAAUDIOPLUGIN_DLL void MarkReleased(plMaHrtfNode* pNode);
+
+  /// \brief Whether the node has rung out in buffers the device thread began after the last MarkReleased(), so nothing
+  /// the ended voice fed it is left to play. False before any release.
+  PL_PLASMAAUDIOPLUGIN_DLL bool HasDrainedSinceRelease(const plMaHrtfNode* pNode);
 } // namespace plMiniAudioHrtf

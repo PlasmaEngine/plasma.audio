@@ -460,13 +460,19 @@ void plAudioHrtfDemoComponent::DrawPanel()
   {
     plDebugRenderer::Draw2DText(context, "HRTF OFF", plVec2I32(20, y), s_OffColor, 20);
     y += 26;
-    plDebugRenderer::Draw2DText(context, "speaker panning: left and right only", plVec2I32(20, y), s_OffColor, 14);
+    // on speakers the sound fields replace miniaudio's panning
+    if (pBackend != nullptr && pBackend->IsAmbisonicActive())
+      plDebugRenderer::Draw2DText(context, "speakers: sound fields decoded to the speaker layout", plVec2I32(20, y), s_OffColor, 14);
+    else
+      plDebugRenderer::Draw2DText(context, "speaker panning: left and right only", plVec2I32(20, y), s_OffColor, 14);
   }
   y += 22;
 
   if (pBackend != nullptr)
   {
-    plDebugRenderer::Draw2DText(context, pBackend->GetHeadphoneModeReason().GetView(), plVec2I32(20, y), s_DimColor, 14);
+    // a copy: the update thread may be rebuilding the output while the game thread draws
+    const plString sReason = pBackend->GetHeadphoneModeReason();
+    plDebugRenderer::Draw2DText(context, sReason.GetView(), plVec2I32(20, y), s_DimColor, 14);
     y += 20;
   }
 

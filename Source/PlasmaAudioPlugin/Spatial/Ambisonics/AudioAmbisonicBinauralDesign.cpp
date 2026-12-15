@@ -387,6 +387,7 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
   out_decoder.m_uiOrder = uiOrder;
   out_decoder.m_uiOutputChannels = uiOutputChannels;
   out_decoder.m_uiFilterLength = uiFilterLength;
+  out_decoder.m_fBinauralDelay = static_cast<float>(fSharedDelay + uiLeadIn + ModellingDelay);
   out_decoder.m_Filters.SetCount(uiChannels * 2 * uiFilterLength);
   plAudioAmbisonics::GetOrderWeights(plAudioAmbisonicWeighting::Basic, uiOrder, out_decoder.m_fOrderWeights);
 
@@ -470,6 +471,33 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
     for (float& f : out_decoder.m_Filters)
     {
       f *= fScale;
+    }
+  }
+
+  // The order weights, against which an encoder's spread keeps a voice's level: how much of each order reaches the ears.
+  // Averaged over all directions a voice's encoding gives each SN3D channel of order l the energy 1 / (2l + 1), so order
+  // l brings E_l = sum of its channels' filter energy / (2l + 1) to the ears, and GetSpreadWeights() counts it as
+  // (2l + 1) w_l^2. A set that is the same from every direction is decoded by W alone, and its other orders weigh 0, so
+  // a spread voice keeps its level instead of having W raised to make up for orders that bring nothing.
+  {
+    double fOrderEnergy[plAudioAmbisonics::MaxOrder + 1] = {};
+    for (plUInt32 n = 0; n < uiChannels; ++n)
+    {
+      const plUInt32 l = plAudioAmbisonics::GetOrderOfChannel(n);
+      const float* pFilters = out_decoder.m_Filters.GetData() + n * 2 * uiFilterLength;
+      for (plUInt32 t = 0; t < 2 * uiFilterLength; ++t)
+      {
+        fOrderEnergy[l] += static_cast<double>(pFilters[t]) * pFilters[t];
+      }
+    }
+
+    if (fOrderEnergy[0] > 1e-30)
+    {
+      for (plUInt32 l = 0; l <= uiOrder; ++l)
+      {
+        const double fMultiplicity = 2.0 * l + 1.0;
+        out_decoder.m_fOrderWeights[l] = static_cast<float>(std::sqrt((fOrderEnergy[l] / fMultiplicity) / fMultiplicity) / std::sqrt(fOrderEnergy[0]));
+      }
     }
   }
 

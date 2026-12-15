@@ -17,6 +17,18 @@ namespace
     const ma_uint32 uiRate = pEngine != nullptr ? ma_engine_get_sample_rate(pEngine) : 0;
     return uiRate > 0 ? plTime::MakeFromSeconds(static_cast<double>(ma_engine_get_time_in_pcm_frames(pEngine)) / uiRate) : plTime::MakeZero();
   }
+
+  /// What a node needs of the binaural decoder: crossfades with the field fade the ears when the field's side reaches
+  /// them, after its block and its decoder's delay (plMaHrtfNode::m_uiAmbiFadeLag), and the Ambi tier's spread keeps its
+  /// level against the decoder's order weights. Without fields, the defaults.
+  void ApplyFieldTiming(plMaHrtfNode& ref_node, const plAudioSoundFieldManager* pFields)
+  {
+    ref_node.m_uiAmbiFadeLag = pFields != nullptr ? plMaHrtfNode::BlockSize + static_cast<plUInt32>(plMath::Round(plMath::Max(pFields->GetDecoder().m_fBinauralDelay, 0.0f))) : 0;
+    for (plUInt32 l = 0; l <= plAudioAmbisonics::MaxOrder; ++l)
+    {
+      ref_node.m_fAmbiDecoderWeights[l] = pFields != nullptr ? pFields->GetDecoder().m_fOrderWeights[l] : 1.0f;
+    }
+  }
 } // namespace
 
 plAudioHrtfSpatializer::plAudioHrtfSpatializer() = default;
@@ -117,6 +129,7 @@ ma_node* plAudioHrtfSpatializer::CreateVoiceNode(ma_engine* pEngine)
     if (plMiniAudioHrtf::PrepareNode(&pSlot->m_Node, &m_Set, m_uiIrLength, m_uiChannels, m_uiAmbiOrder, plAudioAmbisonicBinauralDesign::ModellingDelay).Failed())
       return nullptr;
     pSlot->m_Node.m_pCostNanoseconds = &m_uiCostNanoseconds;
+    ApplyFieldTiming(pSlot->m_Node, m_pFields);
     pFree = pSlot.Borrow();
     m_Slots.PushBack(std::move(pSlot));
   }
@@ -160,8 +173,10 @@ void plAudioHrtfSpatializer::ReleaseVoiceNode(ma_node* pNode)
 
   // The voice's sound is gone, but the node still holds its last block, its delays and its response tail; the bus has
   // read the ears and the field may yet read output 1 later in this period. The node stays connected to both and plays
-  // that out with silence at its input (CollectDrainedNodes frees it after).
+  // that out with silence at its input (CollectDrainedNodes frees it after). The device thread acknowledges the release
+  // at its next buffer and counts the drain from there.
   pSlot->m_bDraining = true;
+  plMiniAudioHrtf::MarkReleased(&pSlot->m_Node);
 }
 
 void plAudioHrtfSpatializer::FreeSlot(Slot& ref_slot)
@@ -183,13 +198,15 @@ void plAudioHrtfSpatializer::CollectDrainedNodes(bool bForce)
     if (!pSlot->m_bDraining)
       continue;
 
-    // Done once the node has output only silence for a whole buffer: the device thread says so at the start of a buffer,
-    // after the bus and the field have read everything before it. Done as well once nothing reads the node any more (its
-    // bus or field was taken down by a mixer rebuild).
+    // Done once the node has output only silence for a whole buffer, counted from the first buffer the device thread
+    // began after the release: it says so at the start of a later buffer, after the bus and the field have read
+    // everything before it. A quiet state from before the release (a silent spell of the live voice, or the voice's last
+    // input not yet processed when the update thread saw it end) does not count. Done as well once nothing reads the node
+    // any more (its bus or field was taken down by a mixer rebuild).
     const plMaHrtfNode& node = pSlot->m_Node;
     const bool bBusReads = node.m_Base.pOutputBuses[0].pInputNode != nullptr;
     const bool bFieldReads = pSlot->m_bFieldConnected && pSlot->m_pField != nullptr && pSlot->m_pField->m_Base.pOutputBuses[0].pInputNode != nullptr;
-    if (bForce || node.m_bTailDone.load(std::memory_order_acquire) || (!bBusReads && !bFieldReads))
+    if (bForce || plMiniAudioHrtf::HasDrainedSinceRelease(&node) || (!bBusReads && !bFieldReads))
       FreeSlot(*pSlot);
   }
 }
@@ -207,6 +224,11 @@ void plAudioHrtfSpatializer::SetSoundFields(plAudioSoundFieldManager* pFields)
 
   // only fields of the order the nodes were prepared with
   m_pFields = (pFields != nullptr && m_uiAmbiOrder > 0 && pFields->IsPrepared() && pFields->GetOrder() == m_uiAmbiOrder) ? pFields : nullptr;
+
+  for (const auto& pSlot : m_Slots)
+  {
+    ApplyFieldTiming(pSlot->m_Node, m_pFields);
+  }
 }
 
 bool plAudioHrtfSpatializer::AcquireField(Slot& ref_slot)

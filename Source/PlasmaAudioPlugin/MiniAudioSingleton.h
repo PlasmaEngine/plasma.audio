@@ -97,11 +97,13 @@ public:
   /// \brief Sets PlasmaAudio.HeadphoneMode; the output switches within a fade.
   void SetHeadphoneMode(plAudioHeadphoneMode::Enum mode);
 
-  /// \brief Whether the output currently renders for headphones (Auto resolved).
-  bool IsHeadphoneOutput() const { return m_bHrtfActive; }
+  /// \brief Whether the output currently renders for headphones (Auto resolved). Safe from any thread: the update thread
+  /// publishes it once a rebuild of the output has finished.
+  bool IsHeadphoneOutput() const { return m_bHeadphoneOutputPublished.load(std::memory_order_acquire); }
 
-  /// \brief Why the output renders the way it does, e.g. "Auto: headset form factor".
-  const plString& GetHeadphoneModeReason() const { return m_sHeadphoneReason; }
+  /// \brief Why the output renders the way it does, e.g. "Auto: headset form factor". A copy, safe from any thread:
+  /// published with IsHeadphoneOutput() once a rebuild of the output has finished.
+  plString GetHeadphoneModeReason() const;
 
   /// \brief The HRTF spatializer, or null before startup. Active only while IsHeadphoneOutput().
   plAudioHrtfSpatializer* GetHrtfSpatializer() { return m_pHrtf.Borrow(); }
@@ -274,6 +276,10 @@ private:
   /// speakers in ambisonic mode, and the sound fields either uses.
   void ApplyHeadphoneMode();
 
+  /// Copies m_bHrtfActive and m_sHeadphoneReason for IsHeadphoneOutput() and GetHeadphoneModeReason(), which other
+  /// threads call while the update thread rebuilds the output.
+  void PublishHeadphoneState();
+
   /// Speakers: activates ambisonics when PlasmaAudio.SpatialMode resolves to it. Returns whether it did.
   bool ApplySpeakerAmbisonics();
 
@@ -384,4 +390,9 @@ private:
   float m_fDeviceGain = 1.0f;                      ///< device thread: the gain at the end of the last buffer
   std::atomic<float> m_fDeviceGainRendered = 1.0f; ///< written by the device thread: the gain the last buffer ended at
   plTime m_SwitchSilentFor;                        ///< update time since the switch fade reached 0
+
+  // m_bHrtfActive and m_sHeadphoneReason as the update thread last published them, for other threads
+  std::atomic<bool> m_bHeadphoneOutputPublished = false;
+  mutable plMutex m_PublishedReasonMutex;
+  plString m_sHeadphoneReasonPublished; ///< guarded by m_PublishedReasonMutex
 };

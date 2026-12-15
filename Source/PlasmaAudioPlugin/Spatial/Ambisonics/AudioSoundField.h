@@ -32,6 +32,11 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioSoundFieldDecoder
   plUInt32 GetNumChannels() const { return plAudioAmbisonics::GetNumChannels(m_uiOrder); }
   bool IsBinaural() const { return m_uiFilterLength > 0; }
 
+  /// Headphones: frames from a voice's encoding to the onset its filters put at the ears, the field's block not counted:
+  /// the set's shared delay and lead-in and the modelling delay, as the Full tier hears the same voice. 0 for a matrix
+  /// decoder. The HRTF node times its crossfades to and from the field by it.
+  float m_fBinauralDelay = 0.0f;
+
   /// \brief The AllRAD loudspeaker decoder (max-rE) for the engine's channel count and map: the device's map, or
   /// miniaudio's default map for the count when the engine has no device. Level-matched to miniaudio's panning.
   static plResult MakeSpeakerDecoder(ma_engine* pEngine, plUInt32 uiOrder, plAudioSoundFieldDecoder& out_decoder);

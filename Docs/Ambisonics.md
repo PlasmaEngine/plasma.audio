@@ -53,7 +53,16 @@ profile's **Low tier** (`PlasmaAudio.HrtfLowTier`):
 The Ambi tier needs order 2 or 3 and the head the project chose. At order 1 the low tier is Lite, and so it is while
 the parametric head only stands in for a measured set that did not load. A parametric head chosen on purpose
 (`PlasmaAudio.HrtfHeadModel` 1) gets the Ambi tier, designed from its own responses (`Ambisonics/BinauralRates`). Tier
-changes between Full and Ambi crossfade without a click, the same as between Full and Lite.
+changes between Full and Ambi crossfade without a click, the same as between Full and Lite. The ears fade when the
+field's side of the crossfade reaches them: after the field's block and the delay its filters carry (the set's shared
+delay and lead-in, and the modelling delay), so a set whose responses start late does not leave a gap
+(`Ambisonics/BinauralDelayedTierChange`).
+
+A spread voice at the Ambi tier keeps its level: the encoding lowers the higher orders and raises the rest to make up,
+weighed by how much of each order the binaural decoder actually brings to the ears, measured from its filters. A set
+that sounds the same from every direction is decoded by W alone, so spreading such a voice changes nothing
+(`Ambisonics/BinauralSpreadLevel`; weighing every order equally made that set 12 dB louder at 350°, and the built-in
+set 6.6 dB louder).
 
 The binaural decoder is designed from the HRTF set in use when the output starts (MagLS: least squares on the low
 frequencies, magnitude only above the order's limit, then diffuse-field equalised). It is fitted to as many taps of
@@ -167,7 +176,9 @@ allocates its miniaudio node heaps, as for a panned voice.
 A headphone voice whose sound has ended keeps its HRTF node, still processed, until what the node holds has played
 out: its last block, the ears' delays, the response and any fade (about 17 ms at 48 kHz), so the end is not cut. A
 spread voice waits as well for its decorrelators' echoes to fall below -120 dBFS (about 0.3 s after a fully spread
-impulse, `Hrtf/SpreadTailDrain`). The
+impulse, `Hrtf/SpreadTailDrain`). The drain counts from the first buffer the device thread begins after the voice
+ended, so a voice that was silent for a while before a last sound is not freed on the quiet from before that sound
+(`Hrtf/ReleaseAfterSilence`). The
 node is then given back by the next audio update (`Ambisonics/VoiceEndsBetweenReads`). The editor's platform estimate
 scales these figures with the profile's rate, and the binaural fields' by their filter length as well (twice at
 96 kHz, four times at 192 kHz).
