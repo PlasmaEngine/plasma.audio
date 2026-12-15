@@ -63,6 +63,11 @@ struct plMaSoundFieldNode
 
   // written by the device thread
   std::atomic<bool> m_bIdle = true;
+  std::atomic<plUInt32> m_uiCallbacks = 0; ///< callbacks finished, counted after m_bIdle is stored
+
+  /// m_uiCallbacks when the last voice released the field (update thread). It is collected once idle in a callback that
+  /// began after that: the one running at the release may already hold the last voice's input without having said so.
+  plUInt32 m_uiReleasedAtCallback = 0;
 
   /// \name Profiler covariance
   /// While the manager profiles, the device thread sums the input's covariance (the upper triangle, row-major in

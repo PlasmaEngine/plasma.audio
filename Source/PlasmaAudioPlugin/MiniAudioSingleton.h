@@ -283,6 +283,10 @@ private:
   /// Master volume, mute, suspend fade and the headphone switch fade combined.
   float GetOutputGain() const;
 
+  /// Hands GetOutputGain() to the output: with a device the data callback ramps to it over its next buffer, without one
+  /// it is the engine's volume.
+  void ApplyOutputGain();
+
   /// Creates the context on the backend PlasmaAudio.Backend names, else the usual ones.
   plResult InitContext();
   plResult InitEngine();
@@ -374,4 +378,10 @@ private:
   plUniquePtr<plAudioAmbisonicSpatializer> m_pAmbisonics;
   std::atomic<bool> m_bAmbisonicsActive = false; ///< the update thread sets it once the mode is applied; read from any thread
   plUInt32 m_uiPreparedAmbiOrder = 0;            ///< the Ambi order m_pHrtf was prepared with, next to m_uiPreparedHrtfKey
+
+  // the output gain with a device, ramped per frame in TimedDataCallback (the engine's volume would step once per read)
+  std::atomic<float> m_fDeviceGainTarget = 1.0f;   ///< written by the update thread (ApplyOutputGain)
+  float m_fDeviceGain = 1.0f;                      ///< device thread: the gain at the end of the last buffer
+  std::atomic<float> m_fDeviceGainRendered = 1.0f; ///< written by the device thread: the gain the last buffer ended at
+  plTime m_SwitchSilentFor;                        ///< update time since the switch fade reached 0
 };

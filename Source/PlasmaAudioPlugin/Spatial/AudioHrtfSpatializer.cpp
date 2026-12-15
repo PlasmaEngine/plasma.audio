@@ -224,8 +224,12 @@ plResult plAudioHrtfSpatializer::AttachVoiceNode(ma_node* pNode, const plAudioSp
   if (ma_node_attach_output_bus(pNode, 0, targets.m_pBusInput, 0) != MA_SUCCESS)
     return PL_FAILURE;
 
-  // a voice at Ambi before a mixer rebuild goes on in the rebuilt bus's field
-  if (pSlot->m_bTierSet && pSlot->m_uiTier == plAudioHrtfTier::Ambi && !ConnectField(*pSlot))
+  // A voice at Ambi before a mixer rebuild goes on in the rebuilt bus's field. So does one asked to leave Ambi that the
+  // device still renders there: Full warms up and fades in while Ambi plays, and Update() disconnects the field once the
+  // node is done with it.
+  const bool bAmbiRequested = pSlot->m_bTierSet && pSlot->m_uiTier == plAudioHrtfTier::Ambi;
+  const bool bAmbiRendering = pSlot->m_Node.m_bFieldOutputInUse.load(std::memory_order_relaxed) || pSlot->m_Node.m_uiActiveTier.load(std::memory_order_relaxed) == plAudioHrtfTier::Ambi;
+  if ((bAmbiRequested || bAmbiRendering) && !ConnectField(*pSlot) && bAmbiRequested)
   {
     pSlot->m_uiTier = plAudioHrtfTier::Lite;
     pSlot->m_Node.m_uiRequestedTier.store(plAudioHrtfTier::Lite, std::memory_order_relaxed);

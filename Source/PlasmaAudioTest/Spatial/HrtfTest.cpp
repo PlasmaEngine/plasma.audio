@@ -1008,7 +1008,8 @@ PL_CREATE_SIMPLE_TEST(Hrtf, BackendHeadphoneMode)
     pBackend->UpdateSound(plTime::MakeFromMilliseconds(10));
     ++uiUpdates;
   }
-  // with a running device the 80 ms fade takes about 8 updates; without one (a machine with no output) it is immediate
+  // with a running device the 80 ms fade takes 8 updates, then the switch waits for the device to play the silence
+  // (at most 250 ms more of updates, as these updates do not wait for it); without one (no output) it is immediate
   HrtfReport("Hrtf/BackendHeadphoneMode: re-init requested after %u updates of 10 ms", uiUpdates);
   PL_TEST_BOOL(uiUpdates < 100);
 

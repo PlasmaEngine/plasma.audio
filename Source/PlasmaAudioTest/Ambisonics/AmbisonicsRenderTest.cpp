@@ -1,5 +1,7 @@
 #include <PlasmaAudioTest/PlasmaAudioTestPCH.h>
 
+#include <Foundation/IO/ChunkStream.h>
+#include <Foundation/IO/MemoryStream.h>
 #include <Foundation/Time/Stopwatch.h>
 #include <Foundation/Types/ScopeExit.h>
 #include <MiniAudio/miniaudio.h>
@@ -7,6 +9,7 @@
 #include <PlasmaAudioPlugin/Events/AudioVoiceManager.h>
 #include <PlasmaAudioPlugin/Graph/AudioGraphResource.h>
 #include <PlasmaAudioPlugin/MiniAudioAtlData.h>
+#include <PlasmaAudioPlugin/Mixer/MiniAudioDspNodes.h>
 #include <PlasmaAudioPlugin/Platform/AudioPlatformConfig.h>
 #include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonicBinauralDesign.h>
 #include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonicDecoderDesign.h>
@@ -911,6 +914,321 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, BinauralLevelByQuality)
   PL_TEST_BOOL(plMath::Abs(fLevels[2]) > plMath::Abs(fLevels[0]) + 1.0);
 }
 
+PL_CREATE_SIMPLE_TEST(Ambisonics, OutputGainRamp)
+{
+  // The output gain (master volume, mute, suspend and switch fades) changes once per audio update; the output callback
+  // ramps it over each buffer. A gain going 1, 0.4, 0, 1 over four buffers of a constant signal moves by no more than
+  // one buffer's share of each change between two frames, and ends each buffer on its target.
+  constexpr plUInt32 uiFrames = 480;
+  constexpr plUInt32 uiChannels = 2;
+  const float targets[] = {1.0f, 0.4f, 0.0f, 1.0f};
+
+  plDynamicArray<float> output;
+  float fFrom = 1.0f;
+  bool bEnds = true;
+  for (float fTo : targets)
+  {
+    plDynamicArray<float> buffer;
+    buffer.SetCount(uiFrames * uiChannels);
+    for (float& f : buffer)
+    {
+      f = 0.5f;
+    }
+    plMiniAudioDsp::ApplyGainRamp(buffer.GetData(), uiFrames, uiChannels, fFrom, fTo);
+    bEnds = bEnds && buffer[(uiFrames - 1) * uiChannels] == 0.5f * fTo && buffer[(uiFrames - 1) * uiChannels + 1] == 0.5f * fTo;
+    output.PushBackRange(buffer.GetArrayPtr());
+    fFrom = fTo;
+  }
+
+  const float fStep = MaxStepAll(output, uiChannels, 0);
+  Report("Ambisonics/OutputGainRamp: largest step %.5f for gain changes of up to 1 over %u frames", fStep, uiFrames);
+  PL_TEST_BOOL(bEnds);
+  PL_TEST_BOOL(fStep <= 0.5f / uiFrames + 1e-6f);
+}
+
+PL_CREATE_SIMPLE_TEST(Ambisonics, AllRadDesignTime)
+{
+  // The plan's A1 gate: the speaker decoder for a layout (AllRAD over 1024 points at order 3) designs in under 5 ms.
+  double fWorstMs = 0.0;
+  for (ma_uint32 uiChannels : {2u, 4u, 6u, 8u})
+  {
+    plOfflineAudioEngine engine(uiChannels);
+    if (!PL_TEST_BOOL(engine.IsValid()))
+      return;
+
+    plAudioSoundFieldDecoder decoder;
+    plStopwatch timer;
+    if (!PL_TEST_RESULT(plAudioSoundFieldDecoder::MakeSpeakerDecoder(engine.GetEngine(), 3, decoder)))
+      return;
+    const double fMs = timer.GetRunningTotal().GetMilliseconds();
+    fWorstMs = plMath::Max(fWorstMs, fMs);
+    Report("Ambisonics/AllRadDesignTime: %u ch, order 3 designed in %.2f ms", uiChannels, fMs);
+  }
+  PL_TEST_BOOL(fWorstMs < 5.0);
+}
+
+PL_CREATE_SIMPLE_TEST(Ambisonics, ProfileFields)
+{
+  // The profile's ambisonic fields (version 4): non-default values round trip; a version 3 profile, from before them,
+  // reads with the platform's defaults; the defaults per platform.
+  plPlasmaAudioPlatformConfig config;
+  config.m_eSpatialMode = plAudioSpatialMode::Auto;
+  config.m_uiAmbisonicOrder = 2;
+  config.m_eHrtfLowTier = plAudioHrtfLowTier::Lite;
+  config.m_uiSoundFieldPoolSize = 9;
+  config.m_eHrtfQuality = plAudioHrtfQuality::Low;
+
+  plDefaultMemoryStreamStorage storage;
+  {
+    plMemoryStreamWriter writer(&storage);
+    plChunkStreamWriter chunk(writer);
+    chunk.BeginStream(1);
+    config.SaveRuntimeData(chunk);
+    chunk.EndStream();
+  }
+
+  plPlasmaAudioPlatformConfig loaded;
+  {
+    plMemoryStreamReader reader(&storage);
+    plChunkStreamReader chunk(reader);
+    chunk.BeginStream();
+    loaded.LoadRuntimeData(chunk);
+    chunk.EndStream();
+  }
+  PL_TEST_INT(loaded.m_eSpatialMode.GetValue(), plAudioSpatialMode::Auto);
+  PL_TEST_INT(loaded.m_uiAmbisonicOrder, 2);
+  PL_TEST_INT(loaded.m_eHrtfLowTier.GetValue(), plAudioHrtfLowTier::Lite);
+  PL_TEST_INT(loaded.m_uiSoundFieldPoolSize, 9);
+  PL_TEST_INT(loaded.m_eHrtfQuality.GetValue(), plAudioHrtfQuality::Low);
+
+  // version 3, as 2.4.0 wrote it
+  plDefaultMemoryStreamStorage v3;
+  {
+    plMemoryStreamWriter writer(&v3);
+    plChunkStreamWriter chunk(writer);
+    chunk.BeginStream(1);
+    chunk.BeginChunk("plPlasmaAudioPlatformConfig", 3);
+    chunk << plString("wasapi");
+    chunk << plEnum<plAudioSpeakerLayout>(plAudioSpeakerLayout::Stereo);
+    chunk << plUInt32(48000);
+    chunk << plUInt32(10);
+    chunk << true;
+    chunk << plEnum<plAudioSuspendPolicy>(plAudioSuspendPolicy::StopAll);
+    chunk << 120.0f;
+    chunk << plEnum<plAudioHeadphoneMode>(plAudioHeadphoneMode::Speakers);
+    chunk << plString("Sounds/Wide.plAudioHrtf");
+    chunk << plEnum<plAudioHrtfQuality>(plAudioHrtfQuality::High);
+    chunk << plUInt32(20);
+    chunk << plEnum<plAudioHrtfHeadModel>(plAudioHrtfHeadModel::Parametric);
+    chunk << 9.0f;
+    chunk.EndChunk();
+    chunk.EndStream();
+  }
+
+  plPlasmaAudioPlatformConfig old;
+  old.m_eSpatialMode = plAudioSpatialMode::Ambisonics;
+  old.m_uiAmbisonicOrder = 1;
+  old.m_eHrtfLowTier = plAudioHrtfLowTier::Lite;
+  old.m_uiSoundFieldPoolSize = 2;
+  {
+    plMemoryStreamReader reader(&v3);
+    plChunkStreamReader chunk(reader);
+    chunk.BeginStream();
+    old.LoadRuntimeData(chunk);
+    chunk.EndStream();
+  }
+  PL_TEST_INT(old.m_eHeadphoneMode.GetValue(), plAudioHeadphoneMode::Speakers);
+  PL_TEST_INT(old.m_uiHrtfMaxVoices, 20);
+  PL_TEST_INT(old.m_eHrtfHeadModel.GetValue(), plAudioHrtfHeadModel::Parametric);
+  PL_TEST_INT(old.m_eSpatialMode.GetValue(), plAudioSpatialMode::Panning);
+  PL_TEST_INT(old.m_uiAmbisonicOrder, 3);
+  PL_TEST_INT(old.m_eHrtfLowTier.GetValue(), plAudioHrtfLowTier::Ambi);
+  PL_TEST_INT(old.m_uiSoundFieldPoolSize, 4);
+
+  plPlasmaAudioPlatformConfig android;
+  android.SetPlatformDefaults("Android");
+  PL_TEST_INT(android.m_eSpatialMode.GetValue(), plAudioSpatialMode::Panning);
+  PL_TEST_INT(android.m_uiAmbisonicOrder, 1);
+  PL_TEST_INT(android.m_eHrtfLowTier.GetValue(), plAudioHrtfLowTier::Lite);
+
+  plPlasmaAudioPlatformConfig desktop;
+  desktop.SetPlatformDefaults("Windows");
+  PL_TEST_INT(desktop.m_eSpatialMode.GetValue(), plAudioSpatialMode::Panning);
+  PL_TEST_INT(desktop.m_uiAmbisonicOrder, 3);
+  PL_TEST_INT(desktop.m_eHrtfLowTier.GetValue(), plAudioHrtfLowTier::Ambi);
+  PL_TEST_INT(desktop.m_uiSoundFieldPoolSize, 4);
+}
+
+PL_CREATE_SIMPLE_TEST(Ambisonics, MagLsLongSet)
+{
+  // A set with the longest supported responses (2,048 taps) designs at the taps a quality uses, and gives the same
+  // decoder as the same set cut to those taps: only the fitted taps have to fit the design's FFT.
+  plAudioHrtfSet builtIn;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(builtIn).Succeeded()))
+    return;
+
+  const plUInt32 uiUsedTaps = plAudioHrtfQuality::GetIrLength(plAudioHrtfQuality::High);
+  auto MakeSet = [&](plUInt32 uiLength, plAudioHrtfSet& out_set) -> plResult
+  {
+    plDynamicArray<plVec3> directions;
+    plDynamicArray<float> delaysLeft;
+    plDynamicArray<float> delaysRight;
+    plDynamicArray<plUInt16> faces;
+    plDynamicArray<float> irs;
+    irs.SetCount(builtIn.GetNumDirections() * 2 * uiLength);
+    plMemoryUtils::ZeroFill(irs.GetData(), irs.GetCount());
+    for (plUInt32 j = 0; j < builtIn.GetNumDirections(); ++j)
+    {
+      directions.PushBack(builtIn.GetDirection(j));
+      delaysLeft.PushBack(builtIn.GetDelayLeft(j));
+      delaysRight.PushBack(builtIn.GetDelayRight(j));
+      for (plUInt32 e = 0; e < 2; ++e)
+      {
+        float* pIr = irs.GetData() + (2 * j + e) * uiLength;
+        const float* pSource = builtIn.GetIr(j, e);
+        for (plUInt32 t = 0; t < plMath::Min(uiLength, plMath::Min(uiUsedTaps, builtIn.GetIrLength())); ++t)
+        {
+          pIr[t] = pSource[t];
+        }
+      }
+    }
+    for (plUInt32 f = 0; f < builtIn.GetNumFaces(); ++f)
+    {
+      for (plUInt32 c = 0; c < 3; ++c)
+      {
+        faces.PushBack(static_cast<plUInt16>(builtIn.GetFaceIndex(f, c)));
+      }
+    }
+    return out_set.Create("Long", "the built-in set, padded", builtIn.GetSampleRate(), uiLength, directions, delaysLeft, delaysRight, faces, irs);
+  };
+
+  plAudioHrtfSet longSet;
+  plAudioHrtfSet shortSet;
+  if (!PL_TEST_RESULT(MakeSet(plAudioHrtfSet::MaxIrLength, longSet)) || !PL_TEST_RESULT(MakeSet(uiUsedTaps, shortSet)))
+    return;
+
+  plAudioSoundFieldDecoder fromLong;
+  plAudioSoundFieldDecoder fromShort;
+  if (!PL_TEST_RESULT(plAudioAmbisonicBinauralDesign::DesignMagLs(longSet, 3, 2, fromLong, plAudioAmbisonicBinauralDesign::DefaultFilterLength, uiUsedTaps)))
+    return;
+  if (!PL_TEST_RESULT(plAudioAmbisonicBinauralDesign::DesignMagLs(shortSet, 3, 2, fromShort)))
+    return;
+
+  if (!PL_TEST_INT(fromLong.m_Filters.GetCount(), fromShort.m_Filters.GetCount()))
+    return;
+  float fPeak = 0.0f;
+  float fDifference = 0.0f;
+  for (plUInt32 i = 0; i < fromShort.m_Filters.GetCount(); ++i)
+  {
+    fPeak = plMath::Max(fPeak, plMath::Abs(fromShort.m_Filters[i]));
+    fDifference = plMath::Max(fDifference, plMath::Abs(fromLong.m_Filters[i] - fromShort.m_Filters[i]));
+  }
+  Report("Ambisonics/MagLsLongSet: a 2048-tap set fitted to %u taps against the set cut to them: filters differ by %.2e of peak %.3f", uiUsedTaps, fDifference, fPeak);
+  PL_TEST_BOOL(fDifference <= 1e-5f * fPeak);
+}
+
+PL_CREATE_SIMPLE_TEST(Ambisonics, RebuildDuringTierChange)
+{
+  // A mixer rebuild right after a voice at Ambi is asked for Full, and one block later. The device keeps rendering Ambi
+  // while Full warms up and fades in, so the rebuilt voice must still reach its field: no window of the output after
+  // the rebuild drops far below the level before it.
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+
+  plAudioHrtfSpatializer spatializer;
+  if (!PL_TEST_RESULT(spatializer.Prepare(set, plOfflineAudioEngine::SampleRate, plOfflineAudioEngine::Channels, 256, 4, 3)))
+    return;
+
+  plAudioSoundFieldDecoder decoder;
+  if (!PL_TEST_RESULT(plAudioAmbisonicBinauralDesign::DesignMagLs(spatializer.GetSet(), 3, plOfflineAudioEngine::Channels, decoder, plAudioAmbisonicBinauralDesign::DefaultFilterLength, spatializer.GetIrLength())))
+    return;
+
+  plOfflineAudioEngine engine;
+  if (!PL_TEST_BOOL(engine.IsValid()))
+    return;
+  SetListener(engine);
+
+  plAudioSoundFieldManager fields;
+  if (!PL_TEST_RESULT(fields.Prepare(engine.GetEngine(), std::move(decoder))))
+    return;
+  spatializer.SetSoundFields(&fields);
+  plAudioSpatializer::SetActive(&spatializer);
+  PL_SCOPE_EXIT(plAudioSpatializer::SetActive(nullptr); spatializer.SetSoundFields(nullptr); fields.Shutdown());
+
+  plDynamicArray<float> noise;
+  MakeNoise(noise, 48000, 71, 0.3f);
+  CreateLoopEvent("PlasmaAudioTest:AmbiRebuildTier", noise);
+
+  plPlasmaAudioEventManager manager;
+  plPlasmaAudioEntityData entity(570);
+  entity.m_LastTransform.m_vPosition = plVec3(1.5f, 1.5f, 0.0f);
+  plPlasmaAudioEventData eventData;
+  if (!PL_TEST_RESULT(manager.ActivateEvent("PlasmaAudioTest:AmbiRebuildTier", &entity, &eventData, engine.GetBusGraph(), engine.GetEngine())))
+    return;
+
+  // power in windows of 64 frames, both ears
+  auto WindowPowers = [](const plDynamicArray<float>& interleaved, plDynamicArray<double>& out_powers)
+  {
+    out_powers.Clear();
+    for (plUInt32 w = 0; (w + 1) * 64 * 2 <= interleaved.GetCount(); ++w)
+    {
+      double fPower = 0.0;
+      for (plUInt32 i = w * 64 * 2; i < (w + 1) * 64 * 2; ++i)
+      {
+        fPower += static_cast<double>(interleaved[i]) * interleaved[i];
+      }
+      out_powers.PushBack(fPower / 128.0);
+    }
+  };
+
+  double fWorstDrop = 0.0;
+  for (plUInt32 uiDelay = 0; uiDelay < 2; ++uiDelay)
+  {
+    // settle at Ambi
+    spatializer.SetForcedTier(plAudioHrtfTier::Ambi);
+    plDynamicArray<float> samples;
+    engine.RenderBlocksAll(40, &manager, samples);
+    if (!PL_TEST_INT(spatializer.TakeStats().m_uiAmbiVoices, 1))
+      return;
+
+    samples.Clear();
+    engine.RenderBlocksAll(10, &manager, samples);
+    plDynamicArray<double> before;
+    WindowPowers(samples, before);
+    double fBefore = 0.0;
+    for (double f : before)
+    {
+      fBefore += f / before.GetCount();
+    }
+
+    // ask for Full (the update after the block), then rebuild after uiDelay more blocks
+    spatializer.SetForcedTier(plAudioHrtfTier::Full);
+    samples.Clear();
+    engine.RenderBlocksAll(1 + uiDelay, &manager, samples);
+    manager.DetachFromBusGraph(engine.GetBusGraph());
+    manager.ReattachToBusGraph(engine.GetBusGraph());
+    engine.RenderBlocksAll(10, &manager, samples);
+
+    plDynamicArray<double> after;
+    WindowPowers(samples, after);
+    double fMin = 1e30;
+    for (double f : after)
+    {
+      fMin = plMath::Min(fMin, f);
+    }
+    const double fDrop = ToDb(fBefore) - ToDb(fMin);
+    fWorstDrop = plMath::Max(fWorstDrop, fDrop);
+    PL_TEST_BOOL_MSG(fDrop < 6.0, "a rebuild %u block(s) after the request for Full: a 64-frame window %.1f dB below the level before", 1 + uiDelay, fDrop);
+  }
+
+  Report("Ambisonics/RebuildDuringTierChange: the quietest 64-frame window after a rebuild during Ambi to Full is %.1f dB below the level before", fWorstDrop);
+
+  manager.StopAll(true);
+  engine.RenderBlocks(4, &manager, nullptr);
+  spatializer.SetForcedTier(-1);
+}
+
 namespace plAmbiRenderTestDetail
 {
   using Complex = std::complex<double>;
@@ -1504,6 +1822,117 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, FieldTail)
   {
     PL_TEST_BOOL(collectedAt[p] > uiLastSound);
   }
+}
+
+PL_CREATE_SIMPLE_TEST(Ambisonics, FieldReleasedBeforeLastInput)
+{
+  // An idle field whose last voice gives it back while the voice's last input is still to be decoded: the field said
+  // idle in the callback before. On a device this is a release while the callback that reads the input runs; here the
+  // input is attached and the field released before the render that reads it. The field must still play that input
+  // and its tail, the same as a field that was held, and leave the graph only after.
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+
+  plAudioSoundFieldDecoder decoder;
+  if (!PL_TEST_RESULT(plAudioAmbisonicBinauralDesign::DesignMagLs(set, 1, 2, decoder)))
+    return;
+
+  constexpr plUInt32 uiTotal = 4800;
+  constexpr plUInt32 uiPeriod = 480;
+  plDynamicArray<float> outputs[2];
+  plUInt32 uiCollectedAt = 0;
+
+  for (plUInt32 uiRun = 0; uiRun < 2; ++uiRun)
+  {
+    const bool bRelease = uiRun == 1;
+
+    plOfflineAudioEngine engine;
+    if (!PL_TEST_BOOL(engine.IsValid()))
+      return;
+
+    plAudioSoundFieldManager fields;
+    plAudioSoundFieldDecoder copy = decoder;
+    if (!PL_TEST_RESULT(fields.Prepare(engine.GetEngine(), std::move(copy), 1)))
+      return;
+
+    ma_node* pEndpoint = ma_node_graph_get_endpoint(ma_engine_get_node_graph(engine.GetEngine()));
+    plMaSoundFieldNode* pField = fields.Acquire(pEndpoint);
+    if (!PL_TEST_BOOL(pField != nullptr))
+      return;
+
+    // idle first
+    engine.RenderBlocks(4, nullptr, nullptr);
+    if (!PL_TEST_BOOL(pField->m_bIdle.load()))
+      return;
+
+    BurstNode burst;
+    burst.m_uiChannels = fields.GetNumChannels();
+    burst.m_uiBurstLeft = 200;
+    ma_uint32 uiBurstChannels = burst.m_uiChannels;
+    ma_node_config cfg = ma_node_config_init();
+    cfg.vtable = &g_BurstNodeVTable;
+    cfg.pOutputChannels = &uiBurstChannels;
+    if (!PL_TEST_INT(ma_node_init(ma_engine_get_node_graph(engine.GetEngine()), &cfg, nullptr, &burst.m_Base), MA_SUCCESS))
+      return;
+    ma_node_attach_output_bus(&burst.m_Base, 0, &pField->m_Base, 0);
+
+    if (bRelease)
+    {
+      fields.Release(pField);
+      fields.CollectRungOut();
+      PL_TEST_BOOL_MSG(pField->m_bInitialized, "a field released before its last input was read left the graph at once");
+    }
+
+    plDynamicArray<float> scratch;
+    for (plUInt32 uiPos = 0; uiPos < uiTotal; uiPos += uiPeriod)
+    {
+      scratch.SetCount(uiPeriod * 2);
+      ma_uint64 uiRead = 0;
+      PL_TEST_INT(ma_engine_read_pcm_frames(engine.GetEngine(), scratch.GetData(), uiPeriod, &uiRead), MA_SUCCESS);
+      outputs[uiRun].PushBackRange(scratch.GetArrayPtr());
+
+      if (bRelease)
+      {
+        fields.CollectRungOut();
+        if (uiCollectedAt == 0 && !pField->m_bInitialized)
+          uiCollectedAt = uiPos + uiPeriod;
+      }
+    }
+
+    if (bRelease)
+    {
+      PL_TEST_BOOL_MSG(uiCollectedAt > 0, "the released field is still in the graph after %u frames", uiTotal);
+    }
+    else
+    {
+      fields.Release(pField);
+    }
+
+    ma_node_detach_output_bus(&burst.m_Base, 0);
+    ma_node_uninit(&burst.m_Base, nullptr);
+    fields.Shutdown();
+  }
+
+  float fPeak = 0.0f;
+  float fDifference = 0.0f;
+  plUInt32 uiLastSound = 0;
+  for (plUInt32 i = 0; i < outputs[0].GetCount() && i < outputs[1].GetCount(); ++i)
+  {
+    fPeak = plMath::Max(fPeak, plMath::Abs(outputs[0][i]));
+    fDifference = plMath::Max(fDifference, plMath::Abs(outputs[1][i] - outputs[0][i]));
+  }
+  for (plUInt32 i = 0; i < outputs[0].GetCount(); ++i)
+  {
+    if (plMath::Abs(outputs[0][i]) > 1e-4f * fPeak)
+      uiLastSound = i / 2;
+  }
+
+  Report("Ambisonics/FieldReleasedBeforeLastInput: held and released fields differ by %.2e of peak %.3f; the tail ends at frame %u, the released field left the graph at %u", fDifference, fPeak, uiLastSound, uiCollectedAt);
+  PL_TEST_BOOL(fPeak > 0.01f);
+  PL_TEST_INT(outputs[1].GetCount(), outputs[0].GetCount());
+  PL_TEST_BOOL(fDifference < 1e-4f * fPeak);
+  PL_TEST_BOOL(uiCollectedAt > uiLastSound);
 }
 
 PL_CREATE_SIMPLE_TEST(Ambisonics, FieldPoolGrowth)

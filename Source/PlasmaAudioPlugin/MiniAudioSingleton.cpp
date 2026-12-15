@@ -327,8 +327,8 @@ void plMiniAudioSingleton::TimedDataCallback(ma_device* pDevice, void* pOutput, 
   // runs on the device thread; the device only runs between InitEngine and UninitEngine, while the singleton exists
   plMiniAudioSingleton* pThis = GetSingleton();
 
-  // counted before the mix as well as after it: a bed destroyed while this buffer mixes is still in the buffer
-  const bool bBedsBeforeMix = plAudioAmbisonicBed::GetNumDecodingBeds() > 0;
+  // whether a self-decoding bed renders into this buffer: cleared here, set by any bed that renders during the mix
+  plAudioAmbisonicBed::TakeDecodedSinceLastCall();
 
   const plTime tStart = plTime::Now();
   pThis->m_OriginalDataCallback(pDevice, pOutput, pInput, uiFrameCount);
@@ -342,9 +342,17 @@ void plMiniAudioSingleton::TimedDataCallback(ma_device* pDevice, void* pOutput, 
   // the engine mixes in f32; the peak falls off like the bus meters'
   if (pDevice->playback.format == ma_format_f32)
   {
-    // Headphones and ambisonic speakers: nothing reaches the output above the safety limiter's ceiling. The same while
-    // an ambisonic clip decodes itself (Panning mode, or headphones without the Ambi tier), as several such clips add up.
-    if (pThis->m_bSafetyLimiterOn.load(std::memory_order_relaxed) || bBedsBeforeMix || plAudioAmbisonicBed::GetNumDecodingBeds() > 0)
+    // the output gain (master volume, mute, suspend and switch fades), ramped over the buffer from where the last ended
+    const float fGainTarget = pThis->m_fDeviceGainTarget.load(std::memory_order_relaxed);
+    plMiniAudioDsp::ApplyGainRamp(static_cast<float*>(pOutput), uiFrameCount, pDevice->playback.channels, pThis->m_fDeviceGain, fGainTarget);
+    pThis->m_fDeviceGain = fGainTarget;
+    pThis->m_fDeviceGainRendered.store(fGainTarget, std::memory_order_release);
+
+    // Headphones and ambisonic speakers: nothing reaches the output above the safety limiter's ceiling. The same for a
+    // buffer an ambisonic clip decoded itself into (Panning mode, or headphones without the Ambi tier), as several such
+    // clips add up.
+    const bool bBedDecoded = plAudioAmbisonicBed::TakeDecodedSinceLastCall();
+    if (pThis->m_bSafetyLimiterOn.load(std::memory_order_relaxed) || bBedDecoded || plAudioAmbisonicBed::GetNumDecodingBeds() > 0)
       pThis->m_SafetyLimiter.Process(static_cast<float*>(pOutput), uiFrameCount, pDevice->playback.channels);
 
     const float* pSamples = static_cast<const float*>(pOutput);
@@ -444,6 +452,13 @@ void plMiniAudioSingleton::SetAmbisonicOrder(plUInt32 uiOrder)
 float plMiniAudioSingleton::GetOutputGain() const
 {
   return cvar_MiniAudioMute ? 0.0f : cvar_MiniAudioMasterVolume * m_fSuspendGain * m_fSwitchGain;
+}
+
+void plMiniAudioSingleton::ApplyOutputGain()
+{
+  const float fGain = GetOutputGain();
+  m_fDeviceGainTarget.store(fGain, std::memory_order_relaxed);
+  ma_engine_set_volume(&m_pData->m_Engine, m_bHeadless ? fGain : 1.0f);
 }
 
 void plMiniAudioSingleton::ResolveHeadphoneMode(const ma_device_id* pDeviceId)
@@ -966,7 +981,11 @@ plResult plMiniAudioSingleton::InitEngine()
     m_OriginalDataCallback = pDevice->onData;
     pDevice->onData = &plMiniAudioSingleton::TimedDataCallback;
     m_SafetyLimiter.Prepare(pDevice->sampleRate);
-    ma_engine_set_volume(&m_pData->m_Engine, GetOutputGain());
+    // the callback ramps the output gain from here on; the engine's volume stays at 1
+    m_fDeviceGain = GetOutputGain();
+    m_fDeviceGainTarget.store(m_fDeviceGain, std::memory_order_relaxed);
+    m_fDeviceGainRendered.store(m_fDeviceGain, std::memory_order_relaxed);
+    ma_engine_set_volume(&m_pData->m_Engine, 1.0f);
 
     if (!m_bDeviceRecovery && !cvar_MiniAudioPause && !m_bSuspendStopped && ma_engine_start(&m_pData->m_Engine) != MA_SUCCESS)
     {
@@ -1018,7 +1037,7 @@ plResult plMiniAudioSingleton::InitEngine()
   m_bEnginePaused = m_bDeviceRecovery || cvar_MiniAudioPause || m_bSuspendStopped;
   m_LastReinitCheck = plTime::Now();
   m_bDeviceStopExpected = m_bEnginePaused;
-  ma_engine_set_volume(&m_pData->m_Engine, GetOutputGain());
+  ApplyOutputGain();
   if (m_bDeviceRecovery && m_uiRecoverySampleRate != 0)
   {
     const ma_uint32 uiRate = ma_engine_get_sample_rate(&m_pData->m_Engine);
@@ -1299,8 +1318,17 @@ void plMiniAudioSingleton::UpdateSound(plTime delta)
 
   if (m_bSwitchFadingOut)
   {
+    const bool bWasAudible = m_fSwitchGain > 0.0f;
     m_fSwitchGain = plMath::Max(0.0f, m_fSwitchGain - static_cast<float>(delta.GetSeconds()) / fSwitchFadeSeconds);
-    if (m_fSwitchGain <= 0.0f || m_bEnginePaused || m_bHeadless)
+    if (bWasAudible)
+      m_SwitchSilentFor = plTime::MakeZero();
+    else
+      m_SwitchSilentFor += delta;
+
+    // the output is rebuilt once the device has played the fade down to silence (the callback ramps to the gain set
+    // below), or a quarter second of updates after the fade ended if the device plays nothing
+    const bool bSilenceRendered = m_fDeviceGainRendered.load(std::memory_order_acquire) <= 0.0f || m_SwitchSilentFor > plTime::MakeFromSeconds(0.25);
+    if ((m_fSwitchGain <= 0.0f && bSilenceRendered) || m_bEnginePaused || m_bHeadless)
     {
       m_fSwitchGain = 0.0f;
       m_bSwitchFadingOut = false;
@@ -1363,7 +1391,7 @@ void plMiniAudioSingleton::UpdateSound(plTime delta)
     }
     m_bEnginePaused = false;
 
-    PL_MA_CHECK(ma_engine_set_volume(&m_pData->m_Engine, GetOutputGain()));
+    ApplyOutputGain();
 
     // without a device nothing pulls the graph; mixing here keeps the engine clock and voice ends moving
     if (m_bHeadless)

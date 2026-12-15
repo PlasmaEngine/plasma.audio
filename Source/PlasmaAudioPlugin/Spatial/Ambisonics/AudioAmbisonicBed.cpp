@@ -9,10 +9,15 @@
 
 namespace
 {
+  /// Set whenever a self-decoding bed renders (see plAudioAmbisonicBed::TakeDecodedSinceLastCall).
+  std::atomic<bool> s_bDecodedSinceTake = false;
+
   void plMaAmbiBedNodeProcess(ma_node* pNodeBase, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut)
   {
     PL_IGNORE_UNUSED(pFrameCountIn);
     auto* p = reinterpret_cast<plMaAmbiBedNode*>(pNodeBase);
+    if (p->m_bDecodes)
+      s_bDecodedSinceTake.store(true, std::memory_order_relaxed);
 
     // a new orientation: this period fades to it from the one before
     bool bFade = false;
@@ -216,6 +221,11 @@ plMaAmbiBedNode* plAudioAmbisonicBed::Create(ma_engine* pEngine, plUInt32 uiClip
 plUInt32 plAudioAmbisonicBed::GetNumDecodingBeds()
 {
   return s_uiDecodingBeds.load(std::memory_order_relaxed);
+}
+
+bool plAudioAmbisonicBed::TakeDecodedSinceLastCall()
+{
+  return s_bDecodedSinceTake.exchange(false, std::memory_order_relaxed);
 }
 
 void plAudioAmbisonicBed::Destroy(plMaAmbiBedNode* pNode)

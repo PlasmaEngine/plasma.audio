@@ -161,7 +161,8 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
   const plUInt32 uiFft = 2 * uiFilterLength;
   const plUInt32 uiBins = uiFft / 2 + 1;
   const double fRate = static_cast<double>(set.GetSampleRate());
-  if (set.GetIrLength() + set.GetMaxDelay() + ModellingDelay + 2 > uiFft)
+  // only the fitted taps have to fit, with the ears' delays and the modelling delay, in the FFT
+  if (uiTaps + set.GetMaxDelay() + ModellingDelay + 2 > uiFft)
     return PL_FAILURE;
 
   plDynamicArray<double> weights;

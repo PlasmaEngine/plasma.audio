@@ -81,4 +81,9 @@ namespace plAudioAmbisonicBed
   /// engine. Several such beds add up on the speakers with no field to share a decode, so while any exists the output's
   /// safety limiter runs (plMiniAudioSingleton's output callback). Any thread.
   PL_PLASMAAUDIOPLUGIN_DLL plUInt32 GetNumDecodingBeds();
+
+  /// \brief Whether a self-decoding bed has rendered since the previous call, which clears it. The output callback takes
+  /// it before and after each mix, so a buffer a bed played into is limited even when the bed was made and destroyed
+  /// within that buffer.
+  PL_PLASMAAUDIOPLUGIN_DLL bool TakeDecodedSinceLastCall();
 } // namespace plAudioAmbisonicBed

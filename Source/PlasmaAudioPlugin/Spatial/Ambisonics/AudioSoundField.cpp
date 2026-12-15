@@ -158,6 +158,7 @@ namespace
     }
 
     pField->m_pOwner->m_uiCostNanoseconds.fetch_add(static_cast<plUInt64>((plTime::Now() - tStart).GetNanoseconds()), std::memory_order_relaxed);
+    pField->m_uiCallbacks.fetch_add(1, std::memory_order_release);
   }
 
   // Processed every period, also while no voice feeds it (miniaudio then hands over silence): otherwise a field whose
@@ -417,6 +418,8 @@ void plAudioSoundFieldManager::Release(plMaSoundFieldNode* pField)
 
   // the last voice's input stops here, its output does not: the field rings out in the graph and is collected later
   --pField->m_uiRefCount;
+  if (pField->m_uiRefCount == 0)
+    pField->m_uiReleasedAtCallback = pField->m_uiCallbacks.load(std::memory_order_acquire);
   CollectRungOutLocked();
 }
 
@@ -440,9 +443,16 @@ void plAudioSoundFieldManager::CollectRungOutLocked()
 {
   for (auto& pField : m_Fields)
   {
-    // idle: the input has been silent for longer than the decode rings, so the output is silence from here on; detached:
-    // its bus is gone, and nothing it plays is heard
-    if (pField->m_uiRefCount == 0 && pField->m_bInitialized && (pField->m_bIdle.load(std::memory_order_relaxed) || !IsAttachedTo(*pField, pField->m_pBusInput)))
+    if (pField->m_uiRefCount != 0 || !pField->m_bInitialized)
+      continue;
+
+    // Idle: the input has been silent for longer than the decode rings, so the output is silence from here on. The idle
+    // must come from a callback that began after the release: two finished since then. The one running at the release
+    // may already have read the last voice's input and still say idle from the callback before. Detached: its bus is
+    // gone, and nothing it plays is heard.
+    const bool bCallbackSinceRelease = pField->m_uiCallbacks.load(std::memory_order_acquire) - pField->m_uiReleasedAtCallback >= 2;
+    const bool bRungOut = bCallbackSinceRelease && pField->m_bIdle.load(std::memory_order_relaxed);
+    if (bRungOut || !IsAttachedTo(*pField, pField->m_pBusInput))
     {
       UninitField(*pField);
     }
