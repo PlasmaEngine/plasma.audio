@@ -7,6 +7,7 @@ MiniAudioSound;Sound (legacy)
 
 Audio_Clip;Audio Clip
 Audio_Clip_And_Event;Audio Clip + Audio Event
+Audio_Clip_Dialogue;Audio Clip (Dialogue)
 Audio_HrtfSet;Audio HRTF Set
 
 # Spatial mode of events
@@ -79,6 +80,9 @@ HrtfSet;HRTF Set
 HrtfQuality;3D Audio Quality
 HrtfMaxVoices;Full HRTF Voices
 AuditionWithHeadphones;Audition With Headphones
+Speech;Speech;Dialogue: faces on the entity that plays this clip follow it, live-analysed when it has no lip-sync track
+GenerateLipSync;Generate Lip Sync;Bakes a lip-sync track per language into the clip, from its timing file or by analysing the audio
+TimingFile;Timing File;Lip-sync timing for this language (Rhubarb TSV or JSON, Praat TextGrid); empty analyses the audio
 
 # Audio Graph
 

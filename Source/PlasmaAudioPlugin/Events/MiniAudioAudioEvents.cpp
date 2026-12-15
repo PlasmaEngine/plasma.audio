@@ -8,6 +8,7 @@
 #include <Foundation/Threading/Lock.h>
 #include <PlasmaAudioPlugin/Clips/AudioClipResource.h>
 #include <PlasmaAudioPlugin/Clips/AudioClipResourceLoader.h>
+#include <PlasmaAudioPlugin/Events/AudioSpeechTap.h>
 #include <PlasmaAudioPlugin/Events/MiniAudioAudioEvents.h>
 #include <PlasmaAudioPlugin/Mixer/MiniAudioBusGraph.h>
 #include <PlasmaAudioPlugin/MiniAudioAtlData.h>
@@ -112,6 +113,15 @@ namespace
         }
       }
 
+      // a dialogue line without a lip-sync track is analysed live from what the voice reads
+      if (pInnerOut != nullptr && uiInnerRead > 0)
+      {
+        if (auto* pTap = reinterpret_cast<plAudioSpeechTap*>(static_cast<plInt64>(pSource->m_iSpeechTap)))
+        {
+          pTap->Write(pInnerOut, uiInnerRead, pSource->m_eFormat, pSource->m_uiChannels, pSource->m_uiSampleRate);
+        }
+      }
+
       uiRead += uiInnerRead;
 
       // Publish the position for the audio thread. Frames returned without the cursor advancing are the silence a
@@ -196,13 +206,14 @@ namespace
     pSource->m_fEnginePosition = 0.0;
     pSource->m_iEndFrame = 0;
     pSource->m_iEndFadeFrames = 0;
+    pSource->m_iSpeechTap = 0;
 
     // the inner source may already have been sought to where a realized voice resumes
     ma_uint64 uiCursor = 0;
     ma_data_source_get_cursor_in_pcm_frames(pInner, &uiCursor);
     pSource->m_iPublishedCursor = static_cast<plInt64>(uiCursor);
 
-    const ma_result formatResult = ma_data_source_get_data_format(pInner, &pSource->m_eFormat, &pSource->m_uiChannels, nullptr, nullptr, 0);
+    const ma_result formatResult = ma_data_source_get_data_format(pInner, &pSource->m_eFormat, &pSource->m_uiChannels, &pSource->m_uiSampleRate, nullptr, 0);
     if (formatResult != MA_SUCCESS)
       return formatResult;
 
@@ -962,6 +973,7 @@ plResult plPlasmaAudioEventInstance::InitClipSource(Voice& voice, const plAudioC
   voice.m_hClip = hClip;
   voice.m_pClip = pClip;
   voice.m_bClipSourceValid = true;
+  voice.m_bSpeech = pClip->IsSpeech();
   voice.m_pInner = voice.m_pClipSource->m_pSource;
   voice.m_uiSourceSampleRate = pClip->GetSampleRate();
   voice.m_uiLengthSourceFrames = pClip->GetFrames();
@@ -2164,6 +2176,7 @@ void plPlasmaAudioEventInstance::StopVoice(Voice& voice)
 
   voice.m_bActive = false;
   voice.m_bVirtual = false;
+  voice.m_bSpeech = false;
   voice.m_hClip.Invalidate();
   voice.m_bNativeLoop = false;
   voice.m_bLoopPoints = false;
@@ -2871,6 +2884,85 @@ void plPlasmaAudioEventInstance::AppendSnapshotVoices(plDynamicArray<plAudioVoic
     if (m_Voices[uiVoice].m_bActive)
     {
       FillVoiceSnapshot(uiVoice, inout_voices.ExpandAndGetRef());
+    }
+  }
+}
+
+bool plPlasmaAudioEventInstance::FindSpeechVoice(ma_uint64 uiNow, SpeechVoice& out_voice) const
+{
+  bool bFound = false;
+  ma_uint64 uiNewestStart = 0;
+
+  for (plUInt32 uiVoice = 0; uiVoice < m_Voices.GetCount(); ++uiVoice)
+  {
+    const Voice& voice = m_Voices[uiVoice];
+
+    // a voice scheduled within the look-ahead has not started to speak yet
+    if (!voice.m_bActive || !voice.m_bSpeech || voice.m_uiSourceSampleRate == 0 || voice.m_uiStartFrame > uiNow)
+      continue;
+
+    if (bFound && voice.m_uiStartFrame < uiNewestStart)
+      continue;
+
+    double fCursor = 0.0;
+    if (voice.m_bVirtual)
+    {
+      const ma_uint64 uiFrom = plMath::Max(voice.m_uiVirtualCursorFrame, voice.m_uiStartFrame);
+      fCursor = voice.m_fVirtualCursor + ((uiNow > uiFrom) ? static_cast<double>(uiNow - uiFrom) * GetSourceFramesPerEngineFrame(voice) : 0.0);
+    }
+    else if (voice.m_bSourceValid)
+    {
+      fCursor = static_cast<double>(static_cast<plInt64>(voice.m_Source.m_iPublishedCursor));
+    }
+    else
+    {
+      continue;
+    }
+
+    // the line is over once its data ran out, even while the voice pads its last frame
+    if (!voice.m_bNativeLoop && voice.m_uiLengthSourceFrames > 0 && fCursor >= static_cast<double>(voice.m_uiLengthSourceFrames))
+      continue;
+
+    const InstrumentState& state = m_Instruments[voice.m_uiInstrument];
+
+    out_voice.m_pClip = (!voice.m_bVirtual && voice.m_bClipSourceValid) ? voice.m_pClip : nullptr;
+    out_voice.m_fClipTime = fCursor / voice.m_uiSourceSampleRate;
+    out_voice.m_fPitch = static_cast<float>(GetSourceFramesPerEngineFrame(voice) * m_uiSampleRate / voice.m_uiSourceSampleRate);
+    out_voice.m_fGain = m_bStopping ? 0.0f : plMath::Clamp(m_fCurrentVolumeMultiplier * state.m_fRangeGain * state.m_fAutomationGain, 0.0f, 1.0f);
+    out_voice.m_uiVoice = uiVoice;
+
+    const plUInt64 keyParts[3] = {m_uiSerial, uiVoice, voice.m_uiStartFrame};
+    out_voice.m_uiVoiceKey = plHashingUtils::xxHash64(keyParts, sizeof(keyParts));
+
+    uiNewestStart = voice.m_uiStartFrame;
+    bFound = true;
+  }
+
+  return bFound;
+}
+
+void plPlasmaAudioEventInstance::SetSpeechTap(plUInt32 uiVoice, plAudioSpeechTap* pTap)
+{
+  for (plUInt32 v = 0; v < m_Voices.GetCount(); ++v)
+  {
+    Voice& voice = m_Voices[v];
+    const bool bFeeds = v == uiVoice && pTap != nullptr && voice.m_bActive && !voice.m_bVirtual && voice.m_bSourceValid;
+    const plInt64 iTap = bFeeds ? reinterpret_cast<plInt64>(pTap) : 0;
+
+    if (static_cast<plInt64>(voice.m_Source.m_iSpeechTap) != iTap)
+    {
+      voice.m_Source.m_iSpeechTap = iTap;
+    }
+  }
+}
+
+void plPlasmaAudioEventInstance::RemoveSpeechTap(const plAudioSpeechTap* pTap)
+{
+  for (Voice& voice : m_Voices)
+  {
+    if (static_cast<plInt64>(voice.m_Source.m_iSpeechTap) == reinterpret_cast<plInt64>(pTap))
+    {
+      voice.m_Source.m_iSpeechTap = 0;
     }
   }
 }
@@ -4510,6 +4602,58 @@ bool plPlasmaAudioEventManager::GetMusicPosition(const plPlasmaAudioEventData* p
   }
 
   return false;
+}
+
+bool plPlasmaAudioEventManager::GetSpeech(plAudioSystemDataID uiEntityId, plAudioSpeechTap* pTap, plPlasmaAudioEventInstance::SpeechVoice& out_voice, plLipSyncTrack& inout_track, plUInt64& inout_uiTrackKey)
+{
+  PL_LOCK(m_Mutex);
+
+  plPlasmaAudioEventInstance* pSpeaker = nullptr;
+
+  for (const auto& pInstance : m_Instances)
+  {
+    if (pInstance->m_pEntity == nullptr || pInstance->m_pEntity->m_uiEntityId != uiEntityId || pInstance->GetEngine() == nullptr)
+      continue;
+
+    plPlasmaAudioEventInstance::SpeechVoice voice;
+    if ((pSpeaker == nullptr || pInstance->m_uiSerial > pSpeaker->m_uiSerial) && pInstance->FindSpeechVoice(ma_engine_get_time_in_pcm_frames(pInstance->GetEngine()), voice))
+    {
+      pSpeaker = pInstance.Borrow();
+      out_voice = voice;
+    }
+  }
+
+  // only the speaker's voice feeds the tap
+  for (const auto& pInstance : m_Instances)
+  {
+    if (pInstance->m_pEntity != nullptr && pInstance->m_pEntity->m_uiEntityId == uiEntityId)
+    {
+      pInstance->SetSpeechTap(pInstance.Borrow() == pSpeaker ? out_voice.m_uiVoice : plInvalidIndex, pTap);
+    }
+  }
+
+  if (pSpeaker == nullptr)
+    return false;
+
+  // the clip's track is copied while the real voice holds the clip, so a reload (language switch) cannot change it under the reader
+  if (inout_uiTrackKey != out_voice.m_uiVoiceKey && out_voice.m_pClip != nullptr)
+  {
+    inout_track = out_voice.m_pClip->GetLipSyncTrack();
+    inout_uiTrackKey = out_voice.m_uiVoiceKey;
+  }
+
+  out_voice.m_pClip = nullptr; // only valid under the mutex
+  return true;
+}
+
+void plPlasmaAudioEventManager::RemoveSpeechTap(const plAudioSpeechTap* pTap)
+{
+  PL_LOCK(m_Mutex);
+
+  for (const auto& pInstance : m_Instances)
+  {
+    pInstance->RemoveSpeechTap(pTap);
+  }
 }
 
 void plPlasmaAudioEventManager::TakeMarkers(plPlasmaAudioEventData* pEventData, plDynamicArray<plString>& out_markers)

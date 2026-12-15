@@ -1,5 +1,6 @@
 #include <PlasmaAudioPlugin/PlasmaAudioPluginPCH.h>
 
+#include <AudioSystem/LipSync/VisemeAnalyzer.h>
 #include <Foundation/IO/OSFile.h>
 #include <Foundation/IO/Stream.h>
 #include <Foundation/Strings/PathUtils.h>
@@ -25,6 +26,8 @@ namespace
     plUInt64 m_uiLoopEnd = 0;
     float m_fMeasuredLufs = -plMath::Infinity<float>();
     float m_fAppliedGainDb = 0.0f;
+    double m_fTrimmedSeconds = 0.0; ///< silence trimmed from the start
+    plLipSyncTrack m_LipSync;
 
     plUInt64 GetFrames() const { return m_Samples.GetCount() / m_uiChannels; }
   };
@@ -142,6 +145,7 @@ namespace
         trimmed.SetCountUninitialized(static_cast<plUInt32>((uiEnd - uiFirst) * uiChannels));
         plMemoryUtils::Copy(trimmed.GetData(), out_audio.m_Samples.GetData() + uiFirst * uiChannels, static_cast<size_t>(trimmed.GetCount()));
         out_audio.m_Samples = std::move(trimmed);
+        out_audio.m_fTrimmedSeconds = static_cast<double>(uiFirst) / out_audio.m_uiSampleRate;
 
         if (out_audio.m_bHasLoop)
         {
@@ -187,6 +191,73 @@ namespace
 
         out_audio.m_fAppliedGainDb = fGainDb;
       }
+    }
+
+    return PL_SUCCESS;
+  }
+
+  /// The lip-sync track of one processed language: the analysis of its audio or, with a timing track, that timing moved
+  /// by the trimmed silence, with the jaw energy of the analysis.
+  plResult BakeLipSync(const ProcessedAudio& audio, const plLipSyncTrack* pTiming, plLipSyncTrack& out_track)
+  {
+    const plUInt64 uiFrames = audio.GetFrames();
+
+    plDynamicArray<float> mono;
+    mono.SetCountUninitialized(static_cast<plUInt32>(uiFrames));
+    for (plUInt64 f = 0; f < uiFrames; ++f)
+    {
+      float fSum = 0.0f;
+      for (plUInt32 c = 0; c < audio.m_uiChannels; ++c)
+        fSum += audio.m_Samples[static_cast<plUInt32>(f * audio.m_uiChannels + c)];
+      mono[static_cast<plUInt32>(f)] = fSum / audio.m_uiChannels;
+    }
+
+    plLipSyncTrack analysed;
+    if (plVisemeAnalyzer::AnalyzeOffline(mono, audio.m_uiSampleRate, analysed).Failed())
+    {
+      plLog::Error("The lip-sync analysis of the audio clip failed");
+      return PL_FAILURE;
+    }
+
+    if (pTiming == nullptr || pTiming->IsEmpty())
+    {
+      out_track = std::move(analysed);
+      return PL_SUCCESS;
+    }
+
+    const float fDuration = static_cast<float>(static_cast<double>(uiFrames) / audio.m_uiSampleRate);
+    const float fShift = static_cast<float>(audio.m_fTrimmedSeconds);
+
+    out_track.Clear();
+    out_track.m_fDuration = fDuration;
+
+    for (const plLipSyncKey& key : pTiming->m_Keys)
+    {
+      plLipSyncKey moved = key;
+      moved.m_fTime = key.m_fTime - fShift;
+
+      if (moved.m_fTime >= fDuration)
+        break;
+
+      // a key that starts in the trimmed silence still holds at the start
+      if (moved.m_fTime <= 0.0f)
+      {
+        moved.m_fTime = 0.0f;
+        if (!out_track.m_Keys.IsEmpty())
+          out_track.m_Keys.PopBack();
+      }
+
+      out_track.m_Keys.PushBack(moved);
+    }
+
+    out_track.m_Energy = analysed.m_Energy;
+    out_track.Simplify(0.0f);
+
+    const plStatus status = out_track.Validate();
+    if (status.Failed())
+    {
+      plLog::Error("The lip-sync timing of the audio clip is invalid: {}", status.m_sMessage);
+      return PL_FAILURE;
     }
 
     return PL_SUCCESS;
@@ -354,6 +425,13 @@ plResult plAudioClipBuilder::Build(plArrayPtr<const plAudioClipSourcePcm* const>
       return PL_FAILURE;
     }
 
+    // before the padding, so silence added to match the longest language does not count as part of the line
+    if (settings.m_bGenerateLipSync)
+    {
+      const plLipSyncTrack* pTiming = i < settings.m_TimingTracks.GetCount() ? &settings.m_TimingTracks[i] : nullptr;
+      PL_SUCCEED_OR_RETURN(BakeLipSync(languages[i], pTiming, languages[i].m_LipSync));
+    }
+
     uiFrames = plMath::Max(uiFrames, languages[i].GetFrames());
   }
 
@@ -372,6 +450,7 @@ plResult plAudioClipBuilder::Build(plArrayPtr<const plAudioClipSourcePcm* const>
   header.m_eLoadMode = settings.m_eLoadMode;
   header.m_uiChannels = uiChannels;
   header.m_bHasLoop = main.m_bHasLoop;
+  header.m_bSpeech = settings.m_bSpeech || settings.m_bGenerateLipSync;
   header.m_uiSampleRate = uiTargetRate;
   header.m_uiFrames = uiFrames;
   header.m_uiLoopStart = main.m_uiLoopStart;
@@ -424,6 +503,7 @@ plResult plAudioClipBuilder::Build(plArrayPtr<const plAudioClipSourcePcm* const>
 
     plAudioClipLanguageEntry& entry = header.m_Languages.ExpandAndGetRef();
     entry.m_sLanguage = settings.m_Languages.IsEmpty() ? plString() : settings.m_Languages[i];
+    entry.m_LipSync = std::move(audio.m_LipSync);
 
     if (settings.m_eCodec == plAudioClipCodec::ImaAdpcm)
     {

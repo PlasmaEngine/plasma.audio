@@ -33,6 +33,7 @@ class plAudioClipLanguageVariant : public plReflectedClass
 public:
   plString m_sLanguage;
   plString m_sFile;
+  plString m_sTimingFile; ///< lip-sync timing of this language (Rhubarb TSV or JSON, Praat TextGrid); empty: analysed
 };
 
 class plAudioClipAssetProperties : public plReflectedClass
@@ -56,6 +57,13 @@ public:
   bool m_bOverrideLoop = false;
   float m_fLoopStart = 0.0f; ///< seconds of the source file
   float m_fLoopEnd = 0.0f;   ///< seconds of the source file, 0 loops to the end
+
+  /// \name Lip Sync
+  ///@{
+  bool m_bSpeech = false;          ///< dialogue: faces on the entity that plays the clip follow it
+  bool m_bGenerateLipSync = false; ///< bakes a lip-sync track per language (implies Speech)
+  plString m_sTimingFile;          ///< timing of the default language (Rhubarb TSV or JSON, Praat TextGrid); empty: analysed
+  ///@}
 
   plDynamicArray<plAudioClipPlatformOverride> m_PlatformOverrides;
   plDynamicArray<plAudioClipLanguageVariant> m_Languages;

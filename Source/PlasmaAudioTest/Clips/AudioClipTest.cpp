@@ -509,7 +509,7 @@ PL_CREATE_SIMPLE_TEST(AudioClip, VoiceSource)
     if (!PL_TEST_RESULT(header.Read(reader)))
       return;
 
-    PL_TEST_INT(header.m_uiVersion, 3);
+    PL_TEST_INT(header.m_uiVersion, 4);
     PL_TEST_INT(header.m_Languages.GetCount(), 2);
     PL_TEST_INT(header.m_SeekTable.GetCount(), 3);
     PL_TEST_INT(header.m_Languages[1].m_SeekTable.GetCount(), 3);
