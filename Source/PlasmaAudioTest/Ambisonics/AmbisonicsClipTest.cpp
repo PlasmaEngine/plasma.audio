@@ -4,6 +4,7 @@
 #include <Foundation/IO/FileSystem/FileSystem.h>
 #include <Foundation/IO/FileSystem/FileWriter.h>
 #include <Foundation/IO/MemoryStream.h>
+#include <Foundation/IO/OSFile.h>
 #include <Foundation/Types/ScopeExit.h>
 #include <Foundation/Utilities/AssetFileHeader.h>
 #include <MiniAudio/miniaudio.h>
@@ -264,6 +265,96 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, FormatFromFileName)
     const bool bAmbisonic = plAudioAmbisonics::GuessFormatFromFileName(c.m_szName, c.m_uiChannels, format);
     PL_TEST_BOOL_MSG(bAmbisonic == c.m_bAmbisonic, "'%s', %u channels: ambisonic %d", c.m_szName, c.m_uiChannels, bAmbisonic ? 1 : 0);
     PL_TEST_INT_MSG(format, c.m_Format, "'%s'", c.m_szName);
+  }
+}
+
+PL_CREATE_SIMPLE_TEST(Ambisonics, DemoSounds)
+{
+  // The Ambisonics Demo sample's recordings (Utilities/MakeAmbisonicsDemoSounds.py). The chime files at every order and
+  // in every format are one field, so once converted to ambiX each matches the order-3 ambiX file cut to its channels.
+  // The test runs from <package>/Bin/Tests/<config>.
+  plStringBuilder sFolder = plOSFile::GetApplicationDirectory();
+  sFolder.AppendPath("../../../Samples/AmbisonicsDemo/Sounds");
+  sFolder.MakeCleanPath();
+
+  auto Decode = [&](const char* szName, plAudioClipSourcePcm& out_source)
+  {
+    plStringBuilder sPath = sFolder;
+    sPath.AppendPath(szName);
+    return PL_TEST_BOOL_MSG(plAudioClipBuilder::DecodeSourceFile(sPath, out_source).Succeeded(), "%s did not decode", sPath.GetData());
+  };
+
+  // no channel of any file above -3 dBFS (one 16-bit step of headroom for the rounding)
+  const float fPeakLimit = plMath::Pow(10.0f, -3.0f / 20.0f) + 1.0f / 32768.0f;
+  auto Peak = [](const plAudioClipSourcePcm& source)
+  {
+    float fPeak = 0.0f;
+    for (float f : source.m_Samples)
+      fPeak = plMath::Max(fPeak, plMath::Abs(f));
+    return fPeak;
+  };
+
+  plAudioClipSourcePcm reference;
+  if (!Decode("Chimes_hoa3_ambix.wav", reference))
+    return;
+  PL_TEST_INT(reference.m_uiChannels, 16);
+  PL_TEST_INT(reference.m_uiSampleRate, 48000);
+  const plUInt64 uiFrames = reference.GetFrames();
+  PL_TEST_INT(static_cast<plInt64>(uiFrames), 8 * 48000);
+
+  struct Case
+  {
+    const char* m_szName;
+    plUInt32 m_uiOrder;
+    plAudioAmbisonicFormat::Enum m_Format;
+  };
+
+  const Case cases[] = {
+    {"Chimes_foa_ambix.wav", 1, plAudioAmbisonicFormat::AmbiX},
+    {"Chimes_hoa2_ambix.wav", 2, plAudioAmbisonicFormat::AmbiX},
+    {"Chimes_hoa3_ambix.wav", 3, plAudioAmbisonicFormat::AmbiX},
+    {"Chimes_foa_fuma.wav", 1, plAudioAmbisonicFormat::FuMa},
+    {"Chimes_hoa3_n3d.wav", 3, plAudioAmbisonicFormat::N3D},
+    {"Carousel_hoa3_ambix.wav", 3, plAudioAmbisonicFormat::AmbiX},
+  };
+
+  for (const Case& c : cases)
+  {
+    plAudioClipSourcePcm source;
+    if (!Decode(c.m_szName, source))
+      continue;
+
+    const plUInt32 uiChannels = plAudioAmbisonics::GetNumChannels(c.m_uiOrder);
+    if (!PL_TEST_INT_MSG(source.m_uiChannels, uiChannels, "%s", c.m_szName))
+      continue;
+
+    // the name tells the clip import the format
+    plAudioAmbisonicFormat::Enum format = plAudioAmbisonicFormat::AmbiX;
+    PL_TEST_BOOL_MSG(plAudioAmbisonics::GuessFormatFromFileName(c.m_szName, uiChannels, format), "%s", c.m_szName);
+    PL_TEST_INT_MSG(format, c.m_Format, "%s", c.m_szName);
+
+    const float fPeak = Peak(source);
+    PL_TEST_BOOL_MSG(fPeak <= fPeakLimit, "%s peaks at %.2f dBFS", c.m_szName, 20.0f * plMath::Log10(fPeak));
+
+    // the carousel is a different recording
+    if (plStringUtils::StartsWith(c.m_szName, "Carousel"))
+      continue;
+
+    if (!PL_TEST_INT_MSG(static_cast<plInt64>(source.GetFrames()), static_cast<plInt64>(uiFrames), "%s", c.m_szName))
+      continue;
+    if (!PL_TEST_RESULT(plAudioAmbisonics::ConvertToAmbiX(c.m_Format, c.m_uiOrder, source.m_Samples.GetData(), uiFrames)))
+      continue;
+
+    float fMaxError = 0.0f;
+    for (plUInt64 f = 0; f < uiFrames; ++f)
+    {
+      for (plUInt32 n = 0; n < uiChannels; ++n)
+      {
+        fMaxError = plMath::Max(fMaxError, plMath::Abs(source.m_Samples[static_cast<plUInt32>(f * uiChannels + n)] - reference.m_Samples[static_cast<plUInt32>(f * 16 + n)]));
+      }
+    }
+    Report("Ambisonics/DemoSounds: %s, largest difference to the order-3 ambiX file %.6f", c.m_szName, fMaxError);
+    PL_TEST_BOOL_MSG(fMaxError < 1e-4f, "%s differs from the order-3 ambiX file by %.6f", c.m_szName, fMaxError);
   }
 }
 

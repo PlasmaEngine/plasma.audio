@@ -181,6 +181,9 @@ scales these figures with the profile's rate, and the binaural fields' by their 
 - **The HRTF demo** (`Samples/HrtfDemo`): press **M** to switch between the sound fields and panning (on headphones,
   between the Ambi and Lite tiers), **O** to step the order, and listen to the ambisonic bed and the swarm of 128
   sources around the listener.
+- **The Ambisonics demo** (`Samples/AmbisonicsDemo`): stations to walk between, with the same recording at orders 1, 2
+  and 3, as an ambiX, a FuMa and an N3D file, a shaker at four spreads, a sound field on a turntable and an orbiting
+  source, and the swarm at the hub.
 
 ## Limits
 
