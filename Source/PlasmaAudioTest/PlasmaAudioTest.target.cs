@@ -13,8 +13,9 @@ public class PlasmaAudioTestTarget : TargetRules
         // and engine DLLs through PATH.
         OutputDirectory = Path.Combine(context.ProjectRoot, "Bin", "Tests", $"{context.Platform}_x64_{context.Configuration}");
         UsePCHFiles = true;
-        UseUnityBuild = true;
-        UseAdaptiveUnityBuild = true;
+        // The test files keep many file-local helpers with the same names (Report, Emitter, BudgetScope, ...), which
+        // clash when unity batches them together, so every file compiles on its own.
+        UseUnityBuild = false;
         UseIncrementalLinking = true;
         GenerateDebugInfo = true;
 

@@ -1,5 +1,6 @@
 #include <EditorPluginPlasmaAudio/EditorPluginPlasmaAudioPCH.h>
 
+#include <AudioSystem/LipSync/LipSyncTimingImport.h>
 #include <Core/Configuration/PlatformProfile.h>
 #include <EditorFramework/Assets/AssetCurator.h>
 #include <EditorFramework/EngineShell/AssetDocumentContent.h>
@@ -81,6 +82,17 @@ namespace
     Add(s.m_fTrimSilenceDb);
     Add(s.m_iLoopStart);
     Add(s.m_iLoopEnd);
+    Add(static_cast<plUInt8>(s.m_bGenerateLipSync ? 1 : 0));
+
+    // the imported timing, key by key
+    for (const plLipSyncTrack& track : s.m_TimingTracks)
+    {
+      for (const plLipSyncKey& key : track.m_Keys)
+      {
+        Add(key.m_fTime);
+        Add(static_cast<plUInt8>(key.m_Viseme));
+      }
+    }
     return uiHash;
   }
 } // namespace
@@ -742,7 +754,20 @@ void plAudioClipAssetDocumentWindow::StartPreviewIfNeeded()
     }
   }
 
-  const plAudioClipBuildSettings settings = plAudioClipAssetUtils::MakeBuildSettings(*pProps, pOverride, pProfile, info.m_uiSampleRate);
+  plAudioClipBuildSettings settings = plAudioClipAssetUtils::MakeBuildSettings(*pProps, pOverride, pProfile, info.m_uiSampleRate);
+
+  // the viseme lane shows the timing file's track when there is one (a broken file shows the analysis)
+  if (settings.m_bGenerateLipSync && !pProps->m_sTimingFile.IsEmpty())
+  {
+    plStringBuilder sTiming = pProps->m_sTimingFile;
+    if (plEditorApp::GetSingleton()->MakeDataDirectoryRelativePathAbsolute(sTiming))
+    {
+      plLipSyncTrack& timing = settings.m_TimingTracks.ExpandAndGetRef();
+      if (plLipSyncTimingImport::ImportFile(sTiming, timing).Failed())
+        timing.Clear();
+    }
+  }
+
   const plUInt64 uiHash = HashSettings(settings, sAbsPath, stats.m_LastModificationTime.GetInt64(plSIUnitOfTime::Microsecond));
 
   m_uiWantedHash = uiHash;

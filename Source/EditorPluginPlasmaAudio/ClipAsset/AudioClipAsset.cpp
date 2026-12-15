@@ -1,5 +1,6 @@
 #include <EditorPluginPlasmaAudio/EditorPluginPlasmaAudioPCH.h>
 
+#include <AudioSystem/LipSync/LipSyncTimingImport.h>
 #include <Core/Configuration/PlatformProfile.h>
 #include <EditorFramework/Assets/AssetCurator.h>
 #include <EditorPluginPlasmaAudio/ClipAsset/AudioClipAsset.h>
@@ -42,6 +43,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioClipLanguageVariant, 1, plRTTIDefaultAllo
   {
     PL_MEMBER_PROPERTY("Language", m_sLanguage),
     PL_MEMBER_PROPERTY("File", m_sFile)->AddAttributes(new plFileBrowserAttribute("Select Sound", "*.wav;*.mp3;*.flac")),
+    PL_MEMBER_PROPERTY("TimingFile", m_sTimingFile)->AddAttributes(new plFileBrowserAttribute("Select Lip-Sync Timing", "*.tsv;*.txt;*.json;*.TextGrid")),
   }
   PL_END_PROPERTIES;
 }
@@ -62,6 +64,9 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioClipAssetProperties, 1, plRTTIDefaultAllo
     PL_MEMBER_PROPERTY("OverrideLoop", m_bOverrideLoop)->AddAttributes(new plGroupAttribute("Loop")),
     PL_MEMBER_PROPERTY("LoopStart", m_fLoopStart)->AddAttributes(new plClampValueAttribute(0.0f, 36000.0f), new plSuffixAttribute(" sec")),
     PL_MEMBER_PROPERTY("LoopEnd", m_fLoopEnd)->AddAttributes(new plClampValueAttribute(0.0f, 36000.0f), new plSuffixAttribute(" sec")),
+    PL_MEMBER_PROPERTY("Speech", m_bSpeech)->AddAttributes(new plGroupAttribute("Lip Sync")),
+    PL_MEMBER_PROPERTY("GenerateLipSync", m_bGenerateLipSync),
+    PL_MEMBER_PROPERTY("TimingFile", m_sTimingFile)->AddAttributes(new plFileBrowserAttribute("Select Lip-Sync Timing", "*.tsv;*.txt;*.json;*.TextGrid")),
     PL_ARRAY_MEMBER_PROPERTY("PlatformOverrides", m_PlatformOverrides),
     PL_ARRAY_MEMBER_PROPERTY("Languages", m_Languages)->AddAttributes(new plGroupAttribute("Localisation")),
   }
@@ -232,6 +237,8 @@ plAudioClipBuildSettings plAudioClipAssetUtils::MakeBuildSettings(const plAudioC
   settings.m_bForceMono = props.m_bForceMono;
   settings.m_fNormaliseLufs = props.m_fNormaliseLufs;
   settings.m_fTrimSilenceDb = props.m_bTrimSilence ? TrimSilenceDb : -plMath::Infinity<float>();
+  settings.m_bSpeech = props.m_bSpeech;
+  settings.m_bGenerateLipSync = props.m_bGenerateLipSync;
 
   if (props.m_bOverrideLoop && uiSourceSampleRate > 0)
   {
@@ -657,6 +664,11 @@ void plAudioClipAssetProperties::PropertyMetaStateEventHandler(plPropertyMetaSta
     props["LoopStart"].m_Visibility = bOverrideLoop ? plPropertyUiState::Default : plPropertyUiState::Invisible;
     props["LoopEnd"].m_Visibility = bOverrideLoop ? plPropertyUiState::Default : plPropertyUiState::Invisible;
 
+    // baking implies speech; a timing file only matters when the track is baked
+    const bool bGenerateLipSync = e.m_pObject->GetTypeAccessor().GetValue("GenerateLipSync").ConvertTo<bool>();
+    props["Speech"].m_Visibility = bGenerateLipSync ? plPropertyUiState::Disabled : plPropertyUiState::Default;
+    props["TimingFile"].m_Visibility = bGenerateLipSync ? plPropertyUiState::Default : plPropertyUiState::Invisible;
+
     // edited through the platform tabs of the Audio Clip window
     props["PlatformOverrides"].m_Visibility = plPropertyUiState::Invisible;
   }
@@ -740,6 +752,19 @@ void plAudioClipAssetDocument::UpdateAssetDocumentInfo(plAssetDocumentInfo* pInf
       pInfo->m_TransformDependencies.Insert(variant.m_sFile);
   }
 
+  // an edited timing file bakes the track again
+  if (pProp->m_bGenerateLipSync)
+  {
+    if (!pProp->m_sTimingFile.IsEmpty())
+      pInfo->m_TransformDependencies.Insert(pProp->m_sTimingFile);
+
+    for (const plAudioClipLanguageVariant& variant : pProp->m_Languages)
+    {
+      if (!variant.m_sTimingFile.IsEmpty())
+        pInfo->m_TransformDependencies.Insert(variant.m_sTimingFile);
+    }
+  }
+
   plAudioClipAssetMetaInfo* pMeta = PL_DEFAULT_NEW(plAudioClipAssetMetaInfo);
   plAudioClipAssetUtils::MakeMetaInfo(*pProp, *pMeta);
   pInfo->m_MetaInfo.PushBack(pMeta);
@@ -791,6 +816,33 @@ plTransformStatus plAudioClipAssetDocument::InternalTransformAsset(plStreamWrite
     }
   }
 
+  // timing files per language, in the order of the sources
+  if (settings.m_bGenerateLipSync)
+  {
+    auto ImportTiming = [](plStringView sFile, plLipSyncTrack& out_track) -> plStatus
+    {
+      if (sFile.IsEmpty())
+        return plStatus(PL_SUCCESS);
+
+      plStringBuilder sAbsPath = sFile;
+      if (!plEditorApp::GetSingleton()->MakeDataDirectoryRelativePathAbsolute(sAbsPath))
+        return plStatus(plFmt("Failed to make the timing file path absolute: '{0}'", sFile));
+
+      if (plLipSyncTimingImport::ImportFile(sAbsPath, out_track).Failed())
+        return plStatus(plFmt("Could not read the lip-sync timing file '{0}', see the log for details.", sAbsPath));
+
+      return plStatus(PL_SUCCESS);
+    };
+
+    settings.m_TimingTracks.SetCount(sources.GetCount());
+    PL_SUCCEED_OR_RETURN(ImportTiming(pProp->m_sTimingFile, settings.m_TimingTracks[0]));
+
+    for (plUInt32 i = 0; i < pProp->m_Languages.GetCount(); ++i)
+    {
+      PL_SUCCEED_OR_RETURN(ImportTiming(pProp->m_Languages[i].m_sTimingFile, settings.m_TimingTracks[i + 1]));
+    }
+  }
+
   plHybridArray<const plAudioClipSourcePcm*, 4> sourcePtrs;
   for (const plAudioClipSourcePcm& source : sources)
     sourcePtrs.PushBack(&source);
@@ -832,6 +884,14 @@ void plAudioClipAssetDocumentGenerator::GetImportModes(plStringView sAbsInputFil
     info.m_sName = "Audio_Clip_And_Event";
     info.m_sIcon = ":/AssetIcons/AudioEvent.svg";
   }
+
+  // a line of dialogue: mono, with a baked lip-sync track
+  {
+    plAssetDocumentGenerator::ImportMode& info = out_modes.ExpandAndGetRef();
+    info.m_Priority = plAssetDocGeneratorPriority::LowPriority;
+    info.m_sName = "Audio_Clip_Dialogue";
+    info.m_sIcon = ":/AssetIcons/AudioClip.svg";
+  }
 }
 
 plStatus plAudioClipAssetDocumentGenerator::Generate(plStringView sInputFileAbs, plStringView sMode, plDynamicArray<plDocument*>& out_generatedDocuments)
@@ -865,6 +925,27 @@ plStatus plAudioClipAssetDocumentGenerator::Generate(plStringView sInputFileAbs,
     plObjectCommandAccessor ca(pAssetDoc->GetCommandHistory());
     ca.StartTransaction("Init Values");
     ca.SetValueByName(pAssetDoc->GetPropertyObject(), "SourceFile", sInputFileRel.GetView()).AssertSuccess();
+
+    if (sMode == "Audio_Clip_Dialogue")
+    {
+      ca.SetValueByName(pAssetDoc->GetPropertyObject(), "ForceMono", true).AssertSuccess();
+      ca.SetValueByName(pAssetDoc->GetPropertyObject(), "GenerateLipSync", true).AssertSuccess();
+
+      // a timing file next to the sound, with the same name, is used for the track
+      const char* timingExtensions[] = {"TextGrid", "json", "tsv"};
+      for (const char* szExtension : timingExtensions)
+      {
+        plStringBuilder sTiming = sInputFileAbs;
+        sTiming.ChangeFileExtension(szExtension);
+        if (plOSFile::ExistsFile(sTiming))
+        {
+          pApp->MakePathDataDirectoryRelative(sTiming);
+          ca.SetValueByName(pAssetDoc->GetPropertyObject(), "TimingFile", sTiming.GetView()).AssertSuccess();
+          break;
+        }
+      }
+    }
+
     ca.FinishTransaction();
 
     plStringBuilder sGuid;

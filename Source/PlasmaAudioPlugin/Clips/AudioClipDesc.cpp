@@ -4,7 +4,7 @@
 #include <PlasmaAudioPlugin/Clips/AudioClipDesc.h>
 #include <PlasmaAudioPlugin/Codecs/OpusCodec.h>
 
-static constexpr plTypeVersion kAudioClipHeaderVersion = 3;
+static constexpr plTypeVersion kAudioClipHeaderVersion = 4;
 
 namespace
 {
@@ -38,7 +38,7 @@ void plAudioClipHeader::Write(plStreamWriter& inout_stream) const
   inout_stream << static_cast<plUInt8>(m_eCodec);
   inout_stream << static_cast<plUInt8>(m_eLoadMode);
   inout_stream << m_uiChannels;
-  inout_stream << static_cast<plUInt8>(m_bHasLoop ? 1 : 0);
+  inout_stream << static_cast<plUInt8>((m_bHasLoop ? 1 : 0) | (m_bSpeech ? 2 : 0));
 
   inout_stream << m_uiSampleRate;
   inout_stream << m_uiFrames;
@@ -64,6 +64,13 @@ void plAudioClipHeader::Write(plStreamWriter& inout_stream) const
     inout_stream << entry.m_uiLoopPrimingBytes;
     inout_stream << entry.m_uiPayloadBytes;
     WriteSeekTable(inout_stream, entry.m_SeekTable);
+
+    const bool bHasLipSync = !entry.m_LipSync.IsEmpty();
+    inout_stream << static_cast<plUInt8>(bHasLipSync ? 1 : 0);
+    if (bHasLipSync)
+    {
+      entry.m_LipSync.Serialize(inout_stream);
+    }
   }
 }
 
@@ -86,6 +93,7 @@ plResult plAudioClipHeader::Read(plStreamReader& inout_stream)
   m_eCodec = static_cast<plAudioClipCodec::Enum>(uiCodec);
   m_eLoadMode = static_cast<plAudioClipLoadMode::Enum>(uiLoadMode);
   m_bHasLoop = (uiFlags & 1) != 0;
+  m_bSpeech = uiVersion >= 4 && (uiFlags & 2) != 0;
 
   inout_stream >> m_uiSampleRate;
   inout_stream >> m_uiFrames;
@@ -138,6 +146,15 @@ plResult plAudioClipHeader::Read(plStreamReader& inout_stream)
     {
       entry.m_SeekTable = sharedSeekTable;
     }
+
+    entry.m_LipSync.Clear();
+    if (uiVersion >= 4)
+    {
+      plUInt8 uiHasLipSync = 0;
+      inout_stream >> uiHasLipSync;
+      if (uiHasLipSync != 0 && entry.m_LipSync.Deserialize(inout_stream).Failed())
+        return PL_FAILURE;
+    }
   }
 
   SelectLanguage(0);
@@ -147,6 +164,13 @@ plResult plAudioClipHeader::Read(plStreamReader& inout_stream)
 void plAudioClipHeader::SelectLanguage(plUInt32 uiLanguage)
 {
   m_SeekTable = m_Languages[uiLanguage].m_SeekTable;
+  m_uiSelectedLanguage = uiLanguage;
+}
+
+const plLipSyncTrack& plAudioClipHeader::GetLipSyncTrack() const
+{
+  static const plLipSyncTrack s_Empty;
+  return m_uiSelectedLanguage < m_Languages.GetCount() ? m_Languages[m_uiSelectedLanguage].m_LipSync : s_Empty;
 }
 
 plUInt32 plAudioClipHeader::FindLanguage(plStringView sLanguage) const

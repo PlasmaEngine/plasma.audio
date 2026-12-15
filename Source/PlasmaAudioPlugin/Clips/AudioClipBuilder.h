@@ -2,6 +2,7 @@
 
 #include <PlasmaAudioPlugin/PlasmaAudioPluginDLL.h>
 
+#include <AudioSystem/LipSync/LipSyncTrack.h>
 #include <Foundation/Containers/DynamicArray.h>
 #include <Foundation/Math/Constants.h>
 #include <Foundation/Strings/String.h>
@@ -58,12 +59,23 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioClipBuildSettings
   /// \brief Language names of the per-language sources passed to plAudioClipBuilder::Build. Entry 0 must be ""
   /// (the default language). Empty means a single default language.
   plDynamicArray<plString> m_Languages;
+
+  /// \brief The clip is dialogue (plAudioClipHeader::m_bSpeech): faces follow it, live-analysed when it has no track.
+  bool m_bSpeech = false;
+
+  /// \brief Bakes a lip-sync track per language (and marks the clip as speech): from the language's timing track when it
+  /// has one, otherwise by analysing the processed audio (plVisemeAnalyzer).
+  bool m_bGenerateLipSync = false;
+
+  /// \brief Imported timing per language (parallel to the sources; missing or empty entries are analysed). Key times
+  /// are seconds of the source file: the builder moves them by the silence it trims.
+  plDynamicArray<plLipSyncTrack> m_TimingTracks;
 };
 
 /// \brief Turns decoded source audio into the .plBinAudioClip format (see plAudioClipHeader).
 ///
-/// Pipeline per language: downmix -> resample -> trim silence -> loudness measurement and gain -> 16 bit
-/// quantisation. Then all languages are padded with silence to the longest one, the waveform peaks are taken
+/// Pipeline per language: downmix -> resample -> trim silence -> loudness measurement and gain -> lip-sync track ->
+/// 16 bit quantisation. Then all languages are padded with silence to the longest one, the waveform peaks are taken
 /// from the default language, and the payloads are encoded, each with its seek table and priming data.
 ///
 /// The builder writes the clip header and sections only; the caller writes the plAssetFileHeader before it.

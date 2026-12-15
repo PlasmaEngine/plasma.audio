@@ -15,6 +15,7 @@ namespace
   constexpr float s_fStatsHeight = 28.0f;
   constexpr float s_fPlotInset = 8.0f;
   constexpr float s_fMarkerGrab = 6.0f;
+  constexpr float s_fVisemeLaneHeight = 20.0f;
 
   /// Waveform bars: width and distance from one bar to the next.
   constexpr float s_fBarWidth = 3.0f;
@@ -353,7 +354,10 @@ void plEditorUiAudioClipWaveform::Draw()
     // lanes: a centre line each, a hairline between them, bars in the Audio colour
     UpdateBars(plot.width);
 
-    const float fLaneHeight = plot.height / plMath::Max<plUInt32>(uiChannels, 1);
+    // a clip with a lip-sync track keeps a viseme lane under its channels
+    const plLipSyncTrack& lipSync = header.GetLipSyncTrack();
+    const float fVisemeLane = lipSync.IsEmpty() ? 0.0f : s_fVisemeLaneHeight;
+    const float fLaneHeight = (plot.height - fVisemeLane) / plMath::Max<plUInt32>(uiChannels, 1);
     const plColorGammaUB grid = plAudioEngineUi::Mix(Background(), Raised(), 0.6f);
 
     plDynamicArray<plVec2> bars;
@@ -382,6 +386,32 @@ void plEditorUiAudioClipWaveform::Draw()
 
     if (!bars.IsEmpty())
       m_Writer.Triangles(plUiPoints(bars), plAudioEngineUi::AudioColor());
+
+    // the viseme lane: one block per key, its name where it fits, silence left empty
+    if (fVisemeLane > 0.0f)
+    {
+      const float fLaneTop = plot.y + plot.height - fVisemeLane;
+      m_Writer.Rect(plRectFloat(wave.x, plMath::Round(fLaneTop), wave.width, 1.0f), Line());
+
+      for (plUInt32 k = 0; k < lipSync.m_Keys.GetCount(); ++k)
+      {
+        const plLipSyncKey& key = lipSync.m_Keys[k];
+        if (key.m_Viseme == plViseme::Sil)
+          continue;
+
+        const float x0 = FrameToX(static_cast<plUInt64>(static_cast<double>(key.m_fTime) * header.m_uiSampleRate));
+        const float x1 = FrameToX(static_cast<plUInt64>(static_cast<double>(lipSync.GetKeyEnd(k)) * header.m_uiSampleRate));
+        const plRectFloat block(x0 + 0.5f, fLaneTop + 3.0f, plMath::Max(x1 - x0 - 1.0f, 1.0f), fVisemeLane - 5.0f);
+
+        // closures stand out: the lips must meet there
+        const float fAmount = (plViseme::IsClosure(key.m_Viseme) ? 0.35f : 0.18f) * (0.5f + 0.5f * key.m_fStrength);
+        m_Writer.Rect(block, plAudioEngineUi::Mix(Background(), plAudioEngineUi::AudioColor(), fAmount));
+
+        const plStringView sName = plViseme::GetName(key.m_Viseme);
+        if (MeasureText(sName, FontSize - 2) + 4.0f <= block.width)
+          m_Writer.Text(block, sName, Foreground(), FontSize - 2, plUiTextHAlign::Center);
+      }
+    }
 
     // loop markers: grey lines with flags pointing inwards
     if (bHasLoop)
