@@ -89,6 +89,9 @@ namespace
     float m_Matrix[plMaAmbiBedNode::MaxOutputChannels * plAudioAmbisonics::MaxChannels] = {};
   };
 
+  /// The nodes that decode themselves and are initialised (see plAudioAmbisonicBed::GetNumDecodingBeds).
+  std::atomic<plUInt32> s_uiDecodingBeds = 0;
+
   constexpr plUInt32 s_uiFallbackCacheSize = 8;
   FallbackEntry s_FallbackCache[s_uiFallbackCacheSize];
   plUInt32 s_uiFallbackNext = 0;
@@ -203,7 +206,16 @@ plMaAmbiBedNode* plAudioAmbisonicBed::Create(ma_engine* pEngine, plUInt32 uiClip
   }
 
   pNode->m_bInitialized = true;
+  if (pNode->m_bDecodes)
+  {
+    s_uiDecodingBeds.fetch_add(1, std::memory_order_relaxed);
+  }
   return pNode;
+}
+
+plUInt32 plAudioAmbisonicBed::GetNumDecodingBeds()
+{
+  return s_uiDecodingBeds.load(std::memory_order_relaxed);
 }
 
 void plAudioAmbisonicBed::Destroy(plMaAmbiBedNode* pNode)
@@ -218,6 +230,10 @@ void plAudioAmbisonicBed::Destroy(plMaAmbiBedNode* pNode)
   {
     ma_node_uninit(&pNode->m_Base, &pEngine->allocationCallbacks);
     pNode->m_bInitialized = false;
+    if (pNode->m_bDecodes)
+    {
+      s_uiDecodingBeds.fetch_sub(1, std::memory_order_relaxed);
+    }
   }
 
   pNode->~plMaAmbiBedNode();
@@ -226,8 +242,15 @@ void plAudioAmbisonicBed::Destroy(plMaAmbiBedNode* pNode)
 
 plResult plAudioAmbisonicBed::Attach(plMaAmbiBedNode* pNode, ma_node* pBusInput)
 {
-  if (pNode == nullptr || !pNode->m_bInitialized || pBusInput == nullptr || pNode->m_pField != nullptr)
+  if (pNode == nullptr || !pNode->m_bInitialized || pBusInput == nullptr)
     return PL_FAILURE;
+
+  // Already connected to this bus (a device recovery reattaches every voice, then the mixer rebuild does again): nothing
+  // to do. Connected to another bus: that connection goes first.
+  if (pNode->m_bDecodes ? pNode->m_Base.pOutputBuses[0].pInputNode == pBusInput
+                        : pNode->m_pField != nullptr && pNode->m_pField->m_pBusInput == pBusInput && pNode->m_pField->m_Base.pOutputBuses[0].pInputNode == pBusInput)
+    return PL_SUCCESS;
+  Detach(pNode);
 
   if (pNode->m_bDecodes)
     return ma_node_attach_output_bus(&pNode->m_Base, 0, pBusInput, 0) == MA_SUCCESS ? PL_SUCCESS : PL_FAILURE;

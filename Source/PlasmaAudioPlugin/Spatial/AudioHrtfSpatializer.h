@@ -71,9 +71,10 @@ public:
 
   struct Stats
   {
-    plUInt32 m_uiVoices[4] = {}; ///< nodes in use per tier (plAudioHrtfTier)
+    plUInt32 m_uiVoices[3] = {}; ///< nodes in use at Full, Lite and Pan (plAudioHrtfTier)
     plUInt32 m_uiPoolSize = 0;
     double m_fCostMicroseconds = 0.0; ///< processing time of all nodes since the previous call
+    plUInt32 m_uiAmbiVoices = 0;      ///< nodes in use at Ambi (last, so the members above keep their offsets)
   };
 
   /// \brief Voice counts and the processing time since the previous call (which it resets).
@@ -114,10 +115,12 @@ private:
   plUInt32 m_uiIrLength = 256;
   plUInt32 m_uiMaxFullVoices = 32;
   plInt32 m_iForcedTier = -1;
-  plUInt32 m_uiAmbiOrder = 0;
-  plAudioSoundFieldManager* m_pFields = nullptr;
   plDynamicArray<plUniquePtr<Slot>> m_Slots;
   bool m_bWarnedPoolGrowth = false;
 
   std::atomic<plUInt64> m_uiCostNanoseconds = 0;
+
+  // the Ambi tier, last so the members above keep their offsets
+  plUInt32 m_uiAmbiOrder = 0;
+  plAudioSoundFieldManager* m_pFields = nullptr;
 };

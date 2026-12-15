@@ -86,14 +86,7 @@ struct plMaHrtfNode
 
   // written by the device thread, read anywhere
   std::atomic<plUInt8> m_uiActiveTier = plAudioHrtfTier::Full;
-  std::atomic<bool> m_bFieldOutputInUse = false; ///< the Ambi tier is heard or fading: output 1 must stay connected
   std::atomic<plUInt64>* m_pCostNanoseconds = nullptr; ///< processing time is added here when set
-
-  // the Ambi tier, fixed by PrepareNode
-  plUInt32 m_uiAmbiOrder = 0;    ///< 0 = no field output
-  plUInt32 m_uiAmbiChannels = 0; ///< channels of output 1
-  plUInt32 m_uiExtraLatency = 0; ///< the binaural field's modelling delay, added to every other tier
-  float m_fAmbiGains[plAudioAmbisonics::MaxChannels] = {};
 
   // device thread
   struct DelayLine
@@ -139,6 +132,13 @@ struct plMaHrtfNode
 
   plAudioFftBuffer m_Scratch; ///< mono, convolver left and right, BlockSize each
   plAudioFftBuffer m_Response; ///< blended left and right response, m_uiIrLength each
+
+  // The Ambi tier. Last in the struct, so the members above keep the offsets earlier builds of other packages read.
+  std::atomic<bool> m_bFieldOutputInUse = false; ///< written by the device thread: the Ambi tier is heard or fading, so output 1 must stay connected
+  plUInt32 m_uiAmbiOrder = 0;                    ///< fixed by PrepareNode; 0 = no field output
+  plUInt32 m_uiAmbiChannels = 0;                 ///< fixed by PrepareNode: channels of output 1
+  plUInt32 m_uiExtraLatency = 0;                 ///< fixed by PrepareNode: the binaural field's modelling delay, added to every other tier
+  float m_fAmbiGains[plAudioAmbisonics::MaxChannels] = {}; ///< device thread: the voice's encoding, its spread as order weights
 };
 
 namespace plMiniAudioHrtf

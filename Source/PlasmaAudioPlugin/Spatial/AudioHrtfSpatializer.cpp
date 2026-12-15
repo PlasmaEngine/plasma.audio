@@ -372,7 +372,10 @@ plAudioHrtfSpatializer::Stats plAudioHrtfSpatializer::TakeStats()
   for (const auto& pSlot : m_Slots)
   {
     if (pSlot->m_bInUse)
-      ++stats.m_uiVoices[plMath::Min<plUInt32>(pSlot->m_Node.m_uiActiveTier.load(std::memory_order_relaxed), plAudioHrtfTier::Ambi)];
+    {
+      const plUInt32 uiTier = pSlot->m_Node.m_uiActiveTier.load(std::memory_order_relaxed);
+      ++(uiTier >= plAudioHrtfTier::Ambi ? stats.m_uiAmbiVoices : stats.m_uiVoices[uiTier]);
+    }
   }
   stats.m_fCostMicroseconds = m_uiCostNanoseconds.exchange(0, std::memory_order_relaxed) / 1000.0;
   return stats;

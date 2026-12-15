@@ -47,12 +47,14 @@ namespace
 
   constexpr float s_fMaxHrtfVoices = 64.0f;
 
-  // sound field cost per 10 ms period at order 3 on a desktop CPU, as Ambisonics/SpeakerFields and Ambisonics/BinauralTier
-  // measure it (development build): the decode of one field for 7.1 (about 2 us per speaker), its binaural decode, and
-  // the encode of one voice; lower orders scale with the channel count
+  // sound field cost per 10 ms period at order 3 on a desktop CPU, as Ambisonics/SpeakerFields, Ambisonics/FieldCost and
+  // Ambisonics/BinauralCost measure it (development build, optimised): the decode of one field for 7.1 (about 2 us per
+  // speaker), its binaural decode, and what a voice costs on top of the tier it replaces (a panned voice on speakers, a
+  // Lite voice on headphones); lower orders scale with the channel count
   constexpr float s_fFieldSpeakerMicroseconds = 16.0f;
-  constexpr float s_fFieldBinauralMicroseconds = 30.0f;
+  constexpr float s_fFieldBinauralMicroseconds = 35.0f;
   constexpr float s_fAmbiVoiceMicroseconds = 4.0f;
+  constexpr float s_fAmbiBinauralVoiceMicroseconds = 2.0f;
   constexpr float s_fAmbiAssumedVoices = 32.0f; ///< the voices the estimate encodes
 
   constexpr const char* s_szSpatialModes[] = {"Panning (each voice between the speakers)", "Ambisonics (a sound field per bus)", "Auto (ambisonics on 4 or more speakers)"};
@@ -510,7 +512,7 @@ void plEditorUiAudioPlatformsView::DrawSettings()
     const float fFields = static_cast<float>(plMath::Max<plUInt32>(m_Config.m_uiSoundFieldPoolSize, 1));
     const bool bBinaural = m_Config.m_eHrtfLowTier == plAudioHrtfLowTier::Ambi && uiOrder >= 2;
     const float fSpeakers = (fFields * s_fFieldSpeakerMicroseconds + s_fAmbiAssumedVoices * s_fAmbiVoiceMicroseconds) * fChannelShare * (bMobile ? s_fMobileFactor : 1.0f);
-    const float fHeadphones = bBinaural ? (fFields * s_fFieldBinauralMicroseconds + s_fAmbiAssumedVoices * s_fAmbiVoiceMicroseconds) * fChannelShare * (bMobile ? s_fMobileFactor : 1.0f) : 0.0f;
+    const float fHeadphones = bBinaural ? (fFields * s_fFieldBinauralMicroseconds + s_fAmbiAssumedVoices * s_fAmbiBinauralVoiceMicroseconds) * fChannelShare * (bMobile ? s_fMobileFactor : 1.0f) : 0.0f;
     const float fCost = plMath::Max(fSpeakers, fHeadphones);
     const float fShare = fCost / s_fHrtfBudgetMicroseconds;
     const plColorGammaUB color = fShare >= 0.9f ? Axis(0) : (fShare >= 0.6f ? Warning() : Accent());

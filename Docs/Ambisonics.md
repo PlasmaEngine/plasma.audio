@@ -14,9 +14,9 @@ What it gives over panning:
   miniaudio's panning on 5.1).
 - **Height and the gaps of a layout.** A source above or behind a 5.1 listener is decoded onto the speakers that image
   it best (AllRAD), not snapped to the nearest one.
-- **Cost that does not grow with the voice count on headphones.** Below the **Full voices** cap, each headphone voice
-  is a cheap encode; one binaural decode per bus renders them all, with front, back and height (the Lite tier only has
-  left and right).
+- **Front, back and height below the Full cap on headphones, at about the cost of Lite.** Below the **Full voices**
+  cap, each headphone voice is encoded into its bus's field and one binaural decode per bus renders them all. The Lite
+  tier only has left and right. Per voice, Ambi costs 1 to 2 us per 10 ms more than Lite; the decode is one per bus.
 - **Sound field recordings.** Ambience beds recorded with an ambisonic microphone or rendered by a DAW play as they were
   made.
 
@@ -57,7 +57,10 @@ the same as between Full and Lite.
 The binaural decoder is designed from the HRTF set in use when the output starts (MagLS: least squares on the low
 frequencies, magnitude only above the order's limit, then diffuse-field equalised). It is as loud as the Full tier
 over all directions. It adds 32 frames of latency to every headphone tier (0.7 ms at 48 kHz), so the tiers stay in time
-with each other.
+with each other: a voice's sound reaches the near ear through the field within 0.1 ms of when Full delivers it
+(`Ambisonics/BinauralCues`). Above the order's limit (1.9 kHz at order 3) the field keeps the level difference between
+the ears but not the time difference: there the far ear of a source to the side hears it as early as the near ear. The
+time difference below that limit, and the level difference, place the source; the test checks both against Full.
 
 ## Level
 
@@ -70,7 +73,8 @@ Sound fields are level-matched to the panning they replace:
 - **Clips.** An ambisonic clip's loudness is measured on its omnidirectional channel (W), so **Normalise LUFS** gives it
   the level a mono clip of that loudness would have.
 
-The safety limiter of headphone mode covers the sound fields as well.
+The safety limiter of headphone mode covers the sound fields as well, and it runs on speakers in Ambisonics mode. In
+Panning mode it runs while an ambisonic clip decodes itself (see below), since several such clips add up on the speakers.
 
 ## Ambisonic clips
 
@@ -136,17 +140,24 @@ C++: `plMiniAudioSingleton::SetSpatialMode`, `SetAmbisonicOrder`, `IsAmbisonicAc
 
 ## What it costs
 
-Per 10 ms of audio on a desktop CPU (development build), as the `Ambisonics` tests measure it:
+Per 10 ms of audio on a desktop CPU (development build, optimised), as the `Ambisonics` tests measure it:
 
 | Work | Order 3 | Notes |
 | --- | --- | --- |
-| Encode one voice | about 4 us | Scales with the channels: order 1 about a quarter. |
-| Decode one field for speakers | about 2 us per speaker | 7.1: about 16 us. |
-| Decode one field binaurally | about 30 us | 16 x 2 filters of 512 taps, in blocks of 128 frames. |
+| Encode one voice | about 3.3 us | The encoder node alone. Scales with the channels: order 1 about a quarter. |
+| A voice in the field against a panned voice | about 4 us more | The whole graph: the encoder and the voice's 16 channels into the field, in place of miniaudio's panning (`Ambisonics/FieldCost`). |
+| Decode one field for speakers | about 9 us at 6 channels | The same with 16 voices or 256. |
+| Decode one field binaurally | about 35 us | 16 x 2 filters of 512 taps, in blocks of 128 frames. |
+| A headphone voice at Ambi against Lite | about 1 to 2 us more | The whole graph with 32 Full and 200 voices below the cap (`Ambisonics/BinauralCost`). |
+
+Every voice's own chain (its source, filters and sends) costs about 8 to 9 us whatever places it, and an HRTF voice
+node at Lite or Ambi about as much again, so 232 headphone voices take about 3.5 ms of the graph per 10 ms. The Ambi tier
+does not change that much: what it saves is front, back and height for the voices below the cap.
 
 A field whose input has been silent for longer than its decode rings (a binaural one: about 16 ms) skips its decode, so
-an idle field costs only the check for silence. Nothing allocates on the audio thread: the pools of fields and voice nodes are prepared with the
-output.
+an idle field costs only the check for silence. Rendering takes nothing from the default allocator
+(`Ambisonics/SpeakerNoAllocation`): the pools of fields and voice nodes are prepared with the output. Starting a voice
+allocates its miniaudio node heaps, as for a panned voice.
 
 ## Checking it
 

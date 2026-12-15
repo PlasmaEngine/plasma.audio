@@ -59,7 +59,7 @@ namespace plAudioAmbisonicBed
   PL_PLASMAAUDIOPLUGIN_DLL void Destroy(plMaAmbiBedNode* pNode);
 
   /// \brief Connects the node to the bus with input pBusInput: to the bus's sound field, or straight to the bus when it
-  /// decodes itself.
+  /// decodes itself. Calling it again for the bus it is connected to does nothing; for another bus it moves there.
   PL_PLASMAAUDIOPLUGIN_DLL plResult Attach(plMaAmbiBedNode* pNode, ma_node* pBusInput);
 
   /// \brief Takes the node's output out of the graph (and gives back its field).
@@ -76,4 +76,9 @@ namespace plAudioAmbisonicBed
   /// \brief The loudspeaker decoder a node uses without sound fields, for the engine's channels at uiOrder ([output]
   /// [ambiX channel]). Designed once per engine layout and order, then cached. False when the layout has no decoder.
   PL_PLASMAAUDIOPLUGIN_DLL bool GetFallbackDecoder(ma_engine* pEngine, plUInt32 uiOrder, float* out_pMatrix, plUInt32 uiMatrixCapacity);
+
+  /// \brief How many nodes decode themselves now (made by Create without sound fields and not yet destroyed), in every
+  /// engine. Several such beds add up on the speakers with no field to share a decode, so while any exists the output's
+  /// safety limiter runs (plMiniAudioSingleton's output callback). Any thread.
+  PL_PLASMAAUDIOPLUGIN_DLL plUInt32 GetNumDecodingBeds();
 } // namespace plAudioAmbisonicBed

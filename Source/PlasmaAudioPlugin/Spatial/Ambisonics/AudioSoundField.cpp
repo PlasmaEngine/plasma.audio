@@ -118,8 +118,10 @@ namespace
 
     const plTime tStart = plTime::Now();
 
-    // a silent input that has rung out needs no decode
+    // A silent input needs no decode once the silence already decoded covers the ring: the count from before this
+    // callback decides, so a callback that starts inside the tail still decodes all of it, whatever its length.
     const bool bSilent = IsSilent(pIn, uiFrames * pField->m_uiInputChannels);
+    const bool bIdle = bSilent && pField->m_uiSilentFrames >= pField->m_uiRingFrames;
     if (bSilent)
     {
       pField->m_uiSilentFrames = plMath::Min(pField->m_uiSilentFrames + uiFrames, 0x7FFFFFFFu);
@@ -128,7 +130,7 @@ namespace
     {
       // Waking from idle: the skipped decodes would have run the convolver's history out to zeros, but it still holds the
       // blocks from before the silence, which would play again now. Silence is what it must hold, so it is cleared.
-      if (pField->m_uiSilentFrames > pField->m_uiRingFrames && pField->m_pMatrix == nullptr)
+      if (pField->m_bIdle.load(std::memory_order_relaxed) && pField->m_pMatrix == nullptr)
       {
         pField->m_Convolver.Reset();
       }
@@ -140,7 +142,6 @@ namespace
       AccumulateCovariance(pField, pIn, uiFrames, bSilent);
     }
 
-    const bool bIdle = pField->m_uiSilentFrames > pField->m_uiRingFrames;
     pField->m_bIdle.store(bIdle, std::memory_order_relaxed);
 
     if (bIdle)
@@ -301,9 +302,15 @@ plResult plAudioSoundFieldManager::PrepareField(plMaSoundFieldNode& ref_field)
 
 plResult plAudioSoundFieldManager::InitField(plMaSoundFieldNode& ref_field)
 {
+  // a field taken from the pool starts like a new one: no history, no tail and no covariance from its last bus
   ref_field.m_Convolver.Reset();
   ref_field.m_uiSilentFrames = 0;
   ref_field.m_bIdle.store(true, std::memory_order_relaxed);
+  plMemoryUtils::ZeroFill(ref_field.m_Covariance, plAudioAmbisonics::MaxChannels * plAudioAmbisonics::MaxChannels);
+  ref_field.m_uiCovarianceFrames = 0;
+  plMemoryUtils::ZeroFill(ref_field.m_PublishedCovariance, plAudioAmbisonics::MaxChannels * plAudioAmbisonics::MaxChannels);
+  ref_field.m_uiPublishedFrames = 0;
+  ref_field.m_uiCovarianceState.store(plMaSoundFieldNode::Accumulating, std::memory_order_release);
 
   if (ma_node_init_preallocated(ma_engine_get_node_graph(m_pEngine), &m_NodeConfig, ref_field.m_Heap.GetData(), &ref_field.m_Base) != MA_SUCCESS)
     return PL_FAILURE;

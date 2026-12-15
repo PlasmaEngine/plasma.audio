@@ -128,8 +128,9 @@ public:
   /// \brief Sets PlasmaAudio.AmbisonicOrder; the output switches within a fade.
   void SetAmbisonicOrder(plUInt32 uiOrder);
 
-  /// \brief Whether voices are rendered into sound fields now: ambisonic speakers, or headphones with the Ambi tier.
-  bool IsAmbisonicActive() const { return m_bAmbisonicsActive; }
+  /// \brief Whether voices are rendered into sound fields now: ambisonic speakers, or headphones with the Ambi tier. Any
+  /// thread; it turns true only after the fields and the spatializer of the mode are in place.
+  bool IsAmbisonicActive() const { return m_bAmbisonicsActive.load(std::memory_order_acquire); }
 
   /// \brief The sound fields of the current output, or null before startup. Prepared only while IsAmbisonicActive().
   plAudioSoundFieldManager* GetSoundFields() { return m_pSoundFields.Borrow(); }
@@ -324,7 +325,7 @@ private:
   // ambisonics
   plUniquePtr<plAudioSoundFieldManager> m_pSoundFields;
   plUniquePtr<plAudioAmbisonicSpatializer> m_pAmbisonics;
-  bool m_bAmbisonicsActive = false;
+  std::atomic<bool> m_bAmbisonicsActive = false; ///< the update thread sets it once the mode is applied; read from any thread
 
   // written by the device notification callback (device thread) and the cvar handler (main thread)
   std::atomic<bool> m_bDeviceLost = false;

@@ -12,6 +12,7 @@
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfResource.h>
 #include <PlasmaAudioPlugin/Spatial/AudioParametricHead.h>
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfSpatializer.h>
+#include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonicBed.h>
 #include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonicBinauralDesign.h>
 #include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonicSpatializer.h>
 #include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioSoundField.h>
@@ -279,7 +280,7 @@ void plMiniAudioSingleton::Shutdown()
     m_pHrtf.Clear();
     m_pAmbisonics.Clear();
     m_pSoundFields.Clear();
-    m_bAmbisonicsActive = false;
+    m_bAmbisonicsActive.store(false, std::memory_order_release);
     m_pHrtfSet.Clear();
     m_pPreparedHrtfSet = nullptr;
     m_sLoadedHrtfSet.Clear();
@@ -338,8 +339,9 @@ void plMiniAudioSingleton::TimedDataCallback(ma_device* pDevice, void* pOutput, 
   // the engine mixes in f32; the peak falls off like the bus meters'
   if (pDevice->playback.format == ma_format_f32)
   {
-    // headphones: nothing reaches the ears above the safety limiter's ceiling
-    if (pThis->m_bSafetyLimiterOn.load(std::memory_order_relaxed))
+    // Headphones and ambisonic speakers: nothing reaches the output above the safety limiter's ceiling. The same while
+    // an ambisonic clip decodes itself (Panning mode, or headphones without the Ambi tier), as several such clips add up.
+    if (pThis->m_bSafetyLimiterOn.load(std::memory_order_relaxed) || plAudioAmbisonicBed::GetNumDecodingBeds() > 0)
       pThis->m_SafetyLimiter.Process(static_cast<float*>(pOutput), uiFrameCount, pDevice->playback.channels);
 
     const float* pSamples = static_cast<const float*>(pOutput);
@@ -565,7 +567,7 @@ void plMiniAudioSingleton::ApplyHeadphoneMode()
   const bool bOursOrNone = pActive == nullptr || pActive == m_pHrtf.Borrow() || pActive == m_pAmbisonics.Borrow();
 
   m_bHrtfActive = false;
-  m_bAmbisonicsActive = false;
+  m_bAmbisonicsActive.store(false, std::memory_order_release);
   m_bSafetyLimiterOn.store(false, std::memory_order_relaxed);
   if (m_pHrtf == nullptr || !bOursOrNone)
     return;
@@ -619,7 +621,6 @@ void plMiniAudioSingleton::ApplyHeadphoneMode()
         m_pSoundFields->Prepare(&m_pData->m_Engine, std::move(decoder), uiPool).Succeeded())
     {
       m_pHrtf->SetSoundFields(m_pSoundFields.Borrow());
-      m_bAmbisonicsActive = true;
     }
     else
     {
@@ -631,6 +632,7 @@ void plMiniAudioSingleton::ApplyHeadphoneMode()
   m_pHrtf->SetForcedTier(cvar_PlasmaAudioHrtfForceTier);
   plAudioSpatializer::SetActive(m_pHrtf.Borrow());
   m_bHrtfActive = true;
+  m_bAmbisonicsActive.store(m_pHrtf->GetSoundFields() != nullptr, std::memory_order_release);
   m_bSafetyLimiterOn.store(cvar_PlasmaAudioHeadphoneLimiter.GetValue(), std::memory_order_relaxed);
 
   // which head the output renders with, for the output description ("..., parametric head, HRTF")
@@ -670,7 +672,7 @@ bool plMiniAudioSingleton::ApplySpeakerAmbisonics()
   }
 
   plAudioSpatializer::SetActive(m_pAmbisonics.Borrow());
-  m_bAmbisonicsActive = true;
+  m_bAmbisonicsActive.store(true, std::memory_order_release);
 
   // every new path is level-matched and limited
   m_bSafetyLimiterOn.store(true, std::memory_order_relaxed);
@@ -815,7 +817,7 @@ plString plMiniAudioSingleton::GetOutputDescription() const
   // e.g. "Headphones (Auto: headset form factor), HRTF, Ambi tier order 3"
   if (!m_sHeadphoneReason.IsEmpty())
     sDescription.AppendFormat(" \xC2\xB7 {}{}", m_sHeadphoneReason, m_bHrtfActive ? ", HRTF" : "");
-  if (m_bHrtfActive && m_bAmbisonicsActive)
+  if (m_bHrtfActive && IsAmbisonicActive())
     sDescription.AppendFormat(", Ambi tier order {}", m_pHrtf->GetAmbiOrder());
 
   return sDescription;
@@ -1041,7 +1043,7 @@ plResult plMiniAudioSingleton::InitEngine()
 
   // no voice exists yet (startup, or between the detach and the restore of a device recovery)
   ApplyHeadphoneMode();
-  plLog::Info("PlasmaAudio: {}{}{}.", m_sHeadphoneReason, m_bHrtfActive ? ", HRTF on" : "", m_bHrtfActive && m_bAmbisonicsActive ? ", Ambi tier" : "");
+  plLog::Info("PlasmaAudio: {}{}{}.", m_sHeadphoneReason, m_bHrtfActive ? ", HRTF on" : "", m_bHrtfActive && IsAmbisonicActive() ? ", Ambi tier" : "");
 
   return PL_SUCCESS;
 }

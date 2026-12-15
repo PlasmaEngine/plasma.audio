@@ -205,7 +205,22 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
   if (!SolveSpd(gram, uiChannels, projection, uiDirections))
     return PL_FAILURE;
 
-  // the complete responses: minimum-phase response, then the ear's delay and the modelling delay as a linear phase
+  // The fit runs on the responses less a shared delay: the modelling delay and the mean of the ears' delays. Above the
+  // cutoff it keeps only magnitudes, with a phase carried on from the bin below, so any delay left in the fitted
+  // responses would be lost there. The shared delay goes back onto every bin after the fit, which keeps the whole band
+  // at the Full tier's mean onset; the ears' differences from that mean stay in the fit, below the cutoff.
+  double fSharedDelay = 0.0;
+  {
+    double fWeightSum = 0.0;
+    for (plUInt32 j = 0; j < uiDirections; ++j)
+    {
+      fSharedDelay += weights[j] * (set.GetDelayLeft(j) + set.GetDelayRight(j));
+      fWeightSum += 2.0 * weights[j];
+    }
+    fSharedDelay = fWeightSum > 0.0 ? fSharedDelay / fWeightSum : 0.0;
+  }
+
+  // the complete responses: minimum-phase response, then the ear's delay less the mean as a linear phase
   plDynamicArray<Complex> responses; // [ear][direction][bin]
   responses.SetCount(2 * uiDirections * uiBins);
   plDynamicArray<Complex> scratch;
@@ -222,7 +237,7 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
       }
       Fft(scratch.GetData(), uiFft, false);
 
-      const double fDelay = (e == 0 ? set.GetDelayLeft(j) : set.GetDelayRight(j)) + ModellingDelay;
+      const double fDelay = (e == 0 ? set.GetDelayLeft(j) : set.GetDelayRight(j)) - fSharedDelay;
       Complex* pOut = responses.GetData() + (e * uiDirections + j) * uiBins;
       for (plUInt32 k = 0; k < uiBins; ++k)
       {
@@ -309,12 +324,16 @@ plResult plAudioAmbisonicBinauralDesign::DesignMagLs(const plAudioHrtfSet& set, 
     }
 
     const double fGain = fDecoded > 1e-30 ? plMath::Clamp(std::sqrt(fTarget / fDecoded), 0.5, 2.0) : 1.0;
+
+    // with the shared delay back on as a linear phase, the same for every bin
+    const double fPhase = -2.0 * s_fPi * k * (fSharedDelay + ModellingDelay) / uiFft;
+    const Complex scale = std::polar(fGain, fPhase);
     for (plUInt32 e = 0; e < 2; ++e)
     {
       Complex* pA = coefficients.GetData() + (e * uiBins + k) * uiChannels;
       for (plUInt32 n = 0; n < uiChannels; ++n)
       {
-        pA[n] *= fGain;
+        pA[n] *= scale;
       }
     }
   }
