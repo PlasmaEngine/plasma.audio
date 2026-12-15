@@ -1511,6 +1511,7 @@ void plPlasmaAudioEventInstance::StartVoice(plUInt32 uiInstrument, plUInt32 uiSl
       plAudioClipResource* pClip = plResourceManager::BeginAcquireResource(hClip, plResourceAcquireMode::PointerOnly);
       voice.m_uiLengthSourceFrames = pClip->GetFrames();
       voice.m_uiSourceSampleRate = pClip->GetSampleRate();
+      voice.m_bSpeech = pClip->IsSpeech();
       DecideNativeLoop(voice, pClip);
       plResourceManager::EndAcquireResource(pClip);
     }
@@ -2923,12 +2924,19 @@ bool plPlasmaAudioEventInstance::FindSpeechVoice(ma_uint64 uiNow, SpeechVoice& o
     if (!voice.m_bNativeLoop && voice.m_uiLengthSourceFrames > 0 && fCursor >= static_cast<double>(voice.m_uiLengthSourceFrames))
       continue;
 
-    const InstrumentState& state = m_Instruments[voice.m_uiInstrument];
+    // a stopping voice fades its data to silence until m_uiEndFrame (see Stop): the mouth follows the fade
+    float fFade = 1.0f;
+    if (m_bStopping)
+    {
+      fFade = 0.0f;
+      if (voice.m_uiEndFrame > uiNow && voice.m_uiEndFadeFrames > 0)
+        fFade = plMath::Min(1.0f, static_cast<float>(voice.m_uiEndFrame - uiNow) / static_cast<float>(voice.m_uiEndFadeFrames));
+    }
 
     out_voice.m_pClip = (!voice.m_bVirtual && voice.m_bClipSourceValid) ? voice.m_pClip : nullptr;
     out_voice.m_fClipTime = fCursor / voice.m_uiSourceSampleRate;
     out_voice.m_fPitch = static_cast<float>(GetSourceFramesPerEngineFrame(voice) * m_uiSampleRate / voice.m_uiSourceSampleRate);
-    out_voice.m_fGain = m_bStopping ? 0.0f : plMath::Clamp(m_fCurrentVolumeMultiplier * state.m_fRangeGain * state.m_fAutomationGain, 0.0f, 1.0f);
+    out_voice.m_fGain = plMath::Clamp(m_fCurrentVolumeMultiplier * GetVoiceVolume(voice) * fFade, 0.0f, 1.0f);
     out_voice.m_uiVoice = uiVoice;
 
     const plUInt64 keyParts[3] = {m_uiSerial, uiVoice, voice.m_uiStartFrame};

@@ -338,6 +338,14 @@ PL_CREATE_SIMPLE_TEST(LipSync, Provider)
     plAudioTestUtils::CreateEventResource("PlasmaAudioTest:LipSyncTwoLines", std::move(res));
   }
 
+  {
+    // a quiet line with a long stop fade
+    plAudioEventResourceDescriptor res = MakeClipEvent("PlasmaAudioTest:LipSyncLine");
+    res.m_Desc.m_Instruments[0].m_fVolumeDb = -12.0f;
+    res.m_Desc.m_StopFadeOut = plTime::MakeFromSeconds(0.5);
+    plAudioTestUtils::CreateEventResource("PlasmaAudioTest:LipSyncQuietLine", std::move(res));
+  }
+
   const double fBlockSeconds = plOfflineAudioEngine::GetBlockDuration().GetSeconds();
 
   PL_TEST_BLOCK(plTestBlock::Enabled, "Cursor within one update")
@@ -481,6 +489,77 @@ PL_CREATE_SIMPLE_TEST(LipSync, Provider)
     }
 
     PL_TEST_FLOAT(static_cast<float>(fLast), static_cast<float>(31 * fBlockSeconds), 0.04f);
+  }
+
+  PL_TEST_BLOCK(plTestBlock::Enabled, "A line that starts virtual speaks")
+  {
+    plOfflineAudioEngine engine;
+    if (!PL_TEST_BOOL(engine.IsValid()))
+      return;
+
+    plPlasmaAudioEventManager manager;
+    plPlasmaAudioEntityData entity(0x51DE0005ull, true);
+    plPlasmaAudioEventData eventData;
+
+    // no real voice from the start
+    BudgetScope budgets(0, 512);
+    PL_TEST_RESULT(manager.ActivateEvent("PlasmaAudioTest:LipSyncLineEvent", &entity, &eventData, engine.GetBusGraph(), engine.GetEngine()));
+
+    for (plUInt32 i = 0; i < 10; ++i)
+      RenderBlockAndRead(engine, manager, nullptr, nullptr);
+
+    plUInt32 uiReal = 0;
+    plUInt32 uiVirtual = 0;
+    manager.GetEventVoiceCounts(&eventData, uiReal, uiVirtual);
+    PL_TEST_INT(uiVirtual, 1);
+
+    SpeechQuery query;
+    if (PL_TEST_BOOL(query.Query(manager, entity.m_uiEntityId)))
+      PL_TEST_BOOL(query.m_Voice.m_fClipTime > 0.0);
+  }
+
+  PL_TEST_BLOCK(plTestBlock::Enabled, "Gain follows the line's volume and its stop fade")
+  {
+    plOfflineAudioEngine engine;
+    if (!PL_TEST_BOOL(engine.IsValid()))
+      return;
+
+    plPlasmaAudioEventManager manager;
+    plPlasmaAudioEntityData entity(0x51DE0006ull, true);
+    plPlasmaAudioEventData eventData;
+
+    PL_TEST_RESULT(manager.ActivateEvent("PlasmaAudioTest:LipSyncQuietLine", &entity, &eventData, engine.GetBusGraph(), engine.GetEngine()));
+
+    for (plUInt32 i = 0; i < 10; ++i)
+      RenderBlockAndRead(engine, manager, nullptr, nullptr);
+
+    SpeechQuery query;
+    if (!PL_TEST_BOOL(query.Query(manager, entity.m_uiEntityId)))
+      return;
+
+    const float fQuiet = std::pow(10.0f, -12.0f / 20.0f);
+    PL_TEST_FLOAT(query.m_Voice.m_fGain, fQuiet, 0.01f);
+
+    // stopping fades the gain over the 0.5 s, not at once
+    PL_TEST_RESULT(manager.StopEvent(&eventData, false));
+    RenderBlockAndRead(engine, manager, nullptr, nullptr);
+    if (PL_TEST_BOOL(query.Query(manager, entity.m_uiEntityId)))
+    {
+      PL_TEST_BOOL(query.m_Voice.m_fGain > 0.8f * fQuiet);
+      PL_TEST_BOOL(query.m_Voice.m_fGain < fQuiet);
+    }
+
+    const plUInt32 uiHalfFade = static_cast<plUInt32>(0.25 / fBlockSeconds);
+    for (plUInt32 i = 0; i < uiHalfFade; ++i)
+      RenderBlockAndRead(engine, manager, nullptr, nullptr);
+
+    if (PL_TEST_BOOL(query.Query(manager, entity.m_uiEntityId)))
+      PL_TEST_FLOAT(query.m_Voice.m_fGain, 0.5f * fQuiet, 0.1f * fQuiet);
+
+    for (plUInt32 i = 0; i < uiHalfFade + 10; ++i)
+      RenderBlockAndRead(engine, manager, nullptr, nullptr);
+
+    PL_TEST_BOOL(!query.Query(manager, entity.m_uiEntityId));
   }
 
   PL_TEST_BLOCK(plTestBlock::Enabled, "Music and effects are never reported")

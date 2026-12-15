@@ -236,6 +236,17 @@ void plPlasmaAudioMiddleware::PublishOutputStats()
     m_PublishedOutputState = state;
     plStats::SetStat("PlasmaAudio/Output/State", plString(plAudioOutputState::GetName(state)).GetData());
   }
+
+  // the published cursor is where the device read up to: about two periods ahead of what is heard
+  float fLatency = 0.0f;
+  if (ma_engine* pEngine = m_pBackend->GetEngine())
+  {
+    if (const ma_device* pDevice = ma_engine_get_device(pEngine); pDevice != nullptr && pDevice->playback.internalSampleRate > 0)
+    {
+      fLatency = 2.0f * pDevice->playback.internalPeriodSizeInFrames / pDevice->playback.internalSampleRate;
+    }
+  }
+  m_fOutputLatencySeconds.store(fLatency, std::memory_order_relaxed);
 }
 
 void plPlasmaAudioMiddleware::UpdateProfilingSnapshot()
@@ -2005,15 +2016,8 @@ bool plPlasmaAudioMiddleware::GetSpeech(plAudioSystemDataID uiEntityId, plAudioS
   out_state.m_fGain = voice.m_fGain;
   out_state.m_uiVoiceKey = voice.m_uiVoiceKey;
 
-  // the published cursor is where the device read up to: about two periods ahead of what is heard
-  out_state.m_OutputLatency = plTime::MakeZero();
-  if (ma_engine* pEngine = m_pBackend != nullptr ? m_pBackend->GetEngine() : nullptr)
-  {
-    if (const ma_device* pDevice = ma_engine_get_device(pEngine); pDevice != nullptr && pDevice->playback.internalSampleRate > 0)
-    {
-      out_state.m_OutputLatency = plTime::MakeFromSeconds(2.0 * pDevice->playback.internalPeriodSizeInFrames / pDevice->playback.internalSampleRate);
-    }
-  }
+  // measured by the audio thread (see PublishOutputStats), which also recreates the device
+  out_state.m_OutputLatency = plTime::MakeFromSeconds(m_fOutputLatencySeconds.load(std::memory_order_relaxed));
 
   return true;
 }

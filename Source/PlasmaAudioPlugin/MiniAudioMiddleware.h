@@ -251,6 +251,10 @@ private:
   /// duration of the last Update(), written by the audio thread
   std::atomic<float> m_fLastUpdateMs = 0.0f;
 
+  /// how far the device reads ahead of what is heard, in seconds; written by the audio thread, which also recreates the
+  /// device, so GetSpeech never touches the device itself
+  std::atomic<float> m_fOutputLatencySeconds = 0.0f;
+
   /// which listener slots 1..MaxListeners-1 are taken by a listener; slot 0 is shared by default listeners
   bool m_bListenerSlotTaken[4] = {};
 
