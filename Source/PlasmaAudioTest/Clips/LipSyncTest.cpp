@@ -201,9 +201,9 @@ PL_CREATE_SIMPLE_TEST(LipSync, ClipTracks)
       return;
   }
 
-  PL_TEST_BLOCK(plTestBlock::Enabled, "Version 4")
+  PL_TEST_BLOCK(plTestBlock::Enabled, "Version 5")
   {
-    PL_TEST_INT(header.m_uiVersion, 4);
+    PL_TEST_INT(header.m_uiVersion, 5);
     PL_TEST_BOOL(header.m_bSpeech);
     PL_TEST_INT(header.m_Languages.GetCount(), 2);
   }

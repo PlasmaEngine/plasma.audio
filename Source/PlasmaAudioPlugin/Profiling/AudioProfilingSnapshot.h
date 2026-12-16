@@ -150,6 +150,21 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioBankMemorySnapshotEntry
   plUInt8 m_uiState = Loading; ///< State
 };
 
+/// \brief One ambisonic sound field in use, as shown on the Sound fields tab of the editor's Audio Profiler.
+struct PL_PLASMAAUDIOPLUGIN_DLL plAudioSoundFieldSnapshotEntry
+{
+  static constexpr plUInt32 EnergyMapWidth = 32;  ///< azimuth cells, from the listener's front (column 0) turning left
+  static constexpr plUInt32 EnergyMapHeight = 16; ///< elevation cells, from above (row 0) to below
+
+  plString m_sBus;          ///< the output bus the field decodes into; "Master" without a mixer
+  plUInt32 m_uiVoices = 0;  ///< voices and beds feeding the field now (binaurally: the HRTF voices on its bus at the Ambi tier)
+  bool m_bIdle = true;      ///< the field's input is silent and its decode skipped
+
+  /// The field's energy per direction around the listener, linear, EnergyMapWidth x EnergyMapHeight row by row; empty
+  /// until the device thread has measured it (the snapshot after the field joined).
+  plDynamicArray<float> m_EnergyMap;
+};
+
 /// \brief What an entry of the PlasmaAudio event log records.
 struct PL_PLASMAAUDIOPLUGIN_DLL plAudioLogEventType
 {
@@ -212,9 +227,11 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioEventLogSnapshotEntry
 /// Version 4 adds the voices' virtual flag, stop reason and parameters, the ended voices, and the embedded sample bytes;
 /// m_uiMemoryBytes of older data is raised by the embedded samples of its events so that it means the same.
 /// Version 5 adds the voices' spatializer tier and the headphone section; older data reads as speakers, no tiers.
+/// Version 6 adds the voices' computed occlusion.
+/// Version 7 adds the sound field section; older data reads as panning, no fields.
 struct PL_PLASMAAUDIOPLUGIN_DLL plAudioProfilingSnapshot
 {
-  static constexpr plUInt8 kSnapshotVersion = 6;
+  static constexpr plUInt8 kSnapshotVersion = 7;
 
   /// \brief How long ended voices stay in m_Ended, in seconds.
   static constexpr double EndedWindow = 5.0;
@@ -275,6 +292,18 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioProfilingSnapshot
   plString m_sHeadphoneMode;         ///< what decided it, e.g. "Headphones (Auto: headset form factor)"
   float m_fHrtfMicroseconds = 0.0f;  ///< processing time of the HRTF voices per 10 ms of audio, averaged since the last snapshot
   plUInt32 m_uiHrtfMaxFullVoices = 0;
+  ///@}
+
+  /// \name Sound fields (version 7)
+  ///@{
+  plString m_sSpatialMode;               ///< how voices are placed, e.g. "Panning" or "Ambisonics"
+  plUInt8 m_uiAmbisonicOrder = 0;        ///< order of the sound fields, 0 while none is prepared
+  bool m_bBinauralFields = false;        ///< the fields decode binaurally (headphones, Ambi tier)
+  plUInt32 m_uiSoundFieldPool = 0;       ///< fields prepared
+  plUInt32 m_uiAmbisonicVoices = 0;      ///< voices encoded into fields: the speaker spatializer's and the HRTF voices at the Ambi tier
+  float m_fSoundFieldMicroseconds = 0.0f; ///< decode time of all fields per 10 ms of audio, averaged since the last snapshot
+  float m_fAmbisonicEncodeMicroseconds = 0.0f; ///< encode time of the speaker spatializer's voices per 10 ms of audio (the HRTF voices' is in m_fHrtfMicroseconds)
+  plDynamicArray<plAudioSoundFieldSnapshotEntry> m_SoundFields;
   ///@}
 
   void Clear();

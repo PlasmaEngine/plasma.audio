@@ -1,10 +1,12 @@
 #include <PlasmaAudioPlugin/PlasmaAudioPluginPCH.h>
 
 #include <PlasmaAudioPlugin/Codecs/AudioByteSource.h>
+#include <PlasmaAudioPlugin/Codecs/AudioCodec.h>
 #include <PlasmaAudioPlugin/Codecs/OpusCodec.h>
 #include <PlasmaAudioPlugin/Codecs/OpusDataSource.h>
 
 #include <opus.h>
+#include <opus_multistream.h>
 
 namespace
 {
@@ -56,7 +58,10 @@ namespace
 
     if (uiStartPacket == 0)
     {
-      opus_decoder_ctl(pSource->m_pDecoder, OPUS_RESET_STATE);
+      if (pSource->m_pMsDecoder != nullptr)
+        opus_multistream_decoder_ctl(pSource->m_pMsDecoder, OPUS_RESET_STATE);
+      else
+        opus_decoder_ctl(pSource->m_pDecoder, OPUS_RESET_STATE);
     }
 
     pSource->m_uiNextPacket = uiStartPacket;
@@ -82,12 +87,15 @@ namespace
         return false;
 
       int iDecoded = -1;
-      if (uiBytes <= plOpusCodec::MaxPacketBytes)
+      if (uiBytes <= pSource->m_PacketData.GetCount())
       {
         if (pSource->m_pBytes->Read(pSource->m_uiNextPacketOffset + 2, pSource->m_PacketData.GetData(), uiBytes) != uiBytes)
           return false;
 
-        iDecoded = opus_decode(pSource->m_pDecoder, pSource->m_PacketData.GetData(), static_cast<opus_int32>(uiBytes), pSource->m_PacketPcm.GetData(), plOpusCodec::FramesPerPacket, 0);
+        if (pSource->m_pMsDecoder != nullptr)
+          iDecoded = opus_multistream_decode(pSource->m_pMsDecoder, pSource->m_PacketData.GetData(), static_cast<opus_int32>(uiBytes), pSource->m_PacketPcm.GetData(), plOpusCodec::FramesPerPacket, 0);
+        else
+          iDecoded = opus_decode(pSource->m_pDecoder, pSource->m_PacketData.GetData(), static_cast<opus_int32>(uiBytes), pSource->m_PacketPcm.GetData(), plOpusCodec::FramesPerPacket, 0);
       }
 
       if (iDecoded != static_cast<int>(plOpusCodec::FramesPerPacket))
@@ -171,7 +179,12 @@ namespace
     if (pSampleRate != nullptr)
       *pSampleRate = plOpusCodec::SampleRate;
     if (pChannelMap != nullptr)
-      ma_channel_map_init_standard(ma_standard_channel_map_default, pChannelMap, uiChannelMapCap, pSource->m_uiChannels);
+    {
+      if (pSource->m_bAuxChannelMap)
+        plAudioClipChannelMap::InitAux(pChannelMap, uiChannelMapCap, pSource->m_uiChannels);
+      else
+        ma_channel_map_init_standard(ma_standard_channel_map_default, pChannelMap, uiChannelMapCap, pSource->m_uiChannels);
+    }
 
     return MA_SUCCESS;
   }
@@ -193,22 +206,42 @@ namespace
 
 ma_result plOpusDataSource_Init(plAudioByteSource* pBytes, const plAudioClipHeader& header, plOpusDataSource* pSource)
 {
-  if (pBytes == nullptr || pSource == nullptr || header.m_eCodec != plAudioClipCodec::Opus || (header.m_uiChannels != 1 && header.m_uiChannels != 2) ||
+  if (pBytes == nullptr || pSource == nullptr || header.m_eCodec != plAudioClipCodec::Opus || !plOpusCodec::IsSupportedChannelCount(header.m_uiChannels) ||
       header.m_uiSampleRate != plOpusCodec::SampleRate || header.m_uiBlockFrames != plOpusCodec::FramesPerPacket)
     return MA_INVALID_ARGS;
 
-  const int iDecoderBytes = opus_decoder_get_size(header.m_uiChannels);
+  const bool bMultistream = plOpusCodec::IsMultistream(header.m_uiChannels);
+  const int iDecoderBytes = bMultistream ? opus_multistream_decoder_get_size(header.m_uiChannels, 0) : opus_decoder_get_size(header.m_uiChannels);
   if (iDecoderBytes <= 0)
     return MA_ERROR;
 
   // the array keeps its capacity from earlier uses of the source
   pSource->m_DecoderState.SetCountUninitialized(static_cast<plUInt32>(iDecoderBytes));
-  OpusDecoder* pDecoder = reinterpret_cast<OpusDecoder*>(pSource->m_DecoderState.GetData());
-  if (opus_decoder_init(pDecoder, plOpusCodec::SampleRate, header.m_uiChannels) != OPUS_OK)
-    return MA_ERROR;
+  OpusDecoder* pDecoder = nullptr;
+  OpusMSDecoder* pMsDecoder = nullptr;
+  if (bMultistream)
+  {
+    unsigned char mapping[16];
+    for (plUInt32 i = 0; i < header.m_uiChannels; ++i)
+    {
+      mapping[i] = static_cast<unsigned char>(i);
+    }
+
+    pMsDecoder = reinterpret_cast<OpusMSDecoder*>(pSource->m_DecoderState.GetData());
+    if (opus_multistream_decoder_init(pMsDecoder, plOpusCodec::SampleRate, header.m_uiChannels, header.m_uiChannels, 0, mapping) != OPUS_OK)
+      return MA_ERROR;
+  }
+  else
+  {
+    pDecoder = reinterpret_cast<OpusDecoder*>(pSource->m_DecoderState.GetData());
+    if (opus_decoder_init(pDecoder, plOpusCodec::SampleRate, header.m_uiChannels) != OPUS_OK)
+      return MA_ERROR;
+  }
 
   pSource->m_pBytes = pBytes;
   pSource->m_pDecoder = pDecoder;
+  pSource->m_pMsDecoder = pMsDecoder;
+  pSource->m_bAuxChannelMap = header.m_bAmbisonic;
   pSource->m_uiChannels = header.m_uiChannels;
   pSource->m_uiPreSkip = header.m_uiPreSkip;
   pSource->m_uiFrames = header.m_uiFrames;
@@ -219,7 +252,7 @@ ma_result plOpusDataSource_Init(plAudioByteSource* pBytes, const plAudioClipHead
   pSource->m_iUnderruns = 0;
   pSource->m_SeekTable = header.m_SeekTable;
   pSource->m_PacketPcm.SetCountUninitialized(plOpusCodec::FramesPerPacket * header.m_uiChannels);
-  pSource->m_PacketData.SetCountUninitialized(plOpusCodec::MaxPacketBytes);
+  pSource->m_PacketData.SetCountUninitialized(plOpusCodec::GetMaxPacketBytes(header.m_uiChannels));
 
   ma_data_source_config cfg = ma_data_source_config_init();
   cfg.vtable = &s_OpusVTable;
@@ -228,6 +261,7 @@ ma_result plOpusDataSource_Init(plAudioByteSource* pBytes, const plAudioClipHead
   if (res != MA_SUCCESS)
   {
     pSource->m_pDecoder = nullptr;
+    pSource->m_pMsDecoder = nullptr;
     pSource->m_pBytes = nullptr;
   }
 
@@ -242,6 +276,7 @@ void plOpusDataSource_Uninit(plOpusDataSource* pSource)
   // the arrays keep their memory for the next plOpusDataSource_Init
   ma_data_source_uninit(&pSource->m_Base);
   pSource->m_pDecoder = nullptr;
+  pSource->m_pMsDecoder = nullptr;
   pSource->m_pBytes = nullptr;
   pSource->m_SeekTable.Clear();
   pSource->m_PacketPcm.Clear();

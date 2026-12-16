@@ -11,7 +11,7 @@ o
 		s %AssetType{"Scene"}
 		VarArray %Dependencies{}
 		Uuid %DocumentID{u4{10061364212754627734,5530353215484000505}}
-		u4 %Hash{7047261319346544989}
+		u4 %Hash{7047261319346544991}
 		VarArray %MetaInfo{}
 		VarArray %Outputs{}
 		VarArray %PackageDeps
@@ -22,10 +22,13 @@ o
 			s{"{ 6449d7e0-a8ff-4b43-9f84-df1c870a4748 }"}
 			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
 			s{"{ 836d009f-32e8-41bd-bad5-811858b0aedb }"}
+			s{"{ 84e00db3-28a8-5150-b788-8e1d5ccc6f88 }"}
 			s{"{ 8e4a604d-32ba-4fab-a6d6-84f5c2c83bb5 }"}
 			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
+			s{"{ b3356e6e-9a03-21d2-244e-5424ca9a40ac }"}
 			s{"{ b854a597-5cd3-4576-b88b-3e1b52235e70 }"}
 			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+			s{"{ c9a2ca67-36be-6897-3eb6-b9823f3960af }"}
 			s{"{ eef85d17-2069-485c-9853-09c4c65ffc96 }"}
 			s{"{ fd7cf363-b6e9-4202-8e84-49bbaeb6f519 }"}
 		}
@@ -37,10 +40,13 @@ o
 			s{"{ 6449d7e0-a8ff-4b43-9f84-df1c870a4748 }"}
 			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
 			s{"{ 836d009f-32e8-41bd-bad5-811858b0aedb }"}
+			s{"{ 84e00db3-28a8-5150-b788-8e1d5ccc6f88 }"}
 			s{"{ 8e4a604d-32ba-4fab-a6d6-84f5c2c83bb5 }"}
 			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
+			s{"{ b3356e6e-9a03-21d2-244e-5424ca9a40ac }"}
 			s{"{ b854a597-5cd3-4576-b88b-3e1b52235e70 }"}
 			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+			s{"{ c9a2ca67-36be-6897-3eb6-b9823f3960af }"}
 			s{"{ eef85d17-2069-485c-9853-09c4c65ffc96 }"}
 			s{"{ fd7cf363-b6e9-4202-8e84-49bbaeb6f519 }"}
 		}
@@ -1867,14 +1873,16 @@ o
 o
 {
 	Uuid %id{u4{3772338404476734895,5048970901172670753}}
-	s %t{"plAudioHrtfDemoComponent"}
-	u3 %v{1}
+	s %t{"plScriptComponent"}
+	u3 %v{3}
 	p
 	{
 		b %Active{1}
-		b %ListenerFollowsGameCamera{1}
-		b %ShowLabels{1}
-		s %ToggleKey{"keyboard_h"}
+		b %HandleGlobalEvents{0}
+		VarDict %Parameters{}
+		b %PassThroughUnhandledEvents{0}
+		s %ScriptClass{"{ 84e00db3-28a8-5150-b788-8e1d5ccc6f88 }"}
+		Time %UpdateInterval{d{0}}
 	}
 }
 o
@@ -2157,6 +2165,54 @@ o
 }
 o
 {
+	Uuid %id{u4{2118538785544892238,204047310486905665}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %IsLoading{0}
+		b %IsPlaying{0}
+		b %IsReady{0}
+		b %IsStarting{0}
+		b %IsStopped{0}
+		b %IsStopping{0}
+		b %IsUnloading{0}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ b3356e6e-9a03-21d2-244e-5424ca9a40ac }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{6906747939413017447,1985763800101865167}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{2118538785544892238,204047310486905665}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Ambisonic Bed"}
+		VarArray %Tags{}
+	}
+}
+o
+{
 	Uuid %id{u4{18096612296587978288,6449934965513159559}}
 	s %t{"plSceneDocumentRoot"}
 	u3 %v{2}
@@ -2169,6 +2225,7 @@ o
 			Uuid{u4{13318791106392425392,5047546316916717601}}
 			Uuid{u4{3948300025678890909,4644470023934490253}}
 			Uuid{u4{9164554660034301602,4654997203627247621}}
+			Uuid{u4{6906747939413017447,1985763800101865167}}
 		}
 		Uuid %Settings{u4{14280799571055207615,4659687302237826436}}
 	}
@@ -2939,23 +2996,6 @@ o
 		VarArray %Properties{}
 		s %TypeName{"plPlayerStartPointComponent"}
 		u3 %TypeVersion{2}
-	}
-}
-o
-{
-	Uuid %id{u4{1209842605489903246,5731246614418682983}}
-	s %t{"plReflectedTypeDescriptor"}
-	u3 %v{1}
-	p
-	{
-		VarArray %Attributes{}
-		s %Flags{"plTypeFlags::Class|plTypeFlags::Minimal"}
-		VarArray %Functions{}
-		s %ParentTypeName{"plComponent"}
-		s %PluginName{"plPlasmaAudioPlugin"}
-		VarArray %Properties{}
-		s %TypeName{"plAudioHrtfDemoComponent"}
-		u3 %TypeVersion{1}
 	}
 }
 }

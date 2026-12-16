@@ -13,6 +13,7 @@
 #include <PlasmaAudioPlugin/Mixer/MiniAudioBusGraph.h>
 #include <PlasmaAudioPlugin/MiniAudioAtlData.h>
 #include <PlasmaAudioPlugin/Profiling/AudioProfilingSnapshot.h>
+#include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonicBed.h>
 #include <PlasmaAudioPlugin/Streaming/AudioStreamService.h>
 
 #include <Foundation/Configuration/CVar.h>
@@ -734,6 +735,32 @@ void plPlasmaAudioEventInstance::UpdateSpatializer(Voice& ref_voice) const
   state.m_vListenerUp.Set(-vUp.x, -vUp.y, -vUp.z);
 
   ref_voice.m_pSpatializer->UpdateVoice(ref_voice.m_pSpatializerNode, state);
+}
+
+void plPlasmaAudioEventInstance::UpdateAmbisonicBed(Voice& ref_voice) const
+{
+  if (ref_voice.m_pBedNode == nullptr || m_pEngine == nullptr)
+    return;
+
+  // the listener miniaudio would spatialize against, as in UpdateSpatializer (miniaudio's world up is Plasma's negated)
+  const ma_uint32 uiListener = ma_engine_find_closest_listener(m_pEngine, m_vListenerPos.x, m_vListenerPos.y, m_vListenerPos.z);
+  const ma_vec3f vForward = ma_engine_listener_get_direction(m_pEngine, uiListener);
+  const ma_vec3f vUp = ma_engine_listener_get_world_up(m_pEngine, uiListener);
+
+  // the field is aligned with the world, or with the emitter when the event is spatialized and the emitter has a direction
+  plVec3 vFrameForward(1, 0, 0);
+  plVec3 vFrameUp(0, 0, 1);
+  if (m_pResource != nullptr && m_pResource->GetDescriptor().m_bSpatialize && m_pEntity != nullptr && !m_pEntity->m_bGlobalEntity && !m_pEntity->m_LastTransform.m_vForward.IsZero())
+  {
+    vFrameForward = m_pEntity->m_LastTransform.m_vForward;
+    if (!m_pEntity->m_LastTransform.m_vUp.IsZero())
+    {
+      vFrameUp = m_pEntity->m_LastTransform.m_vUp;
+    }
+  }
+
+  const plMat3 mRotation = plAudioAmbisonicBed::ComputeRotation(plVec3(vForward.x, vForward.y, vForward.z), plVec3(-vUp.x, -vUp.y, -vUp.z), vFrameForward, vFrameUp);
+  plAudioAmbisonicBed::SetOrientation(ref_voice.m_pBedNode, mRotation);
 }
 
 float plPlasmaAudioEventInstance::ComputeConeAngle() const
@@ -1741,6 +1768,35 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
   voice.m_Source.m_iEndFadeFrames = static_cast<plInt64>(voice.m_uiEndFadeFrames);
   voice.m_Source.m_iEndFrame = static_cast<plInt64>(voice.m_uiEndFrame);
 
+  // an ambisonic clip keeps its channels through the sound: no panning, no mixing to the engine's layout
+  const bool bAmbisonicClip = voice.m_bClipSourceValid && voice.m_pClip->GetHeader().m_bAmbisonic;
+  if (bAmbisonicClip)
+  {
+    ma_sound_config soundCfg = ma_sound_config_init_2(m_pEngine);
+    soundCfg.pDataSource = &voice.m_Source;
+    soundCfg.channelsOut = voice.m_pClip->GetHeader().m_uiChannels;
+    soundCfg.flags = MA_SOUND_FLAG_NO_DEFAULT_ATTACHMENT | MA_SOUND_FLAG_NO_SPATIALIZATION;
+    if (ma_sound_init_ex(m_pEngine, &soundCfg, &voice.m_Sound) != MA_SUCCESS)
+    {
+      ReleaseVoiceChain(voice);
+      return BuildResult::Failed;
+    }
+    voice.m_bSoundValid = true;
+
+    // voice chain: sound -> bed node -> the bus's sound field (or, without one, decoded into the bus)
+    plAudioSpatializer* pActive = plAudioSpatializer::GetActive();
+    voice.m_pBedNode = plAudioAmbisonicBed::Create(m_pEngine, voice.m_pClip->GetHeader().m_uiChannels, pActive != nullptr ? pActive->GetSoundFields() : nullptr);
+    if (voice.m_pBedNode == nullptr || plAudioAmbisonicBed::Attach(voice.m_pBedNode, GetBusTarget()).Failed())
+    {
+      ReleaseVoiceChain(voice);
+      return BuildResult::Failed;
+    }
+
+    ma_node_attach_output_bus(reinterpret_cast<ma_node*>(&voice.m_Sound), 0, &voice.m_pBedNode->m_Base, 0);
+    UpdateAmbisonicBed(voice);
+    return StartVoiceSound(voice, uiStartFadeFrames, fStartFadeVolume);
+  }
+
   if (ma_sound_init_from_data_source(m_pEngine, &voice.m_Source, 0, nullptr, &voice.m_Sound) != MA_SUCCESS)
   {
     ReleaseVoiceChain(voice);
@@ -1777,33 +1833,36 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
   }
 
   // routing target: the event's bus (or the engine endpoint when no mixer graph is built)
-  ma_node* pTarget = nullptr;
-  if (m_pBusGraph != nullptr && m_pBusGraph->IsBuilt())
-  {
-    pTarget = reinterpret_cast<ma_node*>(m_pBusGraph->GetBusInput(m_pBusGraph->ResolveBus(desc.m_sOutputBus)));
-  }
-  if (pTarget == nullptr)
-  {
-    pTarget = ma_node_graph_get_endpoint(ma_engine_get_node_graph(m_pEngine));
-  }
+  ma_node* pTarget = GetBusTarget();
 
-  // voice chain: sound -> [spatializer] -> occlusion LPF -> acoustic filter -> [env splitter: out 0 dry, 1..n sends] -> direct filter -> bus
+  // voice chain: sound -> occlusion LPF -> acoustic filter -> [env splitter: out 0 dry, 1..n sends] -> direct filter -> [spatializer] -> bus
   // The nodes live inside the voice and allocate their heaps through the engine's allocation callbacks (the
   // "PlasmaAudio/miniaudio" allocator for the backend's engine); the same callbacks uninitialize them.
   ma_node* pCurrent = reinterpret_cast<ma_node*>(&voice.m_Sound);
 
-  // an active spatializer places spatialized voices instead of miniaudio's panning, unless the event asks for panning
+  // An active spatializer places spatialized voices instead of miniaudio's panning, unless the event asks for panning.
+  // Its node ends the dry branch, so the sends carry the voice before placement, and it connects its own outputs: to the
+  // bus, or to the bus's ambisonic sound field.
   plAudioSpatializer* pSpatializer = plAudioSpatializer::GetActive();
   if (pSpatializer != nullptr && desc.m_bSpatialize && desc.m_eSpatialMode != plAudioEventSpatialMode::PannedOnly && m_pEntity != nullptr && !m_pEntity->m_bGlobalEntity)
   {
     if (ma_node* pNode = pSpatializer->CreateVoiceNode(m_pEngine))
     {
-      voice.m_pSpatializerNode = pNode;
-      voice.m_pSpatializer = pSpatializer;
-      ma_sound_set_spatialization_enabled(&voice.m_Sound, MA_FALSE);
-      ma_node_attach_output_bus(pCurrent, 0, pNode, 0);
-      pCurrent = pNode;
-      UpdateSpatializer(voice);
+      plAudioSpatialVoiceTargets targets;
+      targets.m_pBusInput = pTarget;
+      if (pSpatializer->AttachVoiceNode(pNode, targets).Succeeded())
+      {
+        voice.m_pSpatializerNode = pNode;
+        voice.m_pSpatializer = pSpatializer;
+        ma_sound_set_spatialization_enabled(&voice.m_Sound, MA_FALSE);
+        pTarget = pNode;
+        UpdateSpatializer(voice);
+      }
+      else
+      {
+        // the voice falls back to miniaudio's panning
+        pSpatializer->DestroyVoiceNode(pNode);
+      }
     }
   }
 
@@ -1889,6 +1948,25 @@ plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::BuildVoiceCh
     ma_node_attach_output_bus(pCurrent, 0, pDryTarget, 0);
   }
 
+  return StartVoiceSound(voice, uiStartFadeFrames, fStartFadeVolume);
+}
+
+ma_node* plPlasmaAudioEventInstance::GetBusTarget() const
+{
+  ma_node* pTarget = nullptr;
+  if (m_pBusGraph != nullptr && m_pBusGraph->IsBuilt() && m_pResource != nullptr)
+  {
+    pTarget = reinterpret_cast<ma_node*>(m_pBusGraph->GetBusInput(m_pBusGraph->ResolveBus(m_pResource->GetDescriptor().m_sOutputBus)));
+  }
+  if (pTarget == nullptr)
+  {
+    pTarget = ma_node_graph_get_endpoint(ma_engine_get_node_graph(m_pEngine));
+  }
+  return pTarget;
+}
+
+plPlasmaAudioEventInstance::BuildResult plPlasmaAudioEventInstance::StartVoiceSound(Voice& voice, ma_uint64 uiStartFadeFrames, float fStartFadeVolume)
+{
   // a built chain is a real voice: with the Doppler shift
   const float fPitchNow = voice.m_fBasePitch * m_fCurrentPitchMultiplier * m_fDopplerPitch;
   ma_sound_set_volume(&voice.m_Sound, GetVoiceVolume(voice) * m_fCurrentVolumeMultiplier * m_fCurrentSpatialGain);
@@ -2208,9 +2286,16 @@ void plPlasmaAudioEventInstance::ReleaseVoiceChain(Voice& voice)
 
   if (voice.m_pSpatializerNode != nullptr)
   {
-    voice.m_pSpatializer->DestroyVoiceNode(voice.m_pSpatializerNode);
+    // the sound is gone; the spatializer may let the node play out what it holds
+    voice.m_pSpatializer->ReleaseVoiceNode(voice.m_pSpatializerNode);
     voice.m_pSpatializerNode = nullptr;
     voice.m_pSpatializer = nullptr;
+  }
+
+  if (voice.m_pBedNode != nullptr)
+  {
+    plAudioAmbisonicBed::Destroy(voice.m_pBedNode);
+    voice.m_pBedNode = nullptr;
   }
 
   for (ma_sound_group*& pAux : voice.m_EnvAux)
@@ -2328,7 +2413,8 @@ void plPlasmaAudioEventInstance::OnEventUnloading()
 namespace
 {
   /// The last node of a voice's chain, whose output 0 goes to the bus: the direct filter on the dry branch, or without it
-  /// sound -> [occlusion LPF] -> [acoustic filter] -> [env splitter].
+  /// sound -> [occlusion LPF] -> [acoustic filter] -> [env splitter]. A spatializer's node comes after all of them, and
+  /// connects its outputs itself (DetachVoiceNode, AttachVoiceNode), so it is not a tail.
   template <typename VOICE>
   ma_node* GetVoiceTail(VOICE& ref_voice)
   {
@@ -2344,9 +2430,6 @@ namespace
     if (ref_voice.m_bOcclusionLpfValid)
       return reinterpret_cast<ma_node*>(&ref_voice.m_OcclusionFilter);
 
-    if (ref_voice.m_pSpatializerNode != nullptr)
-      return ref_voice.m_pSpatializerNode;
-
     if (ref_voice.m_bSoundValid)
       return reinterpret_cast<ma_node*>(&ref_voice.m_Sound);
 
@@ -2358,11 +2441,19 @@ void plPlasmaAudioEventInstance::DetachFromBusGraph()
 {
   for (Voice& voice : m_Voices)
   {
-    ma_node* pTail = GetVoiceTail(voice);
-    if (pTail == nullptr)
-      continue;
-
-    ma_node_detach_output_bus(pTail, 0);
+    // the spatializer's node stays behind the tail: only its own outputs leave the old graph
+    if (voice.m_pSpatializerNode != nullptr)
+    {
+      voice.m_pSpatializer->DetachVoiceNode(voice.m_pSpatializerNode);
+    }
+    else if (voice.m_pBedNode != nullptr)
+    {
+      plAudioAmbisonicBed::Detach(voice.m_pBedNode);
+    }
+    else if (ma_node* pTail = GetVoiceTail(voice))
+    {
+      ma_node_detach_output_bus(pTail, 0);
+    }
 
     // the sends leave the splitter, which is not the tail when the direct filter follows it
     if (voice.m_bEnvSplitterValid)
@@ -2400,7 +2491,23 @@ void plPlasmaAudioEventInstance::ReattachToBusGraph()
 
   for (Voice& voice : m_Voices)
   {
-    if (ma_node* pTail = GetVoiceTail(voice))
+    if (voice.m_pSpatializerNode != nullptr)
+    {
+      plAudioSpatialVoiceTargets targets;
+      targets.m_pBusInput = pTarget;
+      if (voice.m_pSpatializer->AttachVoiceNode(voice.m_pSpatializerNode, targets).Failed())
+      {
+        plLog::Warning("PlasmaAudio: a spatialized voice could not be reattached after the mixer rebuild and stays silent.");
+      }
+    }
+    else if (voice.m_pBedNode != nullptr)
+    {
+      if (plAudioAmbisonicBed::Attach(voice.m_pBedNode, pTarget).Failed())
+      {
+        plLog::Warning("PlasmaAudio: an ambisonic clip voice could not be reattached after the mixer rebuild and stays silent.");
+      }
+    }
+    else if (ma_node* pTail = GetVoiceTail(voice))
     {
       ma_node_attach_output_bus(pTail, 0, pTarget, 0);
     }
@@ -3320,6 +3427,9 @@ bool plPlasmaAudioEventInstance::Update(plTime delta, plArrayPtr<const plVec3> l
           voice.m_Sound.engineNode.spatializer.minSpatializationChannelGain = fSpreadGain;
           UpdateSpatializer(voice);
         }
+
+        // an ambisonic clip turns with the listener whether or not the event has an entity
+        UpdateAmbisonicBed(voice);
 
         if (!m_bStopping)
         {

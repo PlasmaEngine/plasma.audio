@@ -2,11 +2,12 @@
 
 #include <PlasmaAudioPlugin/Codecs/AdpcmDataSource.h>
 #include <PlasmaAudioPlugin/Codecs/AudioByteSource.h>
+#include <PlasmaAudioPlugin/Codecs/AudioCodec.h>
 #include <PlasmaAudioPlugin/Codecs/ImaAdpcm.h>
 
 namespace
 {
-  void WriteFormat(plUInt8 uiChannels, plUInt32 uiSampleRate, ma_format* pFormat, ma_uint32* pChannels, ma_uint32* pSampleRate, ma_channel* pChannelMap, size_t uiChannelMapCap)
+  void WriteFormat(plUInt8 uiChannels, plUInt32 uiSampleRate, bool bAuxChannelMap, ma_format* pFormat, ma_uint32* pChannels, ma_uint32* pSampleRate, ma_channel* pChannelMap, size_t uiChannelMapCap)
   {
     if (pFormat != nullptr)
       *pFormat = ma_format_s16;
@@ -15,7 +16,12 @@ namespace
     if (pSampleRate != nullptr)
       *pSampleRate = uiSampleRate;
     if (pChannelMap != nullptr)
-      ma_channel_map_init_standard(ma_standard_channel_map_default, pChannelMap, uiChannelMapCap, uiChannels);
+    {
+      if (bAuxChannelMap)
+        plAudioClipChannelMap::InitAux(pChannelMap, uiChannelMapCap, uiChannels);
+      else
+        ma_channel_map_init_standard(ma_standard_channel_map_default, pChannelMap, uiChannelMapCap, uiChannels);
+    }
   }
 
   // -------------------------------------------------------------------------------------------
@@ -89,7 +95,7 @@ namespace
   ma_result AdpcmGetDataFormat(ma_data_source* pDataSource, ma_format* pFormat, ma_uint32* pChannels, ma_uint32* pSampleRate, ma_channel* pChannelMap, size_t uiChannelMapCap)
   {
     auto* pSource = static_cast<plAdpcmDataSource*>(pDataSource);
-    WriteFormat(pSource->m_uiChannels, pSource->m_uiSampleRate, pFormat, pChannels, pSampleRate, pChannelMap, uiChannelMapCap);
+    WriteFormat(pSource->m_uiChannels, pSource->m_uiSampleRate, pSource->m_bAuxChannelMap, pFormat, pChannels, pSampleRate, pChannelMap, uiChannelMapCap);
     return MA_SUCCESS;
   }
 
@@ -170,7 +176,7 @@ namespace
   ma_result PcmBytesGetDataFormat(ma_data_source* pDataSource, ma_format* pFormat, ma_uint32* pChannels, ma_uint32* pSampleRate, ma_channel* pChannelMap, size_t uiChannelMapCap)
   {
     auto* pSource = static_cast<plPcmByteDataSource*>(pDataSource);
-    WriteFormat(pSource->m_uiChannels, pSource->m_uiSampleRate, pFormat, pChannels, pSampleRate, pChannelMap, uiChannelMapCap);
+    WriteFormat(pSource->m_uiChannels, pSource->m_uiSampleRate, pSource->m_bAuxChannelMap, pFormat, pChannels, pSampleRate, pChannelMap, uiChannelMapCap);
     return MA_SUCCESS;
   }
 
@@ -203,6 +209,7 @@ ma_result plAdpcmDataSource_Init(plAudioByteSource* pBytes, plUInt32 uiBlockFram
   pSource->m_uiCursor = 0;
   pSource->m_uiCachedBlock = 0xFFFFFFFFFFFFFFFFull;
   pSource->m_iUnderruns = 0;
+  pSource->m_bAuxChannelMap = false;
   pSource->m_BlockPcm.SetCountUninitialized(uiBlockFrames * uiChannels);
   pSource->m_BlockData.SetCountUninitialized(pSource->m_uiBlockBytes);
 
@@ -234,6 +241,7 @@ ma_result plPcmByteDataSource_Init(plAudioByteSource* pBytes, plUInt8 uiChannels
   pSource->m_uiFrames = uiFrames;
   pSource->m_uiCursor = 0;
   pSource->m_iUnderruns = 0;
+  pSource->m_bAuxChannelMap = false;
 
   ma_data_source_config cfg = ma_data_source_config_init();
   cfg.vtable = &s_PcmBytesVTable;

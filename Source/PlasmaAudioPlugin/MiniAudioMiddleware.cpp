@@ -17,6 +17,8 @@
 #include <PlasmaAudioPlugin/Profiling/AudioDebugDraw.h>
 #include <PlasmaAudioPlugin/Resources/MiniAudioSoundResource.h>
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfSpatializer.h>
+#include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonicSpatializer.h>
+#include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioSoundField.h>
 
 PL_IMPLEMENT_SINGLETON(plPlasmaAudioMiddleware);
 
@@ -260,6 +262,12 @@ void plPlasmaAudioMiddleware::UpdateProfilingSnapshot()
     m_EventManager.SetEndedVoicesEnabled(m_bEndedVoicesEnabled);
   }
 
+  // the sound fields measure their energy map only while snapshots carry it
+  if (plAudioSoundFieldManager* pFields = m_pBackend->GetSoundFields())
+  {
+    pFields->SetProfiling(iHz > 0);
+  }
+
   if (iHz <= 0)
     return;
 
@@ -284,13 +292,18 @@ void plPlasmaAudioMiddleware::UpdateProfilingSnapshot()
   m_ProfilingSnapshot.m_sHeadphoneMode = m_pBackend->GetHeadphoneModeReason();
   m_ProfilingSnapshot.m_fHrtfMicroseconds = 0.0f;
   m_ProfilingSnapshot.m_uiHrtfMaxFullVoices = 0;
+  plUInt32 uiHrtfAmbiVoices = 0;
   if (plAudioHrtfSpatializer* pHrtf = m_pBackend->GetHrtfSpatializer())
   {
     const plAudioHrtfSpatializer::Stats stats = pHrtf->TakeStats();
+    uiHrtfAmbiVoices = stats.m_uiAmbiVoices;
     const double fPeriods = (tNow - m_LastHrtfStatsTime).GetSeconds() / 0.01;
     m_ProfilingSnapshot.m_fHrtfMicroseconds = fPeriods > 0.0 && m_LastHrtfStatsTime.IsPositive() ? static_cast<float>(stats.m_fCostMicroseconds / fPeriods) : 0.0f;
     m_ProfilingSnapshot.m_uiHrtfMaxFullVoices = pHrtf->GetMaxFullVoices();
   }
+  FillSoundFieldSnapshot((tNow - m_LastHrtfStatsTime).GetSeconds() / 0.01, m_LastHrtfStatsTime.IsPositive());
+  // the HRTF voices at the Ambi tier feed the fields too; their encode time is in the HRTF time
+  m_ProfilingSnapshot.m_uiAmbisonicVoices += uiHrtfAmbiVoices;
   m_LastHrtfStatsTime = tNow;
 
   FillBusSnapshot();
@@ -323,6 +336,72 @@ void plPlasmaAudioMiddleware::UpdateProfilingSnapshot()
   m_fProfilingPublishedDspLoad = m_ProfilingSnapshot.m_fDspLoad;
   m_fProfilingPublishedUpdateMs = m_ProfilingSnapshot.m_fUpdateMs;
   ++m_uiProfilingGeneration;
+}
+
+void plPlasmaAudioMiddleware::FillSoundFieldSnapshot(double fPeriods, bool bHasPrevious)
+{
+  static_assert(plAudioSoundFieldSnapshotEntry::EnergyMapWidth == plAudioSoundFieldManager::EnergyMapWidth);
+  static_assert(plAudioSoundFieldSnapshotEntry::EnergyMapHeight == plAudioSoundFieldManager::EnergyMapHeight);
+
+  plAudioProfilingSnapshot& snapshot = m_ProfilingSnapshot;
+  const bool bActive = m_pBackend->IsAmbisonicActive();
+
+  if (snapshot.m_bHeadphoneOutput)
+    snapshot.m_sSpatialMode = bActive ? "Headphones, Ambi tier" : "Headphones";
+  else
+    snapshot.m_sSpatialMode = plAudioSpatialMode::GetName(bActive ? plAudioSpatialMode::Ambisonics : plAudioSpatialMode::Panning);
+
+  snapshot.m_uiAmbisonicOrder = 0;
+  snapshot.m_bBinauralFields = false;
+  snapshot.m_uiSoundFieldPool = 0;
+  snapshot.m_uiAmbisonicVoices = 0;
+  snapshot.m_fSoundFieldMicroseconds = 0.0f;
+  snapshot.m_fAmbisonicEncodeMicroseconds = 0.0f;
+  snapshot.m_SoundFields.Clear();
+
+  const bool bPerPeriod = bHasPrevious && fPeriods > 0.0;
+
+  if (plAudioAmbisonicSpatializer* pAmbi = m_pBackend->GetAmbisonicSpatializer())
+  {
+    const plAudioAmbisonicSpatializer::Stats stats = pAmbi->TakeStats();
+    snapshot.m_uiAmbisonicVoices = stats.m_uiVoices;
+    snapshot.m_fAmbisonicEncodeMicroseconds = bPerPeriod ? static_cast<float>(stats.m_fCostMicroseconds / fPeriods) : 0.0f;
+  }
+
+  plAudioSoundFieldManager* pFields = m_pBackend->GetSoundFields();
+  if (pFields == nullptr || !pFields->IsPrepared())
+    return;
+
+  const plAudioSoundFieldManager::Stats stats = pFields->TakeStats();
+  snapshot.m_uiAmbisonicOrder = static_cast<plUInt8>(stats.m_uiOrder);
+  snapshot.m_bBinauralFields = stats.m_bBinaural;
+  snapshot.m_uiSoundFieldPool = stats.m_uiPoolSize;
+  snapshot.m_fSoundFieldMicroseconds = bPerPeriod ? static_cast<float>(stats.m_fCostMicroseconds / fPeriods) : 0.0f;
+
+  const plUInt32 uiBuses = m_BusGraph.IsBuilt() ? m_BusGraph.GetDesc().m_Buses.GetCount() : 0;
+
+  for (const plAudioSoundFieldManager::FieldStats& fieldStats : stats.m_Fields)
+  {
+    plAudioSoundFieldSnapshotEntry& field = snapshot.m_SoundFields.ExpandAndGetRef();
+    field.m_uiVoices = fieldStats.m_uiFeeders;
+    field.m_bIdle = fieldStats.m_bIdle;
+
+    field.m_sBus = "Master";
+    for (plUInt32 uiBus = 0; uiBus < uiBuses; ++uiBus)
+    {
+      if (static_cast<const void*>(m_BusGraph.GetBusInput(uiBus)) == fieldStats.m_pBusInput)
+      {
+        field.m_sBus = m_BusGraph.GetDesc().m_Buses[uiBus].m_sName;
+        break;
+      }
+    }
+
+    if (!fieldStats.m_Covariance.IsEmpty())
+    {
+      field.m_EnergyMap.SetCountUninitialized(plAudioSoundFieldSnapshotEntry::EnergyMapWidth * plAudioSoundFieldSnapshotEntry::EnergyMapHeight);
+      plAudioSoundFieldManager::ComputeEnergyMap(stats.m_uiOrder, fieldStats.m_Covariance.GetData(), field.m_EnergyMap.GetData());
+    }
+  }
 }
 
 void plPlasmaAudioMiddleware::FillBusSnapshot()

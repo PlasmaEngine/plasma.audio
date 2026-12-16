@@ -1,0 +1,91 @@
+HeaderV2
+{
+o
+{
+	Uuid %id{u4{10107839159582178176,5804255803992768576}}
+	s %t{"plAssetDocumentInfo"}
+	u3 %v{2}
+	s %n{"Header"}
+	p
+	{
+		s %AssetType{"Audio Clip"}
+		VarArray %Dependencies
+		{
+			s{"Sounds/Chimes_foa_fuma.wav"}
+		}
+		Uuid %DocumentID{u4{10107839159582178176,5804255803992768576}}
+		u4 %Hash{3606657211}
+		VarArray %MetaInfo
+		{
+			Uuid{u4{7824611981574347163,6708829210808468256}}
+		}
+		VarArray %Outputs{}
+		VarArray %PackageDeps{}
+		VarArray %References
+		{
+			s{"Sounds/Chimes_foa_fuma.wav"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{7824611981574347163,6708829210808468256}}
+	s %t{"plAudioClipAssetMetaInfo"}
+	u3 %v{1}
+	p
+	{
+		u1 %Channels{4}
+		d %Duration{0x0000000000002040}
+		b %HasLoop{0}
+		b %Ambisonic{1}
+		d %LoopEnd{0}
+		d %LoopStart{0}
+		u3 %SampleRate{48000}
+		s %SourceFile{"Sounds/Chimes_foa_fuma.wav"}
+	}
+}
+}
+Objects
+{
+o
+{
+	Uuid %id{u4{6806674625964183171,5793134168004784283}}
+	s %t{"plAudioClipAssetProperties"}
+	u3 %v{1}
+	p
+	{
+		s %Codec{"plAudioClipCodec::Pcm16"}
+		b %Ambisonic{1}
+		s %AmbisonicFormat{"plAudioAmbisonicFormat::FuMa"}
+		b %ForceMono{0}
+		VarArray %Languages{}
+		s %LoadMode{"plAudioClipLoadMode::CompressedInMemory"}
+		f %LoopEnd{0}
+		f %LoopStart{0}
+		f %NormaliseLufs{0x000090C1}
+		u2 %OpusKbps{96}
+		b %OverrideLoop{0}
+		VarArray %PlatformOverrides{}
+		u3 %SampleRate{0}
+		s %SourceFile{"Sounds/Chimes_foa_fuma.wav"}
+		b %TrimSilence{0}
+	}
+}
+o
+{
+	Uuid %id{u4{18096612296587978288,6449934965513159559}}
+	s %t{"plDocumentRoot"}
+	u3 %v{1}
+	s %n{"ObjectTree"}
+	p
+	{
+		VarArray %Children
+		{
+			Uuid{u4{6806674625964183171,5793134168004784283}}
+		}
+	}
+}
+}
+Types
+{
+}

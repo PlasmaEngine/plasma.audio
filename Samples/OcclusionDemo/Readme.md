@@ -21,7 +21,9 @@ The rest of the scene:
   (`plAudioPortalComponent`), which marks the opening as a way round the wall.
 - **Pillar** and **Closet**: concrete and wood.
 - **Floor**: concrete.
-- **Listener (follows the game camera)**: the audio listener, kept on the game camera.
+- **Spatial Audio Demo (H switches headphones)**: runs the sample's script, `Scripts/SpatialAudioDemo.as`, which shows
+  whether the output renders with the HRTF; **H** switches between headphones and speakers. The game camera is the
+  listener, as in any scene without a listener component (with an engine that has that change).
 - **Listener Start**: where the game camera starts.
 - **Audio Mixer**: loads the mixer that every event plays through.
 
@@ -63,8 +65,9 @@ See `Docs/Occlusion.md` in the package for how occlusion is computed and how to 
 | --- | --- |
 | `plasma.audio` | The audio system, the acoustic presets, the audio portal and the profiler. |
 | `plasma.jolt` | The physics scene that the occlusion rays are cast into. |
+| `plasma.angelscript` | Runs the sample's script, `Scripts/SpatialAudioDemo.as`. |
 
-Requires Windows and the Plasma Engine build with computed occlusion (0.14 development, ABI 17). The packages are listed in
+Requires Windows and the Plasma Engine build with computed occlusion (0.14 development, ABI 19). The packages are listed in
 `Editor/Packages.ddl`. Computed occlusion is new in this branch of plasma.audio, so until a release with it is
 published, install the branch builds into the sample:
 

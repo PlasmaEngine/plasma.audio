@@ -1,6 +1,7 @@
 #include <PlasmaAudioPlugin/PlasmaAudioPluginPCH.h>
 
 #include <Foundation/Time/Time.h>
+#include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonicEncoder.h>
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfNode.h>
 
 #include <cmath>
@@ -15,6 +16,8 @@ const char* plAudioHrtfTier::GetName(Enum tier)
       return "Lite";
     case Pan:
       return "Pan";
+    case Ambi:
+      return "Ambi";
   }
   return "?";
 }
@@ -155,7 +158,20 @@ namespace
     out_t.m_fPanGain[1] = std::sin(fAngle);
   }
 
-  void ProcessChunk(plMaHrtfNode* p, const float* pInput, float* pOutput, plUInt32 n)
+  /// Frames from a voice going into the binaural field to the ears hearing it: the field convolves in blocks of the
+  /// node's BlockSize (plAudioSoundFieldManager::BinauralBlockSize) and its filters carry the set's shared delay and
+  /// lead-in and the modelling delay (m_uiAmbiFadeLag), as the Full tier's responses and delays do. Zero for a fade
+  /// without Ambi.
+  plUInt32 GetAmbiFadeLag(const plMaHrtfNode* p, plUInt32 uiFromTier, plUInt32 uiToTier)
+  {
+    const bool bAmbi = uiFromTier == plAudioHrtfTier::Ambi || uiToTier == plAudioHrtfTier::Ambi;
+    if (!bAmbi || p->m_uiAmbiOrder == 0)
+      return 0;
+    return p->m_uiAmbiFadeLag > 0 ? p->m_uiAmbiFadeLag : plMaHrtfNode::BlockSize + p->m_uiExtraLatency;
+  }
+
+  /// Returns whether the chunk rendered any Ambi tier, heard or fading.
+  bool ProcessChunk(plMaHrtfNode* p, const float* pInput, float* pOutput, float* pFieldOutput, plUInt32 n)
   {
     const plAudioHrtfSet* pSet = p->m_pSet;
     const plUInt32 uiChannels = p->m_uiChannels;
@@ -166,7 +182,9 @@ namespace
 
     const float fDistance = plMath::Max(p->m_fDistance.load(std::memory_order_relaxed), 0.0f);
     const float fSpreadTarget = plMath::Clamp(p->m_fSpread.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    const plUInt32 uiRequested = plMath::Min<plUInt32>(p->m_uiRequestedTier.load(std::memory_order_relaxed), plAudioHrtfTier::Pan);
+    plUInt32 uiRequested = plMath::Min<plUInt32>(p->m_uiRequestedTier.load(std::memory_order_relaxed), plAudioHrtfTier::Ambi);
+    if (uiRequested == plAudioHrtfTier::Ambi && p->m_uiAmbiOrder == 0)
+      uiRequested = plAudioHrtfTier::Lite; // no field output to render into
 
     // tier changes: the first chunk starts at the requested tier; later ones crossfade, and Full warms up first
     if (p->m_bFirstChunk)
@@ -180,16 +198,19 @@ namespace
       {
         p->m_uiFadeFromTier = p->m_uiActiveTier_DeviceThread;
         p->m_uiActiveTier_DeviceThread = uiRequested;
-        p->m_uiFadeLeft = plMaHrtfNode::FadeFrames;
+        p->m_uiFadeLeft = plMaHrtfNode::FadeFrames + GetAmbiFadeLag(p, p->m_uiFadeFromTier, uiRequested);
       }
     }
 
     const plUInt32 uiActive = p->m_uiActiveTier_DeviceThread;
     const bool bFading = p->m_uiFadeLeft > 0;
+    const plUInt32 uiAmbiLag = bFading ? GetAmbiFadeLag(p, p->m_uiFadeFromTier, uiActive) : 0;
+    const plUInt32 uiFadeTotal = plMaHrtfNode::FadeFrames + uiAmbiLag;
     const bool bWarming = uiRequested == plAudioHrtfTier::Full && uiActive != plAudioHrtfTier::Full;
     const bool bNeedFull = uiActive == plAudioHrtfTier::Full || (bFading && p->m_uiFadeFromTier == plAudioHrtfTier::Full) || bWarming;
     const bool bNeedLite = uiActive == plAudioHrtfTier::Lite || (bFading && p->m_uiFadeFromTier == plAudioHrtfTier::Lite);
     const bool bNeedPan = uiActive == plAudioHrtfTier::Pan || (bFading && p->m_uiFadeFromTier == plAudioHrtfTier::Pan);
+    const bool bNeedAmbi = uiActive == plAudioHrtfTier::Ambi || (bFading && p->m_uiFadeFromTier == plAudioHrtfTier::Ambi);
 
     // the convolver runs only while Full is heard or about to be
     if (bNeedFull && !p->m_bConvolverRunning)
@@ -227,8 +248,19 @@ namespace
     Targets t;
     ComputeTargets(p, vDirection, fDistance, blend, t);
 
+    // the Ambi tier's encoding gains: the spread keeps the level against how much of each order the binaural decoder
+    // brings to the ears
+    float ambiTarget[plAudioAmbisonics::MaxChannels];
+    if (p->m_uiAmbiOrder > 0)
+    {
+      plAudioAmbisonicEncoder::ComputeGains(p->m_uiAmbiOrder, plAudioAmbisonics::ListenerSpaceToAmbiX(vDirection), fSpreadTarget, p->m_fAmbiDecoderWeights, ambiTarget);
+    }
+
     if (p->m_bFirstChunk)
     {
+      if (p->m_uiAmbiOrder > 0)
+        plMemoryUtils::Copy(p->m_fAmbiGains, ambiTarget, p->m_uiAmbiChannels);
+
       for (plUInt32 e = 0; e < 2; ++e)
       {
         p->m_fDelay[e] = t.m_fDelay[e];
@@ -263,6 +295,9 @@ namespace
     const bool bSpread = fSpreadTarget > 0.0f || p->m_fSpreadMix > 0.0f;
     const float fInvN = 1.0f / static_cast<float>(n);
     const float fLatency = static_cast<float>(p->m_uiLatency);
+    const float fEarLatency = 1.0f + static_cast<float>(p->m_uiExtraLatency);
+    const float fPanDelay = static_cast<float>(p->m_uiPanDelay);
+    const bool bFieldOutput = pFieldOutput != nullptr && p->m_uiAmbiOrder > 0;
 
     for (plUInt32 i = 0; i < n; ++i)
     {
@@ -276,7 +311,13 @@ namespace
       }
 
       float fOut[2] = {0.0f, 0.0f};
-      const float fFade = bFading ? static_cast<float>(plMaHrtfNode::FadeFrames - p->m_uiFadeLeft) / plMaHrtfNode::FadeFrames : 1.0f;
+
+      // The field's share is set where the voice goes into the field and is heard uiAmbiLag frames later; the ears' tiers
+      // are faded where they are heard. A fade with Ambi on one side therefore fades the field first and the ears
+      // uiAmbiLag frames later, so both sides of the crossfade are heard over the same frames.
+      const plUInt32 uiElapsed = bFading ? uiFadeTotal - p->m_uiFadeLeft : uiFadeTotal;
+      const float fFieldFade = static_cast<float>(plMath::Min(uiElapsed, plMaHrtfNode::FadeFrames)) / plMaHrtfNode::FadeFrames;
+      const float fFade = static_cast<float>(plMath::Min(uiElapsed - plMath::Min(uiElapsed, uiAmbiLag), plMaHrtfNode::FadeFrames)) / plMaHrtfNode::FadeFrames;
 
       for (plUInt32 e = 0; e < 2; ++e)
       {
@@ -288,7 +329,7 @@ namespace
         float fFull = 0.0f, fLite = 0.0f, fPan = 0.0f;
 
         if (bNeedFull)
-          fFull = p->m_fFullGain * fEarGain * ReadLine(p->m_EarLine[e], 1.0f + p->m_fDelay[e]);
+          fFull = p->m_fFullGain * fEarGain * ReadLine(p->m_EarLine[e], fEarLatency + p->m_fDelay[e]);
 
         if (bNeedLite)
         {
@@ -297,10 +338,14 @@ namespace
           fLite = fEarGain * plMath::Lerp(p->m_fLiteGain[e], t.m_fLiteGain[e], r) * p->m_fShadowState[e];
         }
 
+        // Pan has no time difference between the ears, but with fields it carries the field's delay (m_uiPanDelay, whole
+        // frames, so the read is not smoothed); without it a set whose responses arrive late put Pan that much ahead of
+        // the field, and a crossfade between them cancelled in part
         if (bNeedPan)
-          fPan = plMath::Lerp(p->m_fPanGain[e], t.m_fPanGain[e], r) * ReadLine(p->m_MonoLine, fLatency);
+          fPan = plMath::Lerp(p->m_fPanGain[e], t.m_fPanGain[e], r) * ReadLine(p->m_MonoLine, fLatency + fPanDelay);
 
-        const float fTier[3] = {fFull, fLite, fPan};
+        // Ambi is heard through the field, so its share of the ears' output is silence
+        const float fTier[4] = {fFull, fLite, fPan, 0.0f};
         fOut[e] = bFading ? plMath::Lerp(fTier[p->m_uiFadeFromTier], fTier[uiActive], fFade) : fTier[uiActive];
 
         // near field: the far ear's low pass (the state runs while it is open, so it never steps in)
@@ -309,9 +354,45 @@ namespace
         fOut[e] = p->m_fNearState[e];
       }
 
+      // how much of the voice the field carries: as it goes into the field, and as the ears hear it
+      float fAmbiShare = 0.0f;
+      float fAmbiHeard = 0.0f;
+      if (bNeedAmbi)
+      {
+        if (!bFading)
+        {
+          fAmbiShare = 1.0f;
+          fAmbiHeard = 1.0f;
+        }
+        else
+        {
+          const bool bToAmbi = uiActive == plAudioHrtfTier::Ambi;
+          fAmbiShare = bToAmbi ? fFieldFade : 1.0f - fFieldFade;
+          fAmbiHeard = bToAmbi ? fFade : 1.0f - fFade;
+        }
+      }
+
+      if (bFieldOutput)
+      {
+        float* pField = pFieldOutput + i * p->m_uiAmbiChannels;
+        if (bNeedAmbi)
+        {
+          // the field's filters carry the ears' delays; the voice goes in one frame late like the ear lines' reads
+          const float fSource = ReadLine(p->m_MonoLine, 1.0f) * fAmbiShare;
+          for (plUInt32 c = 0; c < p->m_uiAmbiChannels; ++c)
+            pField[c] = fSource * plMath::Lerp(p->m_fAmbiGains[c], ambiTarget[c], r);
+        }
+        else
+        {
+          for (plUInt32 c = 0; c < p->m_uiAmbiChannels; ++c)
+            pField[c] = 0.0f;
+        }
+      }
+
       if (bSpread)
       {
-        const float fSpread = plMath::Lerp(p->m_fSpreadMix, fSpreadTarget, r);
+        // the field widens the Ambi share itself (order weights); the decorrelators widen only the ears' share
+        const float fSpread = plMath::Lerp(p->m_fSpreadMix, fSpreadTarget, r) * (1.0f - fAmbiHeard);
         const float fSource = ReadLine(p->m_MonoLine, fLatency);
         for (plUInt32 e = 0; e < 2; ++e)
         {
@@ -353,7 +434,11 @@ namespace
       p->m_fPanGain[e] = t.m_fPanGain[e];
     }
     p->m_fSpreadMix = fSpreadTarget;
+    if (p->m_uiAmbiOrder > 0)
+      plMemoryUtils::Copy(p->m_fAmbiGains, ambiTarget, p->m_uiAmbiChannels);
+
     p->m_uiActiveTier.store(static_cast<plUInt8>(p->m_uiActiveTier_DeviceThread), std::memory_order_relaxed);
+    return bNeedAmbi;
   }
 
   void plMaHrtfNodeProcess(ma_node* pNodeBase, const float** ppFramesIn, ma_uint32* pFrameCountIn, float** ppFramesOut, ma_uint32* pFrameCountOut)
@@ -361,26 +446,42 @@ namespace
     PL_IGNORE_UNUSED(pFrameCountIn);
     auto* pNode = reinterpret_cast<plMaHrtfNode*>(pNodeBase);
 
+    // null for the first buffer nothing fed (MA_NODE_FLAG_ALLOW_NULL_INPUT), silenced after that
+    const float* pInput = ppFramesIn != nullptr ? ppFramesIn[0] : nullptr;
+
     const plTime tStart = pNode->m_pCostNanoseconds != nullptr ? plTime::Now() : plTime::MakeZero();
-    plMiniAudioHrtf::ProcessNode(pNode, ppFramesIn[0], ppFramesOut[0], *pFrameCountOut);
+    plMiniAudioHrtf::ProcessNode(pNode, pInput, ppFramesOut[0], *pFrameCountOut, pNode->m_uiAmbiOrder > 0 ? ppFramesOut[1] : nullptr);
 
     if (pNode->m_pCostNanoseconds != nullptr)
       pNode->m_pCostNanoseconds->fetch_add(static_cast<plUInt64>((plTime::Now() - tStart).GetNanoseconds()), std::memory_order_relaxed);
   }
 
-  ma_node_vtable g_plMaHrtfNodeVTable = {plMaHrtfNodeProcess, nullptr, 1, 1, 0};
+  // processed whether or not anything feeds it, so an ended voice's node plays out its tail
+  constexpr ma_uint32 HrtfNodeFlags = MA_NODE_FLAG_CONTINUOUS_PROCESSING | MA_NODE_FLAG_ALLOW_NULL_INPUT;
+
+  ma_node_vtable g_plMaHrtfNodeVTable = {plMaHrtfNodeProcess, nullptr, 1, 1, HrtfNodeFlags};
+
+  // with the Ambi tier: output 1 carries the voice's ambiX encoding to the bus's sound field
+  ma_node_vtable g_plMaHrtfNodeAmbiVTable = {plMaHrtfNodeProcess, nullptr, 1, 2, HrtfNodeFlags};
+
+  // the input of a node nothing feeds, one block of the most channels
+  float s_Silence[plMaHrtfNode::BlockSize * MA_MAX_CHANNELS] = {}; // never written
 } // namespace
 
-plResult plMiniAudioHrtf::PrepareNode(plMaHrtfNode* pNode, const plAudioHrtfSet* pSet, plUInt32 uiIrLength, plUInt32 uiChannels)
+plResult plMiniAudioHrtf::PrepareNode(plMaHrtfNode* pNode, const plAudioHrtfSet* pSet, plUInt32 uiIrLength, plUInt32 uiChannels, plUInt32 uiAmbiOrder, plUInt32 uiExtraLatency)
 {
-  if (pSet == nullptr || !pSet->IsValid() || uiChannels == 0 || pNode->m_bAttached)
+  if (pSet == nullptr || !pSet->IsValid() || uiChannels == 0 || pNode->m_bAttached || uiAmbiOrder > plAudioAmbisonics::MaxOrder)
     return PL_FAILURE;
+
+  pNode->m_uiAmbiOrder = uiAmbiOrder;
+  pNode->m_uiAmbiChannels = uiAmbiOrder > 0 ? plAudioAmbisonics::GetNumChannels(uiAmbiOrder) : 0;
+  pNode->m_uiExtraLatency = uiAmbiOrder > 0 ? uiExtraLatency : 0;
 
   pNode->m_pSet = pSet;
   pNode->m_uiSampleRate = pSet->GetSampleRate();
   pNode->m_uiChannels = uiChannels;
   pNode->m_uiIrLength = plMath::Clamp(uiIrLength, 1u, pSet->GetIrLength());
-  pNode->m_uiLatency = plMaHrtfNode::BlockSize + 1;
+  pNode->m_uiLatency = plMaHrtfNode::BlockSize + 1 + pNode->m_uiExtraLatency;
   pNode->m_fFullGain = pSet->GetLoudnessGain();
 
   if (pNode->m_Convolver.Configure(plMaHrtfNode::BlockSize, pNode->m_uiIrLength, 2).Failed())
@@ -388,8 +489,8 @@ plResult plMiniAudioHrtf::PrepareNode(plMaHrtfNode* pNode, const plAudioHrtfSet*
 
   const plUInt32 uiMaxDelay = static_cast<plUInt32>(std::ceil(pSet->GetMaxDelay())) + 2;
   AllocateLine(pNode->m_MonoLine, pNode->m_uiLatency + uiMaxDelay);
-  AllocateLine(pNode->m_EarLine[0], 1 + uiMaxDelay);
-  AllocateLine(pNode->m_EarLine[1], 1 + uiMaxDelay);
+  AllocateLine(pNode->m_EarLine[0], 1 + pNode->m_uiExtraLatency + uiMaxDelay);
+  AllocateLine(pNode->m_EarLine[1], 1 + pNode->m_uiExtraLatency + uiMaxDelay);
 
   for (plUInt32 e = 0; e < 2; ++e)
   {
@@ -403,6 +504,9 @@ plResult plMiniAudioHrtf::PrepareNode(plMaHrtfNode* pNode, const plAudioHrtfSet*
 
   pNode->m_Scratch.Allocate(3 * plMaHrtfNode::BlockSize);
   pNode->m_Response.Allocate(2 * pNode->m_uiIrLength);
+
+  // after the last input: the block and the delays, the response, and a crossfade or warm-up still under way
+  pNode->m_uiTailFrames = pNode->m_uiLatency + uiMaxDelay + pNode->m_uiIrLength + plMaHrtfNode::WarmupFrames + plMaHrtfNode::FadeFrames;
 
   ResetNode(pNode);
   return PL_SUCCESS;
@@ -433,10 +537,11 @@ plResult plMiniAudioHrtf::AttachNode(ma_engine* pEngine, plMaHrtfNode* pNode, co
 
   ResetNode(pNode);
 
+  const ma_uint32 outputChannels[2] = {pNode->m_uiChannels, pNode->m_uiAmbiChannels};
   ma_node_config cfg = ma_node_config_init();
-  cfg.vtable = &g_plMaHrtfNodeVTable;
+  cfg.vtable = pNode->m_uiAmbiOrder > 0 ? &g_plMaHrtfNodeAmbiVTable : &g_plMaHrtfNodeVTable;
   cfg.pInputChannels = &pNode->m_uiChannels;
-  cfg.pOutputChannels = &pNode->m_uiChannels;
+  cfg.pOutputChannels = outputChannels;
 
   if (ma_node_init(ma_engine_get_node_graph(pEngine), &cfg, pCallbacks, &pNode->m_Base) != MA_SUCCESS)
     return PL_FAILURE;
@@ -484,16 +589,114 @@ void plMiniAudioHrtf::ResetNode(plMaHrtfNode* pNode)
   pNode->m_fDirectionZ.store(0.0f, std::memory_order_relaxed);
   pNode->m_fDistance.store(1.0f, std::memory_order_relaxed);
   pNode->m_fSpread.store(0.0f, std::memory_order_relaxed);
+  pNode->m_bFieldOutputInUse.store(false, std::memory_order_relaxed);
+  plMemoryUtils::ZeroFill(pNode->m_fAmbiGains, plAudioAmbisonics::MaxChannels);
+  pNode->m_uiSilentFrames = 0;
+  pNode->m_bTailDone.store(false, std::memory_order_relaxed);
+  pNode->m_uiReleaseGeneration.store(0, std::memory_order_relaxed);
+  pNode->m_uiDrainedGeneration.store(0, std::memory_order_relaxed);
+  pNode->m_uiSeenRelease = 0;
 }
 
-void plMiniAudioHrtf::ProcessNode(plMaHrtfNode* pNode, const float* pInput, float* pOutput, plUInt32 uiFrames)
+void plMiniAudioHrtf::MarkReleased(plMaHrtfNode* pNode)
 {
+  pNode->m_uiReleaseGeneration.fetch_add(1, std::memory_order_acq_rel);
+}
+
+bool plMiniAudioHrtf::HasDrainedSinceRelease(const plMaHrtfNode* pNode)
+{
+  const plUInt32 uiRelease = pNode->m_uiReleaseGeneration.load(std::memory_order_acquire);
+  return uiRelease != 0 && pNode->m_uiDrainedGeneration.load(std::memory_order_acquire) == uiRelease;
+}
+
+void plMiniAudioHrtf::ProcessNode(plMaHrtfNode* pNode, const float* pInput, float* pOutput, plUInt32 uiFrames, float* pFieldOutput)
+{
+  // m_uiSilentFrames counts the frames since the last input that was not silence; Quiet marks a node that has rung out
+  // since. miniaudio passes null for the first buffer nothing fed, then its cached input buffer, silenced: both are
+  // silence here. A live voice that is silent is processed the same way; only an ended one is freed on m_bTailDone.
+  constexpr plUInt32 Quiet = 0xFFFFFFFFu;
+
+  // A release seen for the first time: drain from the start, so a quiet state from before it (a silent spell of the live
+  // voice, or a buffer processed before the voice's last input) cannot free the node. The voice's last input is in this
+  // buffer or an earlier one, since the voice ended before the release.
+  const plUInt32 uiRelease = pNode->m_uiReleaseGeneration.load(std::memory_order_acquire);
+  if (uiRelease != pNode->m_uiSeenRelease)
+  {
+    pNode->m_uiSeenRelease = uiRelease;
+    pNode->m_uiSilentFrames = 0;
+    pNode->m_bTailDone.store(false, std::memory_order_relaxed);
+  }
+
+  bool bSilentInput = true;
+  for (plUInt32 i = 0; pInput != nullptr && i < uiFrames * pNode->m_uiChannels; ++i)
+  {
+    if (pInput[i] != 0.0f)
+    {
+      bSilentInput = false;
+      break;
+    }
+  }
+
+  if (!bSilentInput)
+  {
+    pNode->m_uiSilentFrames = 0;
+    pNode->m_bTailDone.store(false, std::memory_order_relaxed);
+  }
+  else if (pNode->m_uiSilentFrames == Quiet)
+  {
+    // rung out in an earlier buffer, which the bus and the field have both read by now
+    pNode->m_bTailDone.store(true, std::memory_order_release);
+    pNode->m_uiDrainedGeneration.store(uiRelease, std::memory_order_release);
+  }
+
   // in chunks of at most one block, so the scratch buffers fit and parameters ramp over short spans
   plUInt32 uiDone = 0;
+  bool bFieldInUse = false;
   while (uiDone < uiFrames)
   {
     const plUInt32 n = plMath::Min(uiFrames - uiDone, plMaHrtfNode::BlockSize);
-    ProcessChunk(pNode, pInput + uiDone * pNode->m_uiChannels, pOutput + uiDone * pNode->m_uiChannels, n);
+    const float* pChunkIn = pInput != nullptr ? pInput + uiDone * pNode->m_uiChannels : s_Silence;
+    bFieldInUse |= ProcessChunk(pNode, pChunkIn, pOutput + uiDone * pNode->m_uiChannels, pFieldOutput != nullptr ? pFieldOutput + uiDone * pNode->m_uiAmbiChannels : nullptr, n);
     uiDone += n;
+  }
+
+  // Whether any of this buffer carries Ambi, not only its end: the field reads output 1 after the bus has read the ears,
+  // so the buffer that ends a fade away from Ambi still holds field samples until the field's turn. The flag clears in
+  // the next buffer, by when the field has taken them.
+  if (uiFrames > 0)
+    pNode->m_bFieldOutputInUse.store(bFieldInUse, std::memory_order_relaxed);
+
+  // With silent input past the block, delays, response and fades, only the spread's all-pass decorrelators can still
+  // hold sound. Their output comes in echoes with silence between them, so a quiet buffer alone says nothing: the node
+  // has rung out once a whole buffer is below -120 dBFS and so is everything the decorrelators hold (when the spread
+  // runs them). The next buffer says so (m_bTailDone).
+  if (bSilentInput && pNode->m_uiSilentFrames != Quiet)
+  {
+    pNode->m_uiSilentFrames = plMath::Min(pNode->m_uiSilentFrames + uiFrames, Quiet - 1);
+    if (pNode->m_uiSilentFrames >= pNode->m_uiTailFrames)
+    {
+      constexpr float fQuiet = 1e-6f;
+      float fPeak = 0.0f;
+      for (plUInt32 i = 0; i < uiFrames * pNode->m_uiChannels; ++i)
+        fPeak = plMath::Max(fPeak, plMath::Abs(pOutput[i]));
+      for (plUInt32 i = 0; pFieldOutput != nullptr && i < uiFrames * pNode->m_uiAmbiChannels; ++i)
+        fPeak = plMath::Max(fPeak, plMath::Abs(pFieldOutput[i]));
+
+      if (fPeak < fQuiet && pNode->m_fSpreadMix > 0.0f)
+      {
+        for (const auto& ear : pNode->m_Decorrelator)
+        {
+          for (const auto& ap : ear)
+          {
+            const float* pBuffer = ap.m_Buffer.GetData();
+            for (plUInt32 i = 0; i < ap.m_Buffer.GetCount() && fPeak < fQuiet; ++i)
+              fPeak = plMath::Max(fPeak, plMath::Abs(pBuffer[i]));
+          }
+        }
+      }
+
+      if (fPeak < fQuiet)
+        pNode->m_uiSilentFrames = Quiet;
+    }
   }
 }

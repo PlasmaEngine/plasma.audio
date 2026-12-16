@@ -261,6 +261,10 @@ namespace plMiniAudioDsp
   /// longer delta (a stall) is dropped instead of being caught up. Returns the number of frames rendered.
   PL_PLASMAAUDIOPLUGIN_DLL ma_uint64 RenderWithoutDevice(ma_engine* pEngine, plTime delta, double& ref_fFrameRemainder, plDynamicArray<float>& ref_scratch);
 
+  /// \brief Scales interleaved frames by a gain going linearly from fFrom (before the first frame) to fTo (at the last),
+  /// so a gain that changes once per audio update reaches the output without a step. Does nothing when both are 1.
+  PL_PLASMAAUDIOPLUGIN_DLL void ApplyGainRamp(float* pFrames, plUInt32 uiFrames, plUInt32 uiChannels, float fFrom, float fTo);
+
   plResult InitMeterNode(ma_engine* pEngine, plMaMeterNode* pNode);
   void UninitMeterNode(plMaMeterNode* pNode);
 

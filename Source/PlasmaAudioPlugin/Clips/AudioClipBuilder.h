@@ -7,6 +7,7 @@
 #include <Foundation/Math/Constants.h>
 #include <Foundation/Strings/String.h>
 #include <PlasmaAudioPlugin/Codecs/AudioCodec.h>
+#include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonics.h>
 
 class plStreamWriter;
 
@@ -32,7 +33,8 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioClipBuildSettings
   plAudioClipLoadMode::Enum m_eLoadMode = plAudioClipLoadMode::Default;
 
   /// \brief Total bitrate of an Opus clip, all channels together (a stereo clip spends about half on each channel).
-  /// Opus clips are mono or stereo.
+  /// Opus clips are mono or stereo, or ambisonic (m_bAmbisonic), whose channels get at least
+  /// plOpusCodec::MinMultistreamBitrate each.
   plUInt32 m_uiOpusBitrateKbps = 96;
 
   /// \brief Output sample rate, 0 keeps the source rate. Opus always encodes at 48 kHz.
@@ -59,6 +61,12 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioClipBuildSettings
   /// \brief Language names of the per-language sources passed to plAudioClipBuilder::Build. Entry 0 must be ""
   /// (the default language). Empty means a single default language.
   plDynamicArray<plString> m_Languages;
+
+  /// \brief The source is an ambisonic sound field of 4, 9 or 16 channels (orders 1 to 3) in m_eAmbisonicFormat. It is
+  /// converted to ambiX and kept at its channel count (m_bForceMono does not apply); the loudness is measured on the
+  /// omnidirectional channel. Opus clips of 9 and 16 channels are encoded as one Opus stream per channel.
+  bool m_bAmbisonic = false;
+  plAudioAmbisonicFormat::Enum m_eAmbisonicFormat = plAudioAmbisonicFormat::Default;
 
   /// \brief The clip is dialogue (plAudioClipHeader::m_bSpeech): faces follow it, live-analysed when it has no track.
   bool m_bSpeech = false;
@@ -87,10 +95,17 @@ public:
   /// \brief Builds a clip with one section per language. sources[i] is the audio of settings.m_Languages[i].
   static plResult Build(plArrayPtr<const plAudioClipSourcePcm* const> sources, const plAudioClipBuildSettings& settings, plStreamWriter& inout_stream);
 
+  /// \brief Like the single-source Build, and also returns how much leading silence was trimmed, in seconds of the
+  /// source: measured after the ambisonic conversion or downmix and the resampling, as the clip was built.
+  static plResult Build(const plAudioClipSourcePcm& source, const plAudioClipBuildSettings& settings, plStreamWriter& inout_stream, double& out_fTrimOffsetSeconds);
+
   /// \brief Decodes any file miniaudio can read (WAV, FLAC, MP3, Vorbis) to float samples. For WAV files the
   /// first loop of the smpl chunk is read as well.
   static plResult DecodeSourceFile(plStringView sAbsolutePath, plAudioClipSourcePcm& out_source);
 
   /// \brief Resamples interleaved float audio with miniaudio's linear resampler, compensating its latency.
   static plResult Resample(plArrayPtr<const float> input, plUInt8 uiChannels, plUInt32 uiRateIn, plUInt32 uiRateOut, plDynamicArray<float>& out_output);
+
+private:
+  static plResult BuildImpl(plArrayPtr<const plAudioClipSourcePcm* const> sources, const plAudioClipBuildSettings& settings, plStreamWriter& inout_stream, double* out_pTrimOffsetSeconds);
 };

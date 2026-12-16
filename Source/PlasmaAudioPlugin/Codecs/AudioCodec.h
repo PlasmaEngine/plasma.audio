@@ -38,6 +38,14 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioClipLoadMode
 
 PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioClipLoadMode);
 
+/// \brief The channel map of a clip data source.
+namespace plAudioClipChannelMap
+{
+  /// \brief An ambisonic clip's map: channel n is MA_CHANNEL_AUX_n, so miniaudio never treats 4 channels as quad and
+  /// never mixes the channels down or up. pChannelMap holds ma_channel values.
+  PL_PLASMAAUDIOPLUGIN_DLL void InitAux(plUInt8* pChannelMap, size_t uiChannelMapCap, plUInt32 uiChannels);
+} // namespace plAudioClipChannelMap
+
 /// \brief Constants shared by the clip builder, the clip resource and the stream service.
 struct plAudioClipConstants
 {

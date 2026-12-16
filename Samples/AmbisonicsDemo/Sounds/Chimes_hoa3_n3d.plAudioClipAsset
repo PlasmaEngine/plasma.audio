@@ -1,0 +1,91 @@
+HeaderV2
+{
+o
+{
+	Uuid %id{u4{2429557705102140842,6068642464107032085}}
+	s %t{"plAssetDocumentInfo"}
+	u3 %v{2}
+	s %n{"Header"}
+	p
+	{
+		s %AssetType{"Audio Clip"}
+		VarArray %Dependencies
+		{
+			s{"Sounds/Chimes_hoa3_n3d.wav"}
+		}
+		Uuid %DocumentID{u4{2429557705102140842,6068642464107032085}}
+		u4 %Hash{1525555509}
+		VarArray %MetaInfo
+		{
+			Uuid{u4{4659436745245209477,6276536071837225638}}
+		}
+		VarArray %Outputs{}
+		VarArray %PackageDeps{}
+		VarArray %References
+		{
+			s{"Sounds/Chimes_hoa3_n3d.wav"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{4659436745245209477,6276536071837225638}}
+	s %t{"plAudioClipAssetMetaInfo"}
+	u3 %v{1}
+	p
+	{
+		u1 %Channels{16}
+		d %Duration{0x0000000000002040}
+		b %HasLoop{0}
+		b %Ambisonic{1}
+		d %LoopEnd{0}
+		d %LoopStart{0}
+		u3 %SampleRate{48000}
+		s %SourceFile{"Sounds/Chimes_hoa3_n3d.wav"}
+	}
+}
+}
+Objects
+{
+o
+{
+	Uuid %id{u4{14982152037805781394,6713976980153226452}}
+	s %t{"plAudioClipAssetProperties"}
+	u3 %v{1}
+	p
+	{
+		s %Codec{"plAudioClipCodec::Pcm16"}
+		b %Ambisonic{1}
+		s %AmbisonicFormat{"plAudioAmbisonicFormat::N3D"}
+		b %ForceMono{0}
+		VarArray %Languages{}
+		s %LoadMode{"plAudioClipLoadMode::CompressedInMemory"}
+		f %LoopEnd{0}
+		f %LoopStart{0}
+		f %NormaliseLufs{0x000090C1}
+		u2 %OpusKbps{96}
+		b %OverrideLoop{0}
+		VarArray %PlatformOverrides{}
+		u3 %SampleRate{0}
+		s %SourceFile{"Sounds/Chimes_hoa3_n3d.wav"}
+		b %TrimSilence{0}
+	}
+}
+o
+{
+	Uuid %id{u4{18096612296587978288,6449934965513159559}}
+	s %t{"plDocumentRoot"}
+	u3 %v{1}
+	s %n{"ObjectTree"}
+	p
+	{
+		VarArray %Children
+		{
+			Uuid{u4{14982152037805781394,6713976980153226452}}
+		}
+	}
+}
+}
+Types
+{
+}

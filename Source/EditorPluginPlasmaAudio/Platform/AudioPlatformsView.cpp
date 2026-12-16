@@ -40,8 +40,26 @@ namespace
   constexpr plUInt32 s_uiRowHrtfQuality = 17;
   constexpr plUInt32 s_uiRowHrtfVoices = 18;
   constexpr plUInt32 s_uiRowHrtfCost = 19;
+  constexpr plUInt32 s_uiRowSpatial = 21;
+  constexpr plUInt32 s_uiRowSpatialMode = 22;
+  constexpr plUInt32 s_uiRowAmbiOrder = 23;
+  constexpr plUInt32 s_uiRowAmbiCost = 24;
 
   constexpr float s_fMaxHrtfVoices = 64.0f;
+
+  // sound field cost per 10 ms period at order 3 on a desktop CPU, as Ambisonics/SpeakerFields, Ambisonics/FieldCost and
+  // Ambisonics/BinauralCost measure it (development build, optimised): the decode of one field for 7.1 (about 2 us per
+  // speaker), its binaural decode, and what a voice costs on top of the tier it replaces (a panned voice on speakers, a
+  // Lite voice on headphones); lower orders scale with the channel count
+  constexpr float s_fFieldSpeakerMicroseconds = 16.0f;
+  constexpr float s_fFieldBinauralMicroseconds = 35.0f;
+  constexpr float s_fAmbiVoiceMicroseconds = 4.0f;
+  constexpr float s_fAmbiBinauralVoiceMicroseconds = 2.0f;
+  constexpr float s_fAmbiAssumedVoices = 32.0f; ///< the voices the estimate encodes
+
+  constexpr const char* s_szSpatialModes[] = {"Panning (each voice between the speakers)", "Ambisonics (a sound field per bus)", "Auto (ambisonics on 4 or more speakers)"};
+  constexpr const char* s_szAmbiOrders[] = {"Order 1 (4 channels)", "Order 2 (9 channels)", "Order 3 (16 channels)"};
+  constexpr const char* s_szLowTiers[] = {"Low tier: ambisonic", "Low tier: Lite"};
 
   // HRTF cost per Full voice and 10 ms period, as Hrtf/Cost measures it on a desktop CPU with every voice moving (a new
   // response each period); a mobile CPU is assumed to take three times as long
@@ -122,6 +140,10 @@ void plEditorUiAudioPlatformsView::SetConfig(const plPlasmaAudioPlatformConfig& 
   m_Config.m_uiHrtfMaxVoices = config.m_uiHrtfMaxVoices;
   m_Config.m_eHrtfHeadModel = config.m_eHrtfHeadModel;
   m_Config.m_fHrtfHeadRadiusCm = config.m_fHrtfHeadRadiusCm;
+  m_Config.m_eSpatialMode = config.m_eSpatialMode;
+  m_Config.m_uiAmbisonicOrder = config.m_uiAmbisonicOrder;
+  m_Config.m_eHrtfLowTier = config.m_eHrtfLowTier;
+  m_Config.m_uiSoundFieldPoolSize = config.m_uiSoundFieldPoolSize;
   m_bDrawDirty = true;
   RequestRedraw();
 }
@@ -267,6 +289,11 @@ void plEditorUiAudioPlatformsView::BuildDocument()
   plAudioEngineUi::HitButton(pRoot, plRectFloat(fControlX, GetRowY(s_uiRowHrtfQuality), 200.0f, ControlHeight), "Pf.HrtfQuality", "The length of the head-related responses: longer ones keep more detail, shorter ones cost less", pBoard);
   plAudioEngineUi::HitButton(pRoot, plRectFloat(fControlX + s_fHeadModelX, GetRowY(s_uiRowHrtfQuality), s_fHeadModelWidth, ControlHeight), "Pf.HeadModel",
     "Measured: an HRTF set (the profile's HrtfSet, else the built-in KEMAR head). Parametric: a spherical head computed from its radius, no data; weaker height cues", pBoard);
+
+  plAudioEngineUi::HitButton(pRoot, plRectFloat(fControlX, GetRowY(s_uiRowSpatialMode), fControl, ControlHeight), "Pf.SpatialMode", "How voices are placed on speakers until the player picks a mode (PlasmaAudio.SpatialMode)", pBoard);
+  plAudioEngineUi::HitButton(pRoot, plRectFloat(fControlX, GetRowY(s_uiRowAmbiOrder), 200.0f, ControlHeight), "Pf.AmbiOrder", "Higher orders place sounds more sharply and cost more: (order + 1)^2 channels per sound field", pBoard);
+  plAudioEngineUi::HitButton(pRoot, plRectFloat(fControlX + s_fHeadModelX, GetRowY(s_uiRowAmbiOrder), s_fHeadModelWidth, ControlHeight), "Pf.LowTier",
+    "Headphones, beyond the Full voices. Ambisonic: one binaural sound field per bus, front, back and height stay (order 2 or more). Lite: left and right only", pBoard);
 
   SetDocument(Finish(pRoot));
   m_bDrawDirty = true;
@@ -462,8 +489,53 @@ void plEditorUiAudioPlatformsView::DrawSettings()
     m_Writer.Text(plRectFloat(bar.x + bar.width + 8.0f, GetRowY(s_uiRowHrtfCost), 152.0f, ControlHeight), sValue, color, FontSize - 2, plUiTextHAlign::Left, plUiTextVAlign::Center, true);
 
     m_Writer.Text(plRectFloat(fControlX, GetRowY(s_uiRowHrtfCost + 1) - 4.0f, fControl, 14.0f),
-      bMobile ? "desktop measurement x3 for a mobile CPU; budget 1.5 ms per 10 ms" : "measured on a desktop CPU; budget 1.5 ms per 10 ms; other voices use Lite",
+      bMobile ? "desktop measurement x3 for a mobile CPU; budget 1.5 ms per 10 ms" : "measured on a desktop CPU; budget 1.5 ms per 10 ms; other voices use the low tier",
       Dim(), MinFontSize);
+  }
+
+  // spatialisation
+  section(s_uiRowSpatial, "SPATIALISATION");
+
+  label(s_uiRowSpatialMode, "Speakers");
+  plAudioEngineUi::Dropdown(m_Writer, plRectFloat(fControlX, GetRowY(s_uiRowSpatialMode), fControl, ControlHeight), {}, s_szSpatialModes[plMath::Min<plUInt32>(m_Config.m_eSpatialMode.GetValue(), 2)]);
+
+  const plUInt32 uiOrder = plMath::Clamp<plUInt32>(m_Config.m_uiAmbisonicOrder, 1, 3);
+  label(s_uiRowAmbiOrder, "Order, low tier");
+  plAudioEngineUi::Dropdown(m_Writer, plRectFloat(fControlX, GetRowY(s_uiRowAmbiOrder), 200.0f, ControlHeight), {}, s_szAmbiOrders[uiOrder - 1]);
+  plAudioEngineUi::Dropdown(m_Writer, plRectFloat(fControlX + s_fHeadModelX, GetRowY(s_uiRowAmbiOrder), s_fHeadModelWidth, ControlHeight), {}, s_szLowTiers[plMath::Min<plUInt32>(m_Config.m_eHrtfLowTier.GetValue(), 1)]);
+
+  // The estimated cost of the sound fields in use: every pooled field decoded, plus the encode of the voices. Measured
+  // at 48 kHz; the work per second grows with the rate, and the binaural filters grow with it too (512 taps up to
+  // 48 kHz, 1024 up to 96 kHz, 2048 above), so their convolution is counted per tap. On
+  // speakers Panning uses no fields; Auto is counted as Ambisonics (it is on 4 or more speakers).
+  label(s_uiRowAmbiCost, "Est. cost");
+  {
+    const bool bMobile = m_sPlatform.IsEqual_NoCase("Android");
+    const float fChannelShare = static_cast<float>((uiOrder + 1) * (uiOrder + 1)) / 16.0f;
+    const float fFields = static_cast<float>(plMath::Max<plUInt32>(m_Config.m_uiSoundFieldPoolSize, 1));
+    const plUInt32 uiRate = m_Config.m_uiSampleRate != 0 ? m_Config.m_uiSampleRate : 48000;
+    const float fRate = static_cast<float>(uiRate) / 48000.0f;
+    const float fBinauralFilters = uiRate > 96000 ? 4.0f : (uiRate > 48000 ? 2.0f : 1.0f);
+    const float fCpu = bMobile ? s_fMobileFactor : 1.0f;
+    const bool bSpeakerFields = m_Config.m_eSpatialMode != plAudioSpatialMode::Panning;
+    const bool bBinaural = m_Config.m_eHrtfLowTier == plAudioHrtfLowTier::Ambi && uiOrder >= 2;
+    const float fSpeakers = bSpeakerFields ? (fFields * s_fFieldSpeakerMicroseconds + s_fAmbiAssumedVoices * s_fAmbiVoiceMicroseconds) * fChannelShare * fRate * fCpu : 0.0f;
+    const float fHeadphones = bBinaural ? (fFields * s_fFieldBinauralMicroseconds * fBinauralFilters + s_fAmbiAssumedVoices * s_fAmbiBinauralVoiceMicroseconds) * fChannelShare * fRate * fCpu : 0.0f;
+    const float fCost = plMath::Max(fSpeakers, fHeadphones);
+    const float fShare = fCost / s_fHrtfBudgetMicroseconds;
+    const plColorGammaUB color = fShare >= 0.9f ? Axis(0) : (fShare >= 0.6f ? Warning() : Accent());
+
+    const plRectFloat bar(fControlX, GetRowY(s_uiRowAmbiCost) + 8.0f, fControl - 160.0f, ControlHeight - 16.0f);
+    m_Writer.Rect(bar, Field(), 2.0f);
+    m_Writer.Rect(plRectFloat(bar.x, bar.y, bar.width * plMath::Clamp(fShare, 0.0f, 1.0f), bar.height), color, 2.0f);
+
+    plStringBuilder sValue;
+    sValue.SetFormat("{} us / 10 ms ({} %)", plArgF(fCost, 0), plArgF(fShare * 100.0f, 0));
+    m_Writer.Text(plRectFloat(bar.x + bar.width + 8.0f, GetRowY(s_uiRowAmbiCost), 152.0f, ControlHeight), sValue, color, FontSize - 2, plUiTextHAlign::Left, plUiTextVAlign::Center, true);
+
+    plStringBuilder sNote;
+    sNote.SetFormat("{} sound fields and {} voices at {} kHz{}{}{}", plArgF(fFields, 0), plArgF(s_fAmbiAssumedVoices, 0), uiRate / 1000, bSpeakerFields ? "" : ", none on speakers (Panning)", bBinaural ? ", binaural on headphones" : "", bMobile ? "; x3 for a mobile CPU" : "");
+    m_Writer.Text(plRectFloat(fControlX, GetRowY(s_uiRowAmbiCost + 1) - 4.0f, fControl, 14.0f), sNote, Dim(), MinFontSize);
   }
 }
 
@@ -592,12 +664,30 @@ void plEditorUiAudioPlatformsView::ShowMenu(plStringView sAction)
     for (plUInt32 i = 0; i < PL_ARRAY_SIZE(s_szHeadModels); ++i)
       menu.AddAction(s_szHeadModels[i], i);
   }
+  else if (sAction == "Pf.SpatialMode")
+  {
+    uiRow = s_uiRowSpatialMode;
+    for (plUInt32 i = 0; i < PL_ARRAY_SIZE(s_szSpatialModes); ++i)
+      menu.AddAction(s_szSpatialModes[i], i);
+  }
+  else if (sAction == "Pf.AmbiOrder")
+  {
+    uiRow = s_uiRowAmbiOrder;
+    for (plUInt32 i = 0; i < PL_ARRAY_SIZE(s_szAmbiOrders); ++i)
+      menu.AddAction(s_szAmbiOrders[i], i);
+  }
+  else if (sAction == "Pf.LowTier")
+  {
+    uiRow = s_uiRowAmbiOrder;
+    for (plUInt32 i = 0; i < PL_ARRAY_SIZE(s_szLowTiers); ++i)
+      menu.AddAction(s_szLowTiers[i], i);
+  }
   else
   {
     return;
   }
 
-  const float fMenuX = sAction == "Pf.HeadModel" ? fControlX + s_fHeadModelX : fControlX;
+  const float fMenuX = (sAction == "Pf.HeadModel" || sAction == "Pf.LowTier") ? fControlX + s_fHeadModelX : fControlX;
   const plString sChosen = sAction;
   plEditorUiMenuView::Show(*GetSurface(), plVec2(fMenuX, GetRowY(uiRow) + plEditorUi::ControlHeight), menu, [this, sChosen](plUInt32 uiId)
     {
@@ -615,6 +705,12 @@ void plEditorUiAudioPlatformsView::ShowMenu(plStringView sAction)
         m_Config.m_eHrtfQuality = static_cast<plAudioHrtfQuality::Enum>(plMath::Min<plUInt32>(uiId, plAudioHrtfQuality::High));
       else if (sChosen == "Pf.HeadModel")
         m_Config.m_eHrtfHeadModel = static_cast<plAudioHrtfHeadModel::Enum>(plMath::Min<plUInt32>(uiId, plAudioHrtfHeadModel::Parametric));
+      else if (sChosen == "Pf.SpatialMode")
+        m_Config.m_eSpatialMode = static_cast<plAudioSpatialMode::Enum>(plMath::Min<plUInt32>(uiId, plAudioSpatialMode::Auto));
+      else if (sChosen == "Pf.AmbiOrder")
+        m_Config.m_uiAmbisonicOrder = plMath::Min<plUInt32>(uiId, 2) + 1;
+      else if (sChosen == "Pf.LowTier")
+        m_Config.m_eHrtfLowTier = static_cast<plAudioHrtfLowTier::Enum>(plMath::Min<plUInt32>(uiId, plAudioHrtfLowTier::Lite));
 
       Changed();
     });

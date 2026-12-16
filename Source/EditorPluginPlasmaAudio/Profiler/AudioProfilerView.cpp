@@ -39,6 +39,9 @@ namespace
   constexpr float s_fBusDropdownWidth = 150.0f;
 
   constexpr float s_fBusStripWidth = 86.0f;
+  constexpr float s_fFieldCell = 9.0f;                          ///< one cell of a sound field's energy map
+  constexpr float s_fFieldCardHeight = 16.0f * s_fFieldCell + 40.0f; ///< the map's 16 rows, a caption and a gap
+  constexpr float s_fFieldMapRangeDb = 30.0f;                   ///< the map's colour range below its loudest cell
   constexpr float s_fBusStripGap = 6.0f;
   constexpr float s_fBusMeterHeight = 120.0f;
 
@@ -83,6 +86,8 @@ namespace
         return "Lite";
       case 2:
         return "Pan";
+      case 3:
+        return "Ambi";
       default:
         return "-";
     }
@@ -1013,6 +1018,8 @@ plString plEditorUiAudioProfilerView::GetTabLabel(Tab tab) const
       return "Buses";
     case Tab::Memory:
       return "Memory";
+    case Tab::SoundFields:
+      return "Sound fields";
     default:
       return "Event log";
   }
@@ -1051,6 +1058,11 @@ plString plEditorUiAudioProfilerView::GetTabCount(Tab tab) const
     case Tab::Memory:
       if (m_bHasSnapshot)
         plAudioEngineUi::FormatBytes(m_Snapshot.m_uiMemoryBytes, s);
+      break;
+
+    case Tab::SoundFields:
+      if (m_bHasSnapshot && m_Snapshot.m_uiAmbisonicOrder > 0)
+        s.SetFormat("{}", m_Snapshot.m_SoundFields.GetCount());
       break;
 
     default:
@@ -1431,6 +1443,9 @@ void plEditorUiAudioProfilerView::Draw()
       break;
     case Tab::Memory:
       DrawMemory();
+      break;
+    case Tab::SoundFields:
+      DrawSoundFields();
       break;
     default:
       DrawLog();
@@ -1910,6 +1925,111 @@ void plEditorUiAudioProfilerView::DrawVoiceDetails(const plRectFloat& details)
   }
 }
 
+void plEditorUiAudioProfilerView::DrawSoundFields()
+{
+  using namespace plEditorUi;
+
+  const plRectFloat tool = GetToolRowRect();
+  const plRectFloat body = GetBodyRect();
+  const plAudioProfilingSnapshot& s = m_Snapshot;
+
+  // tool row: the spatial mode and order on the left, the cost on the right
+  {
+    plStringBuilder sMode;
+    if (!m_bHasSnapshot)
+      sMode = "-";
+    else if (s.m_uiAmbisonicOrder == 0)
+      sMode.SetFormat("{}: no sound fields", s.m_sSpatialMode.IsEmpty() ? plStringView("Panning") : s.m_sSpatialMode.GetView());
+    else
+      sMode.SetFormat("{} \xC2\xB7 order {} ({} channels) \xC2\xB7 {} decode \xC2\xB7 {} of {} fields in use", s.m_sSpatialMode, s.m_uiAmbisonicOrder, (s.m_uiAmbisonicOrder + 1) * (s.m_uiAmbisonicOrder + 1),
+        s.m_bBinauralFields ? "binaural" : "speaker", s.m_SoundFields.GetCount(), s.m_uiSoundFieldPool);
+    m_Writer.Text(plRectFloat(8.0f, tool.y, tool.width * 0.65f, s_fToolRow), sMode, Muted(), FontSize - 1);
+
+    if (m_bHasSnapshot && s.m_uiAmbisonicOrder > 0)
+    {
+      plStringBuilder sCost;
+      sCost.SetFormat("decode {} us \xC2\xB7 speaker encode {} us per 10 ms \xC2\xB7 {} voices encoded", plArgF(s.m_fSoundFieldMicroseconds, 1), plArgF(s.m_fAmbisonicEncodeMicroseconds, 1), s.m_uiAmbisonicVoices);
+      m_Writer.Text(plRectFloat(0.0f, tool.y, tool.width - 10.0f, s_fToolRow), sCost, Foreground(), FontSize - 2, plUiTextHAlign::Right, plUiTextVAlign::Center, true);
+    }
+  }
+
+  m_Writer.Rect(plRectFloat(0.0f, tool.y + s_fToolRow - 1.0f, tool.width, 1.0f), Line());
+
+  const plRectFloat area(body.x, tool.y + s_fToolRow, body.width, plMath::Max(body.height - s_fToolRow, 1.0f));
+  m_Writer.Rect(area, Background());
+
+  if (!m_bHasSnapshot || s.m_uiAmbisonicOrder == 0)
+  {
+    m_Writer.Text(area, "Sound fields are used by the Ambisonics speaker mode and the headphones' Ambi tier", Dim(), FontSize - 1, plUiTextHAlign::Center);
+    return;
+  }
+
+  if (s.m_SoundFields.IsEmpty())
+  {
+    m_Writer.Text(area, "No sound field in use: no voice is rendered ambisonically right now", Dim(), FontSize - 1, plUiTextHAlign::Center);
+    return;
+  }
+
+  // one card per field: the bus and its voices, then the energy map around the listener (front in the middle, left to
+  // the left), each cell shaded by its level below the loudest cell
+  constexpr plUInt32 uiWidth = plAudioSoundFieldSnapshotEntry::EnergyMapWidth;
+  constexpr plUInt32 uiHeight = plAudioSoundFieldSnapshotEntry::EnergyMapHeight;
+  const float fMapWidth = uiWidth * s_fFieldCell;
+
+  m_Writer.PushClip(area);
+  float y = area.y + 10.0f - m_fScroll;
+  for (const plAudioSoundFieldSnapshotEntry& field : s.m_SoundFields)
+  {
+    const float x = area.x + 12.0f;
+    m_Writer.Text(plRectFloat(x, y, 200.0f, 18.0f), field.m_sBus, Foreground(), FontSize - 1);
+
+    plStringBuilder sInfo;
+    sInfo.SetFormat("{} {}{}", field.m_uiVoices, field.m_uiVoices == 1 ? "voice" : "voices", field.m_bIdle ? " \xC2\xB7 idle (silent, decode skipped)" : "");
+    m_Writer.Text(plRectFloat(x, y + 18.0f, 200.0f, 16.0f), sInfo, field.m_bIdle ? Dim() : Muted(), FontSize - 2);
+
+    const plRectFloat map(x + 220.0f, y, fMapWidth, uiHeight * s_fFieldCell);
+    m_Writer.Rect(map, Field(), 2.0f);
+
+    if (field.m_EnergyMap.GetCount() == uiWidth * uiHeight)
+    {
+      float fMax = 0.0f;
+      for (float fEnergy : field.m_EnergyMap)
+        fMax = plMath::Max(fMax, fEnergy);
+
+      for (plUInt32 row = 0; fMax > 0.0f && row < uiHeight; ++row)
+      {
+        for (plUInt32 col = 0; col < uiWidth; ++col)
+        {
+          // the map's column 0 is the front, turning left; drawn with the front in the middle and left on the left
+          const plUInt32 uiDrawCol = (uiWidth / 2 + uiWidth - 1 - col) % uiWidth;
+          const float fDb = 10.0f * plMath::Log10(plMath::Max(field.m_EnergyMap[row * uiWidth + col] / fMax, 1e-6f));
+          const float fShade = plMath::Clamp(1.0f + fDb / s_fFieldMapRangeDb, 0.0f, 1.0f);
+          if (fShade <= 0.0f)
+            continue;
+
+          m_Writer.Rect(plRectFloat(map.x + uiDrawCol * s_fFieldCell, map.y + row * s_fFieldCell, s_fFieldCell, s_fFieldCell), plAudioEngineUi::Mix(Field(), Accent(), fShade));
+        }
+      }
+    }
+    else
+    {
+      m_Writer.Text(map, "measuring...", Dim(), FontSize - 2, plUiTextHAlign::Center);
+    }
+
+    // the front and the horizon
+    m_Writer.Rect(plRectFloat(map.x + map.width * 0.5f, map.y, 1.0f, map.height), Line());
+    m_Writer.Rect(plRectFloat(map.x, map.y + map.height * 0.5f, map.width, 1.0f), Line());
+    m_Writer.Text(plRectFloat(map.x, map.y + map.height + 2.0f, map.width * 0.25f, 14.0f), "back", Dim(), MinFontSize);
+    m_Writer.Text(plRectFloat(map.x + map.width * 0.25f - 20.0f, map.y + map.height + 2.0f, 40.0f, 14.0f), "left", Dim(), MinFontSize, plUiTextHAlign::Center);
+    m_Writer.Text(plRectFloat(map.x + map.width * 0.5f - 20.0f, map.y + map.height + 2.0f, 40.0f, 14.0f), "front", Dim(), MinFontSize, plUiTextHAlign::Center);
+    m_Writer.Text(plRectFloat(map.x + map.width * 0.75f - 20.0f, map.y + map.height + 2.0f, 40.0f, 14.0f), "right", Dim(), MinFontSize, plUiTextHAlign::Center);
+    m_Writer.Text(plRectFloat(map.x + map.width * 0.75f, map.y + map.height + 2.0f, map.width * 0.25f, 14.0f), "back", Dim(), MinFontSize, plUiTextHAlign::Right);
+
+    y += s_fFieldCardHeight;
+  }
+  m_Writer.PopClip();
+}
+
 void plEditorUiAudioProfilerView::DrawBuses()
 {
   using namespace plEditorUi;
@@ -2247,6 +2367,9 @@ void plEditorUiAudioProfilerView::ClampScroll()
       fContent = m_Snapshot.m_Buses.GetCount() * (s_fBusStripWidth + s_fBusStripGap) + 20.0f;
       m_fScroll = plMath::Clamp(m_fScroll, 0.0f, plMath::Max(fContent - table.width, 0.0f));
       return;
+    case Tab::SoundFields:
+      fContent = m_Snapshot.m_SoundFields.GetCount() * s_fFieldCardHeight + 20.0f;
+      break;
     default:
       break;
   }

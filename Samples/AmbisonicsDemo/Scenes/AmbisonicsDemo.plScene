@@ -1,0 +1,2321 @@
+HeaderV2
+{
+o
+{
+	Uuid %id{u4{16107583547633117072,6293940179142503535}}
+	s %t{"plAssetDocumentInfo"}
+	u3 %v{2}
+	s %n{"Header"}
+	p
+	{
+		s %AssetType{"Scene"}
+		VarArray %Dependencies
+		{
+			s{"{ 09032ec1-6db1-5114-a98f-5d93de4b90bc }"}
+			s{"{ 204108b4-7319-5ef5-a586-20984e5e25e2 }"}
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+			s{"{ 4b40ad7f-742a-51e2-aa29-70b1f150de6b }"}
+			s{"{ 4ca3612c-884a-5651-a20e-9f3777153772 }"}
+			s{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+			s{"{ 6449d7e0-a8ff-4b43-9f84-df1c870a4748 }"}
+			s{"{ 6a746c8f-9915-5be5-b5db-81781901934c }"}
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+			s{"{ 795ef54e-8cc6-589f-99c6-3ec09fb14e4e }"}
+			s{"{ 9fc82cb4-e800-cc3d-feed-61a7c88e2a20 }"}
+			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
+			s{"{ aab54672-2546-52f9-977e-34ca73d310a3 }"}
+			s{"{ ab3e27c0-a100-5d06-8948-02239568480c }"}
+			s{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
+			s{"{ b6b23e13-dd39-5a00-9e87-6feb058bf63a }"}
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+			s{"{ c2d4afc3-4ef1-5c29-ba33-1424cfc60425 }"}
+			s{"{ c5db70fc-a385-569e-90e1-acf8f97e8329 }"}
+			s{"{ eb9ad727-7ea3-5d03-b5d7-8bf45b8ca481 }"}
+			s{"{ f658e581-fd41-5752-8bdb-08d14bc17a68 }"}
+		}
+		Uuid %DocumentID{u4{16107583547633117072,6293940179142503535}}
+		u4 %Hash{250861477}
+		VarArray %MetaInfo{}
+		VarArray %Outputs{}
+		VarArray %PackageDeps
+		{
+			s{"{ 09032ec1-6db1-5114-a98f-5d93de4b90bc }"}
+			s{"{ 204108b4-7319-5ef5-a586-20984e5e25e2 }"}
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+			s{"{ 4b40ad7f-742a-51e2-aa29-70b1f150de6b }"}
+			s{"{ 4ca3612c-884a-5651-a20e-9f3777153772 }"}
+			s{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+			s{"{ 6449d7e0-a8ff-4b43-9f84-df1c870a4748 }"}
+			s{"{ 6a746c8f-9915-5be5-b5db-81781901934c }"}
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+			s{"{ 795ef54e-8cc6-589f-99c6-3ec09fb14e4e }"}
+			s{"{ 9fc82cb4-e800-cc3d-feed-61a7c88e2a20 }"}
+			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
+			s{"{ aab54672-2546-52f9-977e-34ca73d310a3 }"}
+			s{"{ ab3e27c0-a100-5d06-8948-02239568480c }"}
+			s{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
+			s{"{ b6b23e13-dd39-5a00-9e87-6feb058bf63a }"}
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+			s{"{ c2d4afc3-4ef1-5c29-ba33-1424cfc60425 }"}
+			s{"{ c5db70fc-a385-569e-90e1-acf8f97e8329 }"}
+			s{"{ eb9ad727-7ea3-5d03-b5d7-8bf45b8ca481 }"}
+			s{"{ f658e581-fd41-5752-8bdb-08d14bc17a68 }"}
+		}
+		VarArray %References
+		{
+			s{"{ 09032ec1-6db1-5114-a98f-5d93de4b90bc }"}
+			s{"{ 204108b4-7319-5ef5-a586-20984e5e25e2 }"}
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+			s{"{ 4b40ad7f-742a-51e2-aa29-70b1f150de6b }"}
+			s{"{ 4ca3612c-884a-5651-a20e-9f3777153772 }"}
+			s{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+			s{"{ 6449d7e0-a8ff-4b43-9f84-df1c870a4748 }"}
+			s{"{ 6a746c8f-9915-5be5-b5db-81781901934c }"}
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+			s{"{ 795ef54e-8cc6-589f-99c6-3ec09fb14e4e }"}
+			s{"{ 9fc82cb4-e800-cc3d-feed-61a7c88e2a20 }"}
+			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
+			s{"{ aab54672-2546-52f9-977e-34ca73d310a3 }"}
+			s{"{ ab3e27c0-a100-5d06-8948-02239568480c }"}
+			s{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
+			s{"{ b6b23e13-dd39-5a00-9e87-6feb058bf63a }"}
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+			s{"{ c2d4afc3-4ef1-5c29-ba33-1424cfc60425 }"}
+			s{"{ c5db70fc-a385-569e-90e1-acf8f97e8329 }"}
+			s{"{ eb9ad727-7ea3-5d03-b5d7-8bf45b8ca481 }"}
+			s{"{ f658e581-fd41-5752-8bdb-08d14bc17a68 }"}
+		}
+	}
+}
+}
+Objects
+{
+o
+{
+	Uuid %id{u4{13435808368180422801,6387417991748668612}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ 4b40ad7f-742a-51e2-aa29-70b1f150de6b }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{16024068796521169810,6701385652656198288}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0xCDCC0C3F,0x9A99193E,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{8732116288833949079,6270548185157257229}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{16024068796521169810,6701385652656198288}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000003F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{10760792817293221804,6629211628412832211}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{8732116288833949079,6270548185157257229}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{13435808368180422801,6387417991748668612}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x00000042,0x00006041,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Order 1 - Chimes (4 channels)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{11697217711990500509,5982403861751296220}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{4504018025454243245,5860815179276352809}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{11697217711990500509,5982403861751296220}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x00000042,0x00006041,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pad"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{17798990031531474098,6598679045588423807}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ 09032ec1-6db1-5114-a98f-5d93de4b90bc }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{13376069966075287174,6251742024082799026}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0xCDCC0C3F,0x9A99193E,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{2659518625434333315,6877438738961090332}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{13376069966075287174,6251742024082799026}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000003F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{14580359981935228848,5809963109952119948}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{2659518625434333315,6877438738961090332}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{17798990031531474098,6598679045588423807}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x00000042,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Order 2 - Chimes (9 channels)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{12610576971029692091,6560990471576853230}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{6647730363569881266,6618892145861603184}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{12610576971029692091,6560990471576853230}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x00000042,0,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pad"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{18409349965474903951,6350993904287978257}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ 4ca3612c-884a-5651-a20e-9f3777153772 }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{509232309977276337,6105895872301695194}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0xCDCC0C3F,0x9A99193E,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{14322828437078585251,5998153065738562473}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{509232309977276337,6105895872301695194}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000003F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{226808846000723103,6736742614476905037}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{14322828437078585251,5998153065738562473}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{18409349965474903951,6350993904287978257}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x00000042,0x000060C1,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Order 3 - Chimes (16 channels)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{13816392417492564381,6898425110513423630}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{569179934043864506,6583289299928598846}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{13816392417492564381,6898425110513423630}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x00000042,0x000060C1,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pad"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{11950571419811797898,6109523920045019401}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{10760792817293221804,6629211628412832211}}
+			Uuid{u4{14580359981935228848,5809963109952119948}}
+			Uuid{u4{226808846000723103,6736742614476905037}}
+		}
+		VarArray %Components{}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Orders (in front)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{12774305220408874127,6627842324216888952}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ 4b40ad7f-742a-51e2-aa29-70b1f150de6b }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{3073337939901363092,6514048995125939976}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0xCDCC4C3E,0xCDCC4C3F,0x6666663F,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{7239027389106659968,6015880349988030780}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{3073337939901363092,6514048995125939976}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000003F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{8185488495342479030,5928969600574392500}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{7239027389106659968,6015880349988030780}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{12774305220408874127,6627842324216888952}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000060C1,0x00000042,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"ambiX order 1 - Chimes_foa_ambix.wav"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{3315824094415487413,6673250682360741978}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{6352384924289391750,6845932700102155304}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{3315824094415487413,6673250682360741978}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000060C1,0x00000042,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pad"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{4195292725261062589,6227317000581055629}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ f658e581-fd41-5752-8bdb-08d14bc17a68 }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{427676180344238270,6828675281286487652}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0xCDCC4C3E,0xCDCC4C3F,0x6666663F,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{5987038255872120451,6756034151353809185}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{427676180344238270,6828675281286487652}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000003F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{1850168953893440190,5888750556566618656}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{5987038255872120451,6756034151353809185}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{4195292725261062589,6227317000581055629}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0x00000042,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"FuMa order 1 - Chimes_foa_fuma.wav"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{17699774722187993226,6095127410417119378}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{2396064452404562829,6594783531675546497}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{17699774722187993226,6095127410417119378}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0x00000042,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pad"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{7397607663503697562,6773172171711031975}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ 795ef54e-8cc6-589f-99c6-3ec09fb14e4e }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{12078650857543019951,6173440387519528252}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0xCDCC4C3E,0xCDCC4C3F,0x6666663F,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{1307306581284442264,6376189299045911526}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{12078650857543019951,6173440387519528252}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000003F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{14132909785349872778,6814861518206001708}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{1307306581284442264,6376189299045911526}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{7397607663503697562,6773172171711031975}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x00006041,0x00000042,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"N3D order 3 - Chimes_hoa3_n3d.wav"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{6109659788985190553,6189660774065564650}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{5006385954801069720,6210726425206069474}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{6109659788985190553,6189660774065564650}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x00006041,0x00000042,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pad"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{16557583578630908858,6107415308443389290}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{8185488495342479030,5928969600574392500}}
+			Uuid{u4{1850168953893440190,5888750556566618656}}
+			Uuid{u4{14132909785349872778,6814861518206001708}}
+		}
+		VarArray %Components{}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Formats (on the left)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{14487408191362455189,6433680184313722206}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ eb9ad727-7ea3-5d03-b5d7-8bf45b8ca481 }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{17298878792792578947,6498998931621713884}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0xCDCCCC3E,0x6666663F,0x3333B33E,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{13612572963862469041,6235549948942105122}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{17298878792792578947,6498998931621713884}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x9A99993E}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{892553955787072700,5962367455562213612}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{13612572963862469041,6235549948942105122}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{14487408191362455189,6433680184313722206}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000000C2,0x0000A8C1,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Spread 0 deg - Shaker"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{14701952527337667262,6759185983455909697}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 9fc82cb4-e800-cc3d-feed-61a7c88e2a20 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{9772986135716539034,6099916017007474533}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{14701952527337667262,6759185983455909697}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000000C2,0x0000A8C1,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pad"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{15536687023692678580,6722333142494798872}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ c5db70fc-a385-569e-90e1-acf8f97e8329 }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{9125600481235594167,6746338138160707526}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0xCDCCCC3E,0x6666663F,0x3333B33E,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{10358936267209936062,6683197179528588590}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{9125600481235594167,6746338138160707526}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x9A99993E}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{2993825789133598877,6157917420805413933}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{10358936267209936062,6683197179528588590}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{15536687023692678580,6722333142494798872}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000000C2,0x0000E0C0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Spread 90 deg - Shaker"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{3413705981430423980,5998344521613852628}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 9fc82cb4-e800-cc3d-feed-61a7c88e2a20 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{13429161213723325092,6559892143887443679}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{3413705981430423980,5998344521613852628}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000000C2,0x0000E0C0,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pad"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{5383883024461789325,6312781158290021242}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ ab3e27c0-a100-5d06-8948-02239568480c }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{13136230455370077075,6594545703574358232}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0xCDCCCC3E,0x6666663F,0x3333B33E,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{5611061691681778083,6169907989573731190}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{13136230455370077075,6594545703574358232}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x9A99993E}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{1488127407208599484,6112495838425276297}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{5611061691681778083,6169907989573731190}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{5383883024461789325,6312781158290021242}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000000C2,0x0000E040,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Spread 180 deg - Shaker"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{3764004414854998180,6275046545723450488}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 9fc82cb4-e800-cc3d-feed-61a7c88e2a20 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{1070037186124059048,6335667751406393310}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{3764004414854998180,6275046545723450488}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000000C2,0x0000E040,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pad"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{2999692432733369735,6576558913991811750}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ 6a746c8f-9915-5be5-b5db-81781901934c }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{8866427661243330219,6906786567955215280}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0xCDCCCC3E,0x6666663F,0x3333B33E,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{14923437253483695769,6217200085660480471}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{8866427661243330219,6906786567955215280}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x9A99993E}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{4478579141411233186,6309473113919232115}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{14923437253483695769,6217200085660480471}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{2999692432733369735,6576558913991811750}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000000C2,0x0000A841,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Spread 360 deg - Shaker"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{15781972527310891940,6194891679624320104}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 9fc82cb4-e800-cc3d-feed-61a7c88e2a20 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{16394410980536098704,5945417718719169719}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{15781972527310891940,6194891679624320104}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x000000C2,0x0000A841,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pad"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{4382917050359707792,6152643357713324483}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{892553955787072700,5962367455562213612}}
+			Uuid{u4{2993825789133598877,6157917420805413933}}
+			Uuid{u4{1488127407208599484,6112495838425276297}}
+			Uuid{u4{4478579141411233186,6309473113919232115}}
+		}
+		VarArray %Components{}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Spread (behind)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{17324957216126729355,6640422006673686647}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{10772372938512728471,6308584965972698236}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{17324957216126729355,6640422006673686647}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x0000803F,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0xCDCC4C3E}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{6393588057723477914,5817136378431644234}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ c2d4afc3-4ef1-5c29-ba33-1424cfc60425 }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{5693162719276900781,6836319070259682955}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x9A99593F,0xCDCCCC3E,0x3333733F,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{6903820589901387170,5815010312174382777}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{5693162719276900781,6836319070259682955}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000003F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{16094514735016170640,6707135002178543327}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{6903820589901387170,5815010312174382777}}
+			Uuid{u4{10772372938512728471,6308584965972698236}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{6393588057723477914,5817136378431644234}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Turntable - Carousel (sound field)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{8254512952846496135,5770961558246267822}}
+	s %t{"plRotorComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		f %Acceleration{0}
+		s %Axis{"plBasisAxis::PositiveZ"}
+		Angle %AxisDeviation{f{0}}
+		f %Deceleration{0}
+		i3 %DegreesToRotate{0}
+		b %ReverseAtEnd{0}
+		b %ReverseAtStart{0}
+		b %Running{1}
+		f %Speed{0x00009041}
+	}
+}
+o
+{
+	Uuid %id{u4{15866975484189524119,6335737528428972105}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{16094514735016170640,6707135002178543327}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{8254512952846496135,5770961558246267822}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x0000E040,0x000000C2,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Turntable (once every 20 s)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{9831799209189956529,6422149186077862330}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{1841646417531546029,5832096121278198923}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{9831799209189956529,6422149186077862330}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x0000E040,0x000000C2,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pad"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{16400232336137443976,6255138005069130108}}
+	s %t{"plAudioTriggerComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		b %Looping{1}
+		u1 %OcclusionCollisionLayer{0}
+		s %OnFinishedAction{"plOnComponentFinishedAction::None"}
+		b %PlayOnActivate{1}
+		s %PlayTrigger{"{ aab54672-2546-52f9-977e-34ca73d310a3 }"}
+		s %SoundObstructionType{"plAudioSystemSoundObstructionType::None"}
+		s %StopTrigger{""}
+	}
+}
+o
+{
+	Uuid %id{u4{4557377199861936026,5978260464919910506}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x9A99593F,0xCDCCCC3E,0x3333733F,0x0000803F}}
+		Vec4 %CustomData{f{0,0x0000803F,0,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ b93a6e80-5bf7-48f0-b7b3-2097d0133159 }"}
+		}
+		s %Mesh{"{ 618ee743-ed04-4fac-bf5f-572939db2f1d }"}
+		s %ShadowCastMode{"plShadowCastMode::None"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{11621574344533352324,6297209298107935971}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{4557377199861936026,5978260464919910506}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x9A99993E}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Marker"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{1971538731960893611,6716593331296541471}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{11621574344533352324,6297209298107935971}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{16400232336137443976,6255138005069130108}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x00004040,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Orbit - Buzz (point source)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{11199991943356580763,5978414994427611585}}
+	s %t{"plRotorComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		f %Acceleration{0}
+		s %Axis{"plBasisAxis::PositiveZ"}
+		Angle %AxisDeviation{f{0}}
+		f %Deceleration{0}
+		i3 %DegreesToRotate{0}
+		b %ReverseAtEnd{0}
+		b %ReverseAtStart{0}
+		b %Running{1}
+		f %Speed{0x00001042}
+	}
+}
+o
+{
+	Uuid %id{u4{1925645182947650980,5889625039420322628}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{1971538731960893611,6716593331296541471}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{11199991943356580763,5978414994427611585}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x0000E0C0,0x000000C2,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Orbit (once every 10 s)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{15244263198466919848,6501634216068578191}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{15285616917926873751,6761688285938104944}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{15244263198466919848,6501634216068578191}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0x0000E0C0,0x000000C2,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Pad"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{5724396627887384966,6830110867500099903}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{15866975484189524119,6335737528428972105}}
+			Uuid{u4{1925645182947650980,5889625039420322628}}
+		}
+		VarArray %Components{}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Motion (on the right)"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{2832187415417309117,6409593827318781024}}
+	s %t{"plScriptComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %HandleGlobalEvents{0}
+		VarDict %Parameters{}
+		b %PassThroughUnhandledEvents{0}
+		s %ScriptClass{"{ 204108b4-7319-5ef5-a586-20984e5e25e2 }"}
+		Time %UpdateInterval{d{0}}
+	}
+}
+o
+{
+	Uuid %id{u4{10464390754314939045,6912968512725927550}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{11950571419811797898,6109523920045019401}}
+			Uuid{u4{16557583578630908858,6107415308443389290}}
+			Uuid{u4{4382917050359707792,6152643357713324483}}
+			Uuid{u4{5724396627887384966,6830110867500099903}}
+		}
+		VarArray %Components
+		{
+			Uuid{u4{2832187415417309117,6409593827318781024}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0x9A99D93F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Ambisonics Demo"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{2780897273955724448,6542218855269285127}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{17316455069466463915,6609387898060616276}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{2780897273955724448,6542218855269285127}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0xCDCCCC3C}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C040,0x0000C040,0xCDCC4C3D}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Hub"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{13891063161043255706,6080222816499791625}}
+	s %t{"plMeshComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		Color %Color{f{0x0000803F,0x0000803F,0x0000803F,0x0000803F}}
+		VarArray %Materials
+		{
+			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
+		}
+		s %Mesh{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+		s %ShadowCastMode{"plShadowCastMode::Normal"}
+		f %SortingDepthOffset{0}
+	}
+}
+o
+{
+	Uuid %id{u4{390932356563695250,5901526867964206299}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{13891063161043255706,6080222816499791625}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0x000080BE}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000C842,0x0000C842,0x0000003F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Floor"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{17123630874294700729,6018451600373010670}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{390932356563695250,5901526867964206299}}
+			Uuid{u4{4504018025454243245,5860815179276352809}}
+			Uuid{u4{6647730363569881266,6618892145861603184}}
+			Uuid{u4{569179934043864506,6583289299928598846}}
+			Uuid{u4{6352384924289391750,6845932700102155304}}
+			Uuid{u4{2396064452404562829,6594783531675546497}}
+			Uuid{u4{5006385954801069720,6210726425206069474}}
+			Uuid{u4{9772986135716539034,6099916017007474533}}
+			Uuid{u4{13429161213723325092,6559892143887443679}}
+			Uuid{u4{1070037186124059048,6335667751406393310}}
+			Uuid{u4{16394410980536098704,5945417718719169719}}
+			Uuid{u4{1841646417531546029,5832096121278198923}}
+			Uuid{u4{15285616917926873751,6761688285938104944}}
+			Uuid{u4{17316455069466463915,6609387898060616276}}
+		}
+		VarArray %Components{}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Ground"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{6247907227160690847,5517537138058433706}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children
+		{
+			Uuid{u4{17277269653172172978,5344168759308622989}}
+			Uuid{u4{7197355415430071466,5549081544612502856}}
+		}
+		VarArray %Components{}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Environment"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{17277269653172172978,5344168759308622989}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{15525454266984461752,5658631719174490636}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0x00000040}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Sky Light"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{15525454266984461752,5658631719174490636}}
+	s %t{"plSkyLightComponent"}
+	u3 %v{4}
+	p
+	{
+		b %Active{1}
+		s %CubeMap{"{ 6449d7e0-a8ff-4b43-9f84-df1c870a4748 }"}
+		f %DiffuseIntensity{0x0000803F}
+		f %DiffuseSaturation{0x0000803F}
+		VarArray %ExcludeTags{}
+		f %FarPlane{0x0000C842}
+		VarArray %IncludeTags
+		{
+			s{"SkyLight"}
+		}
+		f %NearPlane{0}
+		s %ReflectionProbeMode{"plReflectionProbeMode::Dynamic"}
+		b %ShowDebugInfo{0}
+		b %ShowMipMaps{0}
+		f %SpecularIntensity{0x0000803F}
+	}
+}
+o
+{
+	Uuid %id{u4{7197355415430071466,5549081544612502856}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{2701386249102847892,5179311701943528829}}
+			Uuid{u4{10281425050134317739,5429157440324905226}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0x00000040}}
+		Quat %LocalRotation{f{0xEEEB403D,0x98DD133E,0x0AD7033F,0x2BF6573F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Sun and Sky"}
+		VarArray %Tags
+		{
+			s{"CastShadow"}
+			s{"SkyLight"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{2701386249102847892,5179311701943528829}}
+	s %t{"plDirectionalLightComponent"}
+	u3 %v{3}
+	p
+	{
+		b %Active{1}
+		b %AlphaTestedShadows{0}
+		b %CastShadows{1}
+		f %ConstantBias{0xCDCC4C3E}
+		ColorGamma %EffectiveColor{u1{255,255,255,255}}
+		f %FadeOutStart{0xCDCC4C3F}
+		f %GIMultiplier{0x0000803F}
+		f %Intensity{0x00003041}
+		ColorGamma %LightColor{u1{255,255,255,255}}
+		f %MinShadowRange{0x0000F041}
+		f %NearPlaneOffset{0x0000C842}
+		u3 %NumCascades{4}
+		f %PenumbraSize{0xCDCCCC3D}
+		b %SkipGI{0}
+		f %SlopeBias{0x0000803E}
+		f %SpecularMultiplier{0x0000803F}
+		f %SplitModeWeight{0x3333333F}
+		u3 %Temperature{6550}
+		b %TransparentShadows{0}
+		b %UseColorTemperature{0}
+		f %VolumetricIntensity{0}
+	}
+}
+o
+{
+	Uuid %id{u4{10281425050134317739,5429157440324905226}}
+	s %t{"plAtmosphericScatteringComponent"}
+	u3 %v{2}
+	p
+	{
+		Color %Absorption{f{0,0,0,0x0000803F}}
+		f %AbsorptionFalloff{0x00007A45}
+		f %AbsorptionHeight{0x0060EA46}
+		b %Active{1}
+		Color %AmbientScattering{f{0xB17E603C,0xAB54CE3C,0xC69AFB3C,0x0000803F}}
+		f %AtmosphereRadius{0xC052E74A}
+		f %LightSteps{0x00000041}
+		f %MieHeight{0x0080A245}
+		f %MieScatterDirection{0xEC51B83E}
+		Color %MieScattering{f{0x438B283F,0x18FCB33E,0x4935C63B,0x0000803F}}
+		f %PlanetRadius{0xC0B3C24A}
+		f %RaySteps{0x00008041}
+		f %RayleighHeight{0x00409C47}
+		Color %RayleighScattering{f{0x4935C63B,0xE6233F3D,0x2283393E,0x0000803F}}
+	}
+}
+o
+{
+	Uuid %id{u4{13318791106392425392,5047546316916717601}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{7685631069701653155,5392119083139479239}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Audio Mixer"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{7685631069701653155,5392119083139479239}}
+	s %t{"plAudioMixerLoaderComponent"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		b %LoadOnInit{1}
+		s %Mixer{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
+		b %UnloadOnDeinit{1}
+	}
+}
+o
+{
+	Uuid %id{u4{3948300025678890909,4644470023934490253}}
+	s %t{"plGameObject"}
+	u3 %v{1}
+	p
+	{
+		b %Active{1}
+		VarArray %Children{}
+		VarArray %Components
+		{
+			Uuid{u4{14704266252516327566,4753245199009965915}}
+		}
+		s %GlobalKey{""}
+		Vec3 %LocalPosition{f{0,0,0x9A99D93F}}
+		Quat %LocalRotation{f{0,0,0,0x0000803F}}
+		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
+		f %LocalUniformScaling{0x0000803F}
+		s %Mode{"plObjectMode::Automatic"}
+		s %Name{"Listener Start"}
+		VarArray %Tags{}
+	}
+}
+o
+{
+	Uuid %id{u4{14704266252516327566,4753245199009965915}}
+	s %t{"plPlayerStartPointComponent"}
+	u3 %v{2}
+	p
+	{
+		b %Active{1}
+		s %PlayerPrefab{""}
+	}
+}
+o
+{
+	Uuid %id{u4{4237779956227470001,5801796496108387626}}
+	s %t{"plSceneLayer"}
+	u3 %v{1}
+	p
+	{
+		Uuid %Layer{u4{16107583547633117072,6293940179142503535}}
+	}
+}
+o
+{
+	Uuid %id{u4{16109765972989380524,6623778477861884813}}
+	s %t{"plSceneDocumentSettings"}
+	u3 %v{2}
+	p
+	{
+		VarArray %Layers
+		{
+			Uuid{u4{4237779956227470001,5801796496108387626}}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{18096612296587978288,6449934965513159559}}
+	s %t{"plSceneDocumentRoot"}
+	u3 %v{2}
+	s %n{"ObjectTree"}
+	p
+	{
+		VarArray %Children
+		{
+			Uuid{u4{6247907227160690847,5517537138058433706}}
+			Uuid{u4{13318791106392425392,5047546316916717601}}
+			Uuid{u4{3948300025678890909,4644470023934490253}}
+			Uuid{u4{10464390754314939045,6912968512725927550}}
+			Uuid{u4{17123630874294700729,6018451600373010670}}
+		}
+		Uuid %Settings{u4{16109765972989380524,6623778477861884813}}
+	}
+}
+}
+Types
+{
+}

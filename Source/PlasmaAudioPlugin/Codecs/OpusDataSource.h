@@ -9,6 +9,7 @@
 
 class plAudioByteSource;
 struct OpusDecoder;
+struct OpusMSDecoder;
 
 /// \brief A miniaudio data source that decodes the Opus payload of a clip (see plOpusCodec) from a plAudioByteSource.
 ///
@@ -43,6 +44,9 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plOpusDataSource
   plDynamicArray<plAudioClipSeekEntry> m_SeekTable;
   plDynamicArray<plInt16> m_PacketPcm;  ///< decoded frames of m_uiCachedPacket
   plDynamicArray<plUInt8> m_PacketData; ///< encoded bytes of the packet being decoded
+
+  OpusMSDecoder* m_pMsDecoder = nullptr; ///< instead of m_pDecoder for a multistream clip (plOpusCodec::IsMultistream), in m_DecoderState
+  bool m_bAuxChannelMap = false;         ///< an ambisonic clip: the channels have no speaker positions (MA_CHANNEL_AUX_n)
 };
 
 /// \brief Sets up the source for the Opus clip described by header. Memory is only allocated here, and only when the

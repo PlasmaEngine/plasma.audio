@@ -343,6 +343,23 @@ void plMiniAudioDsp::UninitTestSignalNode(plMaTestSignalNode* pNode)
   pNode->m_bValid = false;
 }
 
+void plMiniAudioDsp::ApplyGainRamp(float* pFrames, plUInt32 uiFrames, plUInt32 uiChannels, float fFrom, float fTo)
+{
+  if (uiFrames == 0 || (fFrom == 1.0f && fTo == 1.0f))
+    return;
+
+  const float fStep = (fTo - fFrom) / static_cast<float>(uiFrames);
+  for (plUInt32 i = 0; i < uiFrames; ++i)
+  {
+    const float fGain = i + 1 == uiFrames ? fTo : fFrom + fStep * static_cast<float>(i + 1);
+    float* pFrame = pFrames + i * uiChannels;
+    for (plUInt32 c = 0; c < uiChannels; ++c)
+    {
+      pFrame[c] *= fGain;
+    }
+  }
+}
+
 ma_uint64 plMiniAudioDsp::RenderWithoutDevice(ma_engine* pEngine, plTime delta, double& ref_fFrameRemainder, plDynamicArray<float>& ref_scratch)
 {
   constexpr ma_uint32 uiChunkFrames = 1024;

@@ -373,6 +373,10 @@ private:
   /// Fills the bus section of m_ProfilingSnapshot from the bus graph's gains and meters (audio thread).
   void FillBusSnapshot();
 
+  /// \brief The sound field section: the spatial mode, the fields in use with their energy maps, and their cost over
+  /// the fPeriods 10 ms periods since the previous snapshot (none without one).
+  void FillSoundFieldSnapshot(double fPeriods, bool bHasPrevious);
+
   /// Fills the memory section of m_ProfilingSnapshot from the clip, event and bank registries (audio thread).
   void FillMemorySnapshot();
 

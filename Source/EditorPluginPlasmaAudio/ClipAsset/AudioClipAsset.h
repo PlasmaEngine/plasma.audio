@@ -67,6 +67,9 @@ public:
 
   plDynamicArray<plAudioClipPlatformOverride> m_PlatformOverrides;
   plDynamicArray<plAudioClipLanguageVariant> m_Languages;
+
+  bool m_bAmbisonic = false; ///< the source is a 4, 9 or 16 channel sound field, played as a bed that turns with the listener
+  plEnum<plAudioAmbisonicFormat> m_eAmbisonicFormat; ///< the source's channel convention, converted to ambiX at import
 };
 
 /// \brief How a clip is built for one platform profile, published in the clip's meta info.
@@ -112,6 +115,7 @@ public:
   bool m_bForceMono = false;
   plDynamicArray<plAudioClipPlatformInfo> m_Platforms;
   plDynamicArray<plAudioClipLanguageInfo> m_Languages;
+  bool m_bAmbisonic = false; ///< all channels are kept, by every codec
 };
 
 /// \brief What a clip takes in memory on a platform, in a language, estimated from its published meta info.
@@ -169,6 +173,14 @@ struct plAudioClipAssetUtils
 
   /// \brief What the built clip takes in memory when loaded in the language sLanguage ("" = default).
   static plAudioClipMemoryEstimate EstimateMemory(const plAudioClipHeader& header, plStringView sLanguage);
+
+  /// \brief Whether a sound file is an ambisonic sound field, from its file name and channel count, and in which
+  /// convention (plAudioAmbisonics::GuessFormatFromFileName). The clip's Ambisonic settings can always be changed
+  /// afterwards.
+  static bool DetectAmbisonic(plStringView sAbsolutePath, plUInt32 uiChannels, plAudioAmbisonicFormat::Enum& out_format);
+
+  /// \brief Sets the Ambisonic properties of a newly imported clip document when DetectAmbisonic finds a sound field.
+  static void ApplyDetectedAmbisonic(plDocument* pDocument, plStringView sAbsolutePath);
 };
 
 class plAudioClipAssetDocument : public plSimpleAssetDocument<plAudioClipAssetProperties>

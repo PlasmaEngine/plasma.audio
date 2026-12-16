@@ -31,7 +31,6 @@ plAudioHrtfSetDensity::Fine;Fine (2562 directions)
 
 plMiniAudioSoundComponent;Sound (legacy)
 plMiniAudioListenerComponent;Listener (legacy)
-plAudioHrtfDemoComponent;Headphone Mode Demo
 
 # UI
 
@@ -63,6 +62,14 @@ plAudioHeadphoneMode::Headphones;Headphones (HRTF)
 plAudioHeadphoneMode::Speakers;Speakers
 plAudioHrtfQuality::Low;Low (128 taps)
 plAudioHrtfQuality::High;High (256 taps)
+plAudioSpatialMode::Panning;Panning
+plAudioSpatialMode::Ambisonics;Ambisonics (sound fields)
+plAudioSpatialMode::Auto;Auto (ambisonics on 4+ speakers)
+plAudioHrtfLowTier::Ambi;Ambisonic (front, back and height)
+plAudioHrtfLowTier::Lite;Lite (left and right only)
+plAudioAmbisonicFormat::AmbiX;ambiX (ACN, SN3D)
+plAudioAmbisonicFormat::FuMa;FuMa (Furse-Malham)
+plAudioAmbisonicFormat::N3D;N3D (ACN, N3D)
 
 # Properties
 
@@ -80,6 +87,12 @@ HrtfSet;HRTF Set
 HrtfQuality;3D Audio Quality
 HrtfMaxVoices;Full HRTF Voices
 AuditionWithHeadphones;Audition With Headphones
+SpatialMode;Speaker Spatialisation;How voices are placed on speakers: panned one by one, or encoded into a sound field per bus and decoded once
+AmbisonicOrder;Ambisonic Order;1 to 3: higher orders place sounds more sharply and cost more ((order + 1)^2 channels per sound field)
+HrtfLowTier;Headphone Low Tier;How headphones render the voices beyond Full HRTF Voices
+SoundFieldPoolSize;Sound Fields;How many buses can hold a sound field at once
+Ambisonic;Ambisonic Clip;The source is a sound field of 4, 9 or 16 channels (order 1 to 3). It plays as a bed that stays fixed in the world while the listener turns
+AmbisonicFormat;Source Format;The channel order and scaling of the source file; converted to ambiX at import
 Speech;Speech;Dialogue: faces on the entity that plays this clip follow it, live-analysed when it has no lip-sync track
 GenerateLipSync;Generate Lip Sync;Bakes a lip-sync track per language into the clip, from its timing file or by analysing the audio
 TimingFile;Timing File;Lip-sync timing for this language (Rhubarb TSV or JSON, Praat TextGrid); empty analyses the audio

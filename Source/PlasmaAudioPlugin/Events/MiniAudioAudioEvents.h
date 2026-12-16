@@ -25,6 +25,7 @@
 class plAudioSpeechTap;
 class plAudioStreamService;
 class plAudioVoiceManager;
+struct plMaAmbiBedNode;
 class plMiniAudioBusGraph;
 class plPlasmaAudioEntityData;
 class plPlasmaAudioEventData;
@@ -499,6 +500,10 @@ private:
     ma_uint64 m_uiRecoveryStartFadeFrames = 0;
     float m_fRecoveryStartFadeVolume = 1.0f;
     bool m_bRecoveryFadeApplied = false;
+
+    /// An ambisonic clip's voice: sound -> this node -> the bus's sound field (or the bus, decoded), with no panning,
+    /// filters or sends. Null for every other voice.
+    plMaAmbiBedNode* m_pBedNode = nullptr;
   };
 
   enum class BuildResult : plUInt8
@@ -718,6 +723,15 @@ private:
 
   /// \brief Hands the voice's placement to its spatializer node, if it has one.
   void UpdateSpatializer(Voice& ref_voice) const;
+
+  /// \brief Turns an ambisonic clip voice's field against the listener (and the emitter, when the event is spatialized).
+  void UpdateAmbisonicBed(Voice& ref_voice) const;
+
+  /// \brief The input of the event's output bus, or the graph endpoint without a built mixer.
+  ma_node* GetBusTarget() const;
+
+  /// \brief Volume, pitch, start fade and start of a voice whose chain is wired.
+  BuildResult StartVoiceSound(Voice& voice, ma_uint64 uiStartFadeFrames, float fStartFadeVolume);
 
   plAudioEventResourceHandle m_hResource;            ///< keeps the event resource alive while m_pResource is set
   const plAudioEventResource* m_pResource = nullptr; ///< acquired until destruction or OnEventUnloading()

@@ -35,8 +35,9 @@ struct plAudioClipLanguageEntry
 
 /// \brief The header of a compiled audio clip (.plBinAudioClip), written after the plAssetFileHeader.
 ///
-/// Binary layout (version 4):
-///   u8 codec, u8 loadMode, u8 channels, u8 flags (bit 0: has loop, bit 1: speech)
+/// Binary layout (version 5):
+///   u8 codec, u8 loadMode, u8 channels, u8 flags (bit 0: has loop, bit 1: speech, bit 2: ambisonic)
+///   when ambisonic: u8 source format (plAudioAmbisonicFormat the file was imported from; the payload is ambiX)
 ///   u32 sampleRate, u64 frames, u64 loopStart, u64 loopEnd
 ///   float measuredLufs, float appliedGainDb
 ///   u32 blockFrames (ADPCM 505, Opus 960, PCM 0), u32 blockBytes (ADPCM 256 * channels, otherwise 0)
@@ -45,9 +46,9 @@ struct plAudioClipLanguageEntry
 ///   u32 languageCount, then per language: string language, u32 primingBytes, u32 loopPrimingBytes, u64 payloadBytes,
 ///     u32 seekEntries, then (u64 byteOffset, u64 frame) per entry, then u8 hasLipSync and, when 1, the plLipSyncTrack
 ///
-/// Older versions still read: version 3 has no lip-sync tracks and no speech flag; version 2 additionally has one seek
-/// table for all languages, written as u32 seekEntries plus entries between the peaks and languageCount, and no seek
-/// table per language; version 1 additionally has no preSkip (read as 0).
+/// Older versions still read: version 4 has no ambisonic flag; version 3 additionally has no lip-sync tracks and no
+/// speech flag; version 2 additionally has one seek table for all languages, written as u32 seekEntries plus entries
+/// between the peaks and languageCount, and no seek table per language; version 1 additionally has no preSkip (read as 0).
 ///
 /// All languages share the frame count, loop points and peaks: the builder pads every language to the longest one.
 /// Each language has its own seek table (the Opus packet sizes, and therefore the byte offsets, differ per
@@ -85,7 +86,7 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioClipHeader
   plDynamicArray<plAudioClipSeekEntry> m_SeekTable;
   plDynamicArray<plAudioClipLanguageEntry> m_Languages;
 
-  /// \brief Writes version 4, with the seek table and lip-sync track of every language entry (m_SeekTable itself is not
+  /// rief Writes version 5, with the seek table and lip-sync track of every language entry (m_SeekTable itself is not
   /// written).
   void Write(plStreamWriter& inout_stream) const;
   plResult Read(plStreamReader& inout_stream);
@@ -120,7 +121,14 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioClipHeader
   plUInt64 GetLoopPrimingOffset() const;
 
   /// \brief The version the header was read from (Read()), or the current version.
-  plUInt16 m_uiVersion = 4;
+  plUInt16 m_uiVersion = 5;
+
+  /// \brief An ambisonic sound field in ambiX (ACN order, SN3D scaling) of 4, 9 or 16 channels: played into the bus's
+  /// sound field, turned against the listener, instead of being panned. The channels have no speaker positions.
+  bool m_bAmbisonic = false;
+
+  /// \brief The plAudioAmbisonicFormat of the imported file (the payload is converted to ambiX at import).
+  plUInt8 m_uiAmbisonicSourceFormat = 0;
 
 private:
   plUInt32 m_uiSelectedLanguage = 0;

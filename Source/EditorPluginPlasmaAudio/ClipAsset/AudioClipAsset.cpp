@@ -15,6 +15,7 @@
 #include <Foundation/Utilities/AssetFileHeader.h>
 #include <PlasmaAudioPlugin/Clips/AudioClipDesc.h>
 #include <PlasmaAudioPlugin/Codecs/ImaAdpcm.h>
+#include <PlasmaAudioPlugin/Codecs/OpusCodec.h>
 #include <Foundation/Strings/PathUtils.h>
 #include <Foundation/Strings/StringConversion.h>
 #include <Foundation/Threading/Mutex.h>
@@ -61,6 +62,8 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioClipAssetProperties, 1, plRTTIDefaultAllo
     PL_MEMBER_PROPERTY("ForceMono", m_bForceMono)->AddAttributes(new plGroupAttribute("Processing")),
     PL_MEMBER_PROPERTY("NormaliseLufs", m_fNormaliseLufs)->AddAttributes(new plDefaultValueAttribute(-18.0f), new plClampValueAttribute(-60.0f, 0.0f), new plSuffixAttribute(" LUFS")),
     PL_MEMBER_PROPERTY("TrimSilence", m_bTrimSilence),
+    PL_MEMBER_PROPERTY("Ambisonic", m_bAmbisonic)->AddAttributes(new plGroupAttribute("Ambisonics")),
+    PL_ENUM_MEMBER_PROPERTY("AmbisonicFormat", plAudioAmbisonicFormat, m_eAmbisonicFormat),
     PL_MEMBER_PROPERTY("OverrideLoop", m_bOverrideLoop)->AddAttributes(new plGroupAttribute("Loop")),
     PL_MEMBER_PROPERTY("LoopStart", m_fLoopStart)->AddAttributes(new plClampValueAttribute(0.0f, 36000.0f), new plSuffixAttribute(" sec")),
     PL_MEMBER_PROPERTY("LoopEnd", m_fLoopEnd)->AddAttributes(new plClampValueAttribute(0.0f, 36000.0f), new plSuffixAttribute(" sec")),
@@ -88,6 +91,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioClipAssetMetaInfo, 1, plRTTIDefaultAlloca
     PL_MEMBER_PROPERTY("ForceMono", m_bForceMono),
     PL_ARRAY_MEMBER_PROPERTY("Platforms", m_Platforms),
     PL_ARRAY_MEMBER_PROPERTY("Languages", m_Languages),
+    PL_MEMBER_PROPERTY("Ambisonic", m_bAmbisonic),
   }
   PL_END_PROPERTIES;
 }
@@ -118,7 +122,7 @@ PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioClipLanguageInfo, 1, plRTTIDefaultAllocat
 }
 PL_END_DYNAMIC_REFLECTED_TYPE;
 
-PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioClipAssetDocument, 1, plRTTINoAllocator)
+PL_BEGIN_DYNAMIC_REFLECTED_TYPE(plAudioClipAssetDocument, 2, plRTTINoAllocator)
 PL_END_DYNAMIC_REFLECTED_TYPE;
 // clang-format on
 
@@ -235,6 +239,8 @@ plAudioClipBuildSettings plAudioClipAssetUtils::MakeBuildSettings(const plAudioC
   }
 
   settings.m_bForceMono = props.m_bForceMono;
+  settings.m_bAmbisonic = props.m_bAmbisonic;
+  settings.m_eAmbisonicFormat = props.m_eAmbisonicFormat;
   settings.m_fNormaliseLufs = props.m_fNormaliseLufs;
   settings.m_fTrimSilenceDb = props.m_bTrimSilence ? TrimSilenceDb : -plMath::Infinity<float>();
   settings.m_bSpeech = props.m_bSpeech;
@@ -394,6 +400,8 @@ plStatus plAudioClipAssetUtils::FindOrCreateClip(plStringView sSourceFile, plStr
     ca.FinishTransaction();
   }
 
+  ApplyDetectedAmbisonic(pClipDoc, sSourceAbs);
+
   const plStatus saveStatus = pClipDoc->SaveDocument(true);
   out_sClipGuid = plConversionUtils::ToString(pClipDoc->GetGuid(), sGuid);
   pClipDoc->GetDocumentManager()->CloseDocument(pClipDoc);
@@ -404,6 +412,36 @@ plStatus plAudioClipAssetUtils::FindOrCreateClip(plStringView sSourceFile, plStr
   plAssetCurator::GetSingleton()->NotifyOfFileChange(sClipPath);
   plLog::Success("Created audio clip: '{}'", sClipPath);
   return plStatus(PL_SUCCESS);
+}
+
+bool plAudioClipAssetUtils::DetectAmbisonic(plStringView sAbsolutePath, plUInt32 uiChannels, plAudioAmbisonicFormat::Enum& out_format)
+{
+  return plAudioAmbisonics::GuessFormatFromFileName(plPathUtils::GetFileName(sAbsolutePath), uiChannels, out_format);
+}
+
+void plAudioClipAssetUtils::ApplyDetectedAmbisonic(plDocument* pDocument, plStringView sAbsolutePath)
+{
+  plAudioClipAssetMetaInfo info;
+  if (ReadSourceInfo(sAbsolutePath, info).Failed())
+    return;
+
+  plAudioAmbisonicFormat::Enum format = plAudioAmbisonicFormat::AmbiX;
+  if (!DetectAmbisonic(sAbsolutePath, info.m_uiChannels, format))
+    return;
+
+  // the asset's properties: the root's only child, as in plSimpleAssetDocument::GetPropertyObject()
+  const auto& children = pDocument->GetObjectManager()->GetRootObject()->GetChildren();
+  if (children.IsEmpty())
+    return;
+  plDocumentObject* pProperties = children[0];
+
+  plObjectCommandAccessor ca(pDocument->GetCommandHistory());
+  ca.StartTransaction("Detect Ambisonic");
+  ca.SetValueByName(pProperties, "Ambisonic", true).LogFailure();
+  ca.SetValueByName(pProperties, "AmbisonicFormat", static_cast<plInt64>(format)).LogFailure();
+  ca.FinishTransaction();
+
+  plLog::Info("'{}' looks like an ambisonic sound field ({} channels): imported as an ambisonic clip", plPathUtils::GetFileName(sAbsolutePath), info.m_uiChannels);
 }
 
 bool plAudioClipAssetUtils::GetClipInfo(plStringView sClipGuid, plAudioClipAssetMetaInfo& out_info, plString* out_pDisplayName)
@@ -474,7 +512,8 @@ void plAudioClipAssetUtils::MakeMetaInfo(const plAudioClipAssetProperties& props
   }
 
   // what the bank window estimates the clip's memory from on every platform and in every language
-  out_info.m_bForceMono = props.m_bForceMono;
+  out_info.m_bForceMono = props.m_bForceMono && !props.m_bAmbisonic;
+  out_info.m_bAmbisonic = props.m_bAmbisonic;
 
   plAssetCurator* pCurator = plAssetCurator::GetSingleton();
   for (plUInt32 i = 0; i < pCurator->GetNumAssetProfiles(); ++i)
@@ -570,10 +609,20 @@ plAudioClipMemoryEstimate plAudioClipAssetUtils::EstimateMemory(const plAudioCli
   plUInt64 uiChannels = info.m_bForceMono ? 1 : plMath::Max<plUInt64>(info.m_uiChannels, 1);
   plUInt64 uiRate = platform.m_uiSampleRate != 0 ? platform.m_uiSampleRate : info.m_uiSampleRate;
 
+  plUInt64 uiOpusBitrateKbps = platform.m_uiOpusKbps;
   if (codec == plAudioClipCodec::Opus)
   {
     uiRate = 48000;
-    uiChannels = plMath::Min<plUInt64>(uiChannels, 2);
+
+    if (info.m_bAmbisonic)
+    {
+      // a sound field keeps every channel, each at a floor bitrate
+      uiOpusBitrateKbps = plMath::Max<plUInt64>(uiOpusBitrateKbps, uiChannels * plOpusCodec::MinMultistreamBitrate / 1000);
+    }
+    else
+    {
+      uiChannels = plMath::Min<plUInt64>(uiChannels, 2);
+    }
   }
 
   const plUInt64 uiFrames = static_cast<plUInt64>(plMath::Ceil(fDuration * uiRate));
@@ -588,7 +637,7 @@ plAudioClipMemoryEstimate plAudioClipAssetUtils::EstimateMemory(const plAudioCli
   {
     // the bitrate, plus the length prefix of every 20 ms packet
     const plUInt64 uiPackets = static_cast<plUInt64>(plMath::Ceil(fDuration * 50.0));
-    uiPayloadBytes = static_cast<plUInt64>(fDuration * platform.m_uiOpusKbps * 125.0) + uiPackets * 2;
+    uiPayloadBytes = static_cast<plUInt64>(fDuration * uiOpusBitrateKbps * 125.0) + uiPackets * 2;
   }
 
   estimate.m_eLoadMode = platform.m_eLoadMode;
@@ -659,6 +708,10 @@ void plAudioClipAssetProperties::PropertyMetaStateEventHandler(plPropertyMetaSta
 
     const plInt64 iCodec = e.m_pObject->GetTypeAccessor().GetValue("Codec").ConvertTo<plInt64>();
     props["OpusKbps"].m_Visibility = iCodec == plAudioClipCodec::Opus ? plPropertyUiState::Default : plPropertyUiState::Invisible;
+
+    const bool bAmbisonic = e.m_pObject->GetTypeAccessor().GetValue("Ambisonic").ConvertTo<bool>();
+    props["AmbisonicFormat"].m_Visibility = bAmbisonic ? plPropertyUiState::Default : plPropertyUiState::Invisible;
+    props["ForceMono"].m_Visibility = bAmbisonic ? plPropertyUiState::Disabled : plPropertyUiState::Default;
 
     const bool bOverrideLoop = e.m_pObject->GetTypeAccessor().GetValue("OverrideLoop").ConvertTo<bool>();
     props["LoopStart"].m_Visibility = bOverrideLoop ? plPropertyUiState::Default : plPropertyUiState::Invisible;
@@ -947,6 +1000,8 @@ plStatus plAudioClipAssetDocumentGenerator::Generate(plStringView sInputFileAbs,
     }
 
     ca.FinishTransaction();
+
+    plAudioClipAssetUtils::ApplyDetectedAmbisonic(pAssetDoc, sInputFileAbs);
 
     plStringBuilder sGuid;
     sClipGuid = plConversionUtils::ToString(pAssetDoc->GetGuid(), sGuid);

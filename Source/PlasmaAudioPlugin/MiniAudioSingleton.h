@@ -16,6 +16,8 @@
 struct plCVarEvent;
 class plAudioHrtfSet;
 class plAudioHrtfSpatializer;
+class plAudioAmbisonicSpatializer;
+class plAudioSoundFieldManager;
 
 /// \brief Owns the miniaudio context and engine: output device selection, master volume / mute / pause,
 /// legacy sound groups and the listener slots.
@@ -95,14 +97,48 @@ public:
   /// \brief Sets PlasmaAudio.HeadphoneMode; the output switches within a fade.
   void SetHeadphoneMode(plAudioHeadphoneMode::Enum mode);
 
-  /// \brief Whether the output currently renders for headphones (Auto resolved).
-  bool IsHeadphoneOutput() const { return m_bHrtfActive; }
+  /// \brief Whether the output currently renders for headphones (Auto resolved). Safe from any thread: the update thread
+  /// publishes it once a rebuild of the output has finished.
+  bool IsHeadphoneOutput() const { return m_bHeadphoneOutputPublished.load(std::memory_order_acquire); }
 
-  /// \brief Why the output renders the way it does, e.g. "Auto: headset form factor".
-  const plString& GetHeadphoneModeReason() const { return m_sHeadphoneReason; }
+  /// \brief Why the output renders the way it does, e.g. "Auto: headset form factor". A copy, safe from any thread:
+  /// published with IsHeadphoneOutput() once a rebuild of the output has finished.
+  plString GetHeadphoneModeReason() const;
 
   /// \brief The HRTF spatializer, or null before startup. Active only while IsHeadphoneOutput().
   plAudioHrtfSpatializer* GetHrtfSpatializer() { return m_pHrtf.Borrow(); }
+
+  ///@}
+
+  /// \name Ambisonics
+  /// On speakers, PlasmaAudio.SpatialMode (a Save cvar; -1 = the platform profile's mode) chooses miniaudio's panning or
+  /// ambisonics: every spatialized voice encoded into its bus's sound field and decoded once for the layout. In headphone
+  /// mode, PlasmaAudio.HrtfLowTier renders the voices below the Full cap into binaurally decoded sound fields (Ambi) or
+  /// with the Lite tier. PlasmaAudio.AmbisonicOrder (1 to 3) sets the order. A change re-initializes the output within a
+  /// fade, like a headphone mode switch.
+  ///@{
+
+  /// \brief The speaker mode the player or the profile asks for.
+  plAudioSpatialMode::Enum GetSpatialMode() const;
+
+  /// \brief Sets PlasmaAudio.SpatialMode; the output switches within a fade.
+  void SetSpatialMode(plAudioSpatialMode::Enum mode);
+
+  /// \brief The ambisonic order asked for (1 to 3).
+  plUInt32 GetAmbisonicOrder() const;
+
+  /// \brief Sets PlasmaAudio.AmbisonicOrder; the output switches within a fade.
+  void SetAmbisonicOrder(plUInt32 uiOrder);
+
+  /// \brief Whether voices are rendered into sound fields now: ambisonic speakers, or headphones with the Ambi tier. Any
+  /// thread; it turns true only after the fields and the spatializer of the mode are in place.
+  bool IsAmbisonicActive() const { return m_bAmbisonicsActive.load(std::memory_order_acquire); }
+
+  /// \brief The sound fields of the current output, or null before startup. Prepared only while IsAmbisonicActive().
+  plAudioSoundFieldManager* GetSoundFields() { return m_pSoundFields.Borrow(); }
+
+  /// \brief The speaker-mode ambisonic spatializer, or null before startup.
+  plAudioAmbisonicSpatializer* GetAmbisonicSpatializer() { return m_pAmbisonics.Borrow(); }
 
   ///@}
 
@@ -233,17 +269,41 @@ private:
   /// Copies the platform profile's plPlasmaAudioPlatformConfig into the output and suspend cvars.
   void ApplyPlatformConfig();
 
+  /// Copies the cvars a rebuild applies into m_RequestedSettings (on the thread that set them).
+  void CaptureRequestedSettings();
+
+  /// At the start of a rebuild: m_Settings = m_RequestedSettings.
+  void TakeRequestedSettings();
+
+  /// The modes and order m_Settings resolves to (as GetHeadphoneMode(), GetSpatialMode() and GetAmbisonicOrder() do for
+  /// the cvars).
+  plAudioHeadphoneMode::Enum GetAppliedHeadphoneMode() const;
+  plAudioSpatialMode::Enum GetAppliedSpatialMode() const;
+  plUInt32 GetAppliedAmbisonicOrder() const;
+
   /// Decides headphones or speakers for the device about to be opened (null = the default device).
   void ResolveHeadphoneMode(const ma_device_id* pDeviceId);
 
-  /// After the engine exists: prepares and activates the HRTF spatializer in headphone mode, deactivates it otherwise.
+  /// After the engine exists: prepares and activates the HRTF spatializer in headphone mode, or the ambisonic one on
+  /// speakers in ambisonic mode, and the sound fields either uses.
   void ApplyHeadphoneMode();
+
+  /// Copies m_bHrtfActive and m_sHeadphoneReason for IsHeadphoneOutput() and GetHeadphoneModeReason(), which other
+  /// threads call while the update thread rebuilds the output.
+  void PublishHeadphoneState();
+
+  /// Speakers: activates ambisonics when PlasmaAudio.SpatialMode resolves to it. Returns whether it did.
+  bool ApplySpeakerAmbisonics();
 
   /// The HRTF set PlasmaAudio.HrtfSet or the profile names, else the built-in one; loaded once per path.
   const plAudioHrtfSet* LoadHrtfSet();
 
   /// Master volume, mute, suspend fade and the headphone switch fade combined.
   float GetOutputGain() const;
+
+  /// Hands GetOutputGain() to the output: with a device the data callback ramps to it over its next buffer, without one
+  /// it is the engine's volume.
+  void ApplyOutputGain();
 
   /// Creates the context on the backend PlasmaAudio.Backend names, else the usual ones.
   plResult InitContext();
@@ -330,4 +390,42 @@ private:
   };
 
   plUniquePtr<Data> m_pData;
+
+  // Ambisonics. Last in the class, so the members above keep the offsets the inline getters of earlier builds read.
+  plUniquePtr<plAudioSoundFieldManager> m_pSoundFields;
+  plUniquePtr<plAudioAmbisonicSpatializer> m_pAmbisonics;
+  std::atomic<bool> m_bAmbisonicsActive = false; ///< the update thread sets it once the mode is applied; read from any thread
+  plUInt32 m_uiPreparedAmbiOrder = 0;            ///< the Ambi order m_pHrtf was prepared with, next to m_uiPreparedHrtfKey
+
+  // the output gain with a device, ramped per frame in TimedDataCallback (the engine's volume would step once per read)
+  std::atomic<float> m_fDeviceGainTarget = 1.0f;   ///< written by the update thread (ApplyOutputGain)
+  float m_fDeviceGain = 1.0f;                      ///< device thread: the gain at the end of the last buffer
+  std::atomic<float> m_fDeviceGainRendered = 1.0f; ///< written by the device thread: the gain the last buffer ended at
+  plTime m_SwitchSilentFor;                        ///< update time since the switch fade reached 0
+
+  // m_bHrtfActive and m_sHeadphoneReason as the update thread last published them, for other threads
+  std::atomic<bool> m_bHeadphoneOutputPublished = false;
+  mutable plMutex m_PublishedReasonMutex;
+  plString m_sHeadphoneReasonPublished; ///< guarded by m_PublishedReasonMutex
+
+  // The settings an output rebuild applies (the cvars OnHeadphoneCVarChanged watches). The handler copies them on the
+  // thread that sets a cvar, and each rebuild takes one copy when it begins (TakeRequestedSettings), so a setting
+  // changed while the update thread rebuilds is applied by the next rebuild, never read half way through this one.
+  struct OutputSettings
+  {
+    plInt32 m_iHeadphoneMode = -1;
+    plInt32 m_iProfileHeadphoneMode = 0;
+    plInt32 m_iSpatialMode = -1;
+    plInt32 m_iProfileSpatialMode = 0;
+    plInt32 m_iAmbisonicOrder = 3;
+    plInt32 m_iHrtfLowTier = 0;
+    plInt32 m_iSoundFieldPool = 4;
+    plInt32 m_iHrtfQuality = 1;
+    plInt32 m_iHrtfHeadModel = 0;
+    float m_fHrtfHeadRadiusCm = 8.75f;
+    plString m_sHrtfSet;
+  };
+  mutable plMutex m_SettingsMutex;
+  OutputSettings m_RequestedSettings; ///< guarded by m_SettingsMutex; the cvars as last set
+  OutputSettings m_Settings;          ///< update thread: what the output being built (or last built) applies
 };

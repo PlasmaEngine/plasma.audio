@@ -30,6 +30,21 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plOpusCodec
   static constexpr plUInt32 SeekIntervalPackets = 50; ///< one seek table entry per second
   static constexpr plUInt32 MaxPacketBytes = 1275; ///< largest packet of one 20 ms Opus frame
 
+  /// \brief Clips of more than two channels (ambisonic clips) are multistream Opus: one mono stream per channel, in
+  /// channel order, the layout of Opus mapping family 2 for a field without non-diegetic channels.
+  static bool IsMultistream(plUInt32 uiChannels) { return uiChannels > 2; }
+
+  /// \brief Bits per second each channel of a multistream clip gets at least, whatever the total bitrate asked for. Each
+  /// channel is coded on its own, so below this the channels drift apart in phase and the field loses its direction.
+  static constexpr plUInt32 MinMultistreamBitrate = 32000;
+
+  /// \brief Largest packet of uiChannels: one stream's packet each, plus the self-delimiting length bytes of all but the
+  /// last stream.
+  static plUInt32 GetMaxPacketBytes(plUInt32 uiChannels) { return IsMultistream(uiChannels) ? uiChannels * (MaxPacketBytes + 2) : MaxPacketBytes; }
+
+  /// \brief Whether an Opus clip can have uiChannels: mono, stereo or an ambisonic field (4, 9 or 16 channels).
+  static bool IsSupportedChannelCount(plUInt32 uiChannels) { return uiChannels == 1 || uiChannels == 2 || uiChannels == 4 || uiChannels == 9 || uiChannels == 16; }
+
   /// \brief Number of packets of a clip with uiFrames frames.
   static plUInt64 GetPacketCount(plUInt64 uiFrames, plUInt32 uiPreSkip) { return (uiFrames + uiPreSkip + FramesPerPacket - 1) / FramesPerPacket; }
 
@@ -43,7 +58,8 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plOpusCodec
     return uiPacket > PreRollPackets ? uiPacket - PreRollPackets : 0;
   }
 
-  /// \brief Encodes interleaved float samples (mono or stereo, 48 kHz) to the payload layout above.
+  /// \brief Encodes interleaved float samples (48 kHz, a channel count IsSupportedChannelCount() accepts) to the payload
+  /// layout above.
   ///
   /// uiBitrate is the total bitrate in bits per second (all channels together); the encoder runs in VBR mode at
   /// complexity 10. Writes the pre-skip (the encoder lookahead) and one seek table entry every SeekIntervalPackets

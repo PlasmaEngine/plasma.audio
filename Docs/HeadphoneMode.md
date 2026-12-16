@@ -27,8 +27,11 @@ Each voice renders at one of three tiers:
 | Full | The full HRTF: front, back and height can be heard. | About 8 Âµs per 10 ms of audio on a desktop CPU |
 | Lite | The interaural delay and a head-shadow filter on the far ear: left and right only. | About 5 Âµs per 10 ms |
 | Pan | Equal-power stereo panning. Used for events with a spread of 360Â°. | Negligible |
+| Ambi | Encoded into the bus's ambisonic sound field, which one binaural decode renders for all such voices: front, back and height. | 1 to 2 us per 10 ms more than Lite, plus about 35 us per bus |
 
-The most audible voices play at Full, up to the **Full voices** limit of the platform profile; the others play at Lite.
+The most audible voices play at Full, up to the **Full voices** limit of the platform profile; the others play at the
+profile's **Low tier**: Ambi on desktop profiles (at order 2 or 3 with a measured head), Lite on mobile ones. See
+`Ambisonics.md`.
 A voice keeps its tier for at least 250 ms, and tier changes crossfade, so voices do not click when they move up or
 down the ranking.
 
@@ -178,6 +181,12 @@ Settings screens set the cvars, directly or through the script functions of **Pl
 
 A typical audio tab offers **Headphone mode** (Auto, Headphones, Speakers), shows the reason under it, and offers
 **3D audio quality** while `IsHeadphoneOutput()` is true.
+
+`IsHeadphoneOutput()` and `GetHeadphoneModeReason()` can be called from any thread, also while the audio thread rebuilds
+the output: they give the state of the last finished rebuild (`Ambisonics/BackendModeSwitchRecovery` reads them in the
+middle of one). A setting changed while the output is rebuilt (headphone mode, spatial mode, order, low tier, quality,
+head, HRTF set, field pool) is applied by the next rebuild: each rebuild takes one copy of these settings when it
+begins, and the change asks for the next one.
 
 ## Checking it in the editor
 

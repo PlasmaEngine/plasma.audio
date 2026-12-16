@@ -1,0 +1,76 @@
+HeaderV2
+{
+o
+{
+	Uuid %id{u4{16252901083728346038,6316558501949018387}}
+	s %t{"plAssetDocumentInfo"}
+	u3 %v{2}
+	s %n{"Header"}
+	p
+	{
+		s %AssetType{"AngelScript"}
+		VarArray %Dependencies
+		{
+			s{"Scripts/SpatialAudioDemo.as"}
+		}
+		Uuid %DocumentID{u4{16252901083728346038,6316558501949018387}}
+		u4 %Hash{1654656053}
+		VarArray %MetaInfo
+		{
+			Uuid{u4{5851973621793064842,6093810444856717472}}
+		}
+		VarArray %Outputs{}
+		VarArray %PackageDeps{}
+		VarArray %References
+		{
+			s{"Scripts/SpatialAudioDemo.as"}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{5851973621793064842,6093810444856717472}}
+	s %t{"plExposedParameters"}
+	u3 %v{4}
+	p
+	{
+		VarArray %Parameters{}
+		Uuid %SubAssetGuid{u4{0,0}}
+	}
+}
+}
+Objects
+{
+o
+{
+	Uuid %id{u4{255447232084426933,5876670105206395761}}
+	s %t{"plDocumentRoot"}
+	u3 %v{1}
+	s %n{"ObjectTree"}
+	p
+	{
+		VarArray %Children
+		{
+			Uuid{u4{15656586314557083051,6472377516307087413}}
+		}
+	}
+}
+o
+{
+	Uuid %id{u4{15656586314557083051,6472377516307087413}}
+	s %t{"plAngelScriptAssetProperties"}
+	u3 %v{1}
+	p
+	{
+		s %ClassName{"SpatialAudioDemo"}
+		s %Code{""}
+		VarArray %Dependencies{}
+		VarArray %Parameters{}
+		s %Source{"plAngelScriptCodeMode::FromFile"}
+		s %SourceFile{"Scripts/SpatialAudioDemo.as"}
+	}
+}
+}
+Types
+{
+}

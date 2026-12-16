@@ -1008,7 +1008,8 @@ PL_CREATE_SIMPLE_TEST(Hrtf, BackendHeadphoneMode)
     pBackend->UpdateSound(plTime::MakeFromMilliseconds(10));
     ++uiUpdates;
   }
-  // with a running device the 80 ms fade takes about 8 updates; without one (a machine with no output) it is immediate
+  // with a running device the 80 ms fade takes 8 updates, then the switch waits for the device to play the silence
+  // (at most 250 ms more of updates, as these updates do not wait for it); without one (no output) it is immediate
   HrtfReport("Hrtf/BackendHeadphoneMode: re-init requested after %u updates of 10 ms", uiUpdates);
   PL_TEST_BOOL(uiUpdates < 100);
 
@@ -1602,4 +1603,145 @@ PL_CREATE_SIMPLE_TEST(Hrtf, Cost)
 
   // the plan's budget on desktop: High with 32 voices within 1.5 ms per 10 ms period
   PL_TEST_BOOL(fHigh32 > 0.0 && fHigh32 <= 1500.0);
+}
+
+PL_CREATE_SIMPLE_TEST(Hrtf, SpreadTailDrain)
+{
+  // A fully spread impulse, then silent input read in short, uneven buffers (32, 17 and 61 frames), as a device with a
+  // small period would. The spread's all-pass decorrelators answer in echoes with silence between them, so the node may
+  // say it has rung out (m_bTailDone, after which an ended voice's node is freed) only when nothing it still holds can
+  // be heard: everything it outputs after that, kept running here, must stay below -120 dBFS, the level it calls quiet
+  // (checking only its output lets an echo at about -100 dBFS through after the node is freed). Without spread it must
+  // say so soon after its block, delays, response and fades.
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+
+  const plUInt32 reads[] = {32, 17, 61};
+  const float spreads[] = {1.0f, 0.0f};
+  for (float fSpread : spreads)
+  {
+    NodeRig rig;
+    if (!PL_TEST_BOOL(rig.Prepare(set)))
+      return;
+    rig.SetPlacement(plVec3(1, 1, 0).GetNormalized(), 2.0f, fSpread);
+    rig.SetTier(plAudioHrtfTier::Full);
+
+    // the impulse at frame 512, after the tier has settled on silence
+    constexpr plUInt32 uiImpulseAt = 512;
+    constexpr plUInt32 uiTotal = 48000;
+    plDynamicArray<float> mono;
+    mono.SetCount(uiTotal + 64);
+    mono[uiImpulseAt] = 1.0f;
+
+    plDynamicArray<float> left;
+    plDynamicArray<float> right;
+    plUInt32 uiDoneAt = 0;
+    for (plUInt32 uiPos = 0, r = 0; uiPos < uiTotal; ++r)
+    {
+      const plUInt32 uiFrames = reads[r % PL_ARRAY_SIZE(reads)];
+      rig.Process(mono, uiPos, uiFrames, left, right);
+      uiPos += uiFrames;
+      if (uiDoneAt == 0 && uiPos > uiImpulseAt + 64 && rig.m_Node.m_bTailDone.load())
+        uiDoneAt = uiPos;
+    }
+
+    float fPeak = 0.0f;
+    float fAfterDone = 0.0f;
+    for (plUInt32 i = 0; i < left.GetCount(); ++i)
+    {
+      const float fSample = plMath::Max(plMath::Abs(left[i]), plMath::Abs(right[i]));
+      fPeak = plMath::Max(fPeak, fSample);
+      if (uiDoneAt > 0 && i >= uiDoneAt)
+        fAfterDone = plMath::Max(fAfterDone, fSample);
+    }
+
+    HrtfReport("Hrtf/SpreadTailDrain: spread %.0f%%, peak %.3f; rung out %u frames after the impulse (tail %u frames), largest sample after that %.1e", fSpread * 100.0f, fPeak, uiDoneAt > 0 ? uiDoneAt - uiImpulseAt : 0, rig.m_Node.m_uiTailFrames, fAfterDone);
+    if (!PL_TEST_BOOL_MSG(uiDoneAt > 0, "spread %.0f%%: the node never rang out", fSpread * 100.0f))
+      continue;
+    PL_TEST_BOOL_MSG(fAfterDone < 1e-6f,"spread %.0f%%: %.1e after the node said it had rung out", fSpread * 100.0f, fAfterDone);
+    if (fSpread == 0.0f)
+    {
+      PL_TEST_BOOL_MSG(uiDoneAt - uiImpulseAt <= rig.m_Node.m_uiTailFrames + 3 * 61, "without spread it rang out %u frames after the impulse", uiDoneAt - uiImpulseAt);
+    }
+  }
+}
+
+PL_CREATE_SIMPLE_TEST(Hrtf, ReleaseAfterSilence)
+{
+  // A voice silent long enough for its node to ring out (m_bTailDone), then a last click, then its end. The update
+  // thread can see the voice end before the device thread has processed the click, and a node freed on that stale
+  // m_bTailDone loses the click. Here the release comes first, as in that race: the node must not count as drained until
+  // a buffer begun after the release has rung out, so the click plays out in full before it does.
+  plAudioHrtfSet set;
+  if (!PL_TEST_BOOL(plHrtfTestUtils::LoadBuiltInSet(set).Succeeded()))
+    return;
+
+  NodeRig rig;
+  if (!PL_TEST_BOOL(rig.Prepare(set)))
+    return;
+  rig.SetPlacement(plVec3(1, 1, 0).GetNormalized(), 2.0f, 0.0f);
+  rig.SetTier(plAudioHrtfTier::Full);
+
+  constexpr plUInt32 uiBuffer = 480;
+  constexpr plUInt32 uiSilence = 20 * uiBuffer;
+  constexpr plUInt32 uiClickAt = uiSilence + 100;
+  constexpr plUInt32 uiTotal = uiSilence + 20 * uiBuffer;
+  plDynamicArray<float> mono;
+  mono.SetCount(uiTotal);
+  mono[uiClickAt] = 1.0f;
+
+  plDynamicArray<float> left;
+  plDynamicArray<float> right;
+  plUInt32 uiPos = 0;
+  for (; uiPos < uiSilence; uiPos += uiBuffer)
+    rig.Process(mono, uiPos, uiBuffer, left, right);
+
+  const bool bQuietBefore = rig.m_Node.m_bTailDone.load();
+  PL_TEST_BOOL(bQuietBefore);
+  PL_TEST_BOOL(!plMiniAudioHrtf::HasDrainedSinceRelease(&rig.m_Node));
+
+  // the voice ends: released before the device thread has processed the buffer with the click
+  plMiniAudioHrtf::MarkReleased(&rig.m_Node);
+  PL_TEST_BOOL_MSG(!plMiniAudioHrtf::HasDrainedSinceRelease(&rig.m_Node), "drained at the release, on the quiet state from before it");
+
+  plUInt32 uiDrainedAt = 0;
+  for (; uiPos < uiTotal; uiPos += uiBuffer)
+  {
+    rig.Process(mono, uiPos, uiBuffer, left, right);
+    if (uiDrainedAt == 0 && plMiniAudioHrtf::HasDrainedSinceRelease(&rig.m_Node))
+      uiDrainedAt = uiPos + uiBuffer;
+  }
+
+  float fClickPeak = 0.0f;
+  float fAfterDrained = 0.0f;
+  for (plUInt32 i = uiSilence; i < left.GetCount(); ++i)
+  {
+    const float fSample = plMath::Max(plMath::Abs(left[i]), plMath::Abs(right[i]));
+    if (uiDrainedAt == 0 || i < uiDrainedAt)
+      fClickPeak = plMath::Max(fClickPeak, fSample);
+    else
+      fAfterDrained = plMath::Max(fAfterDrained, fSample);
+  }
+
+  HrtfReport("Hrtf/ReleaseAfterSilence: rung out before the release %d; drained %u frames after the click (tail %u frames); click peak %.3f before that, largest sample after %.1e", bQuietBefore ? 1 : 0, uiDrainedAt > 0 ? uiDrainedAt - uiClickAt : 0, rig.m_Node.m_uiTailFrames, fClickPeak, fAfterDrained);
+  if (!PL_TEST_BOOL_MSG(uiDrainedAt > 0, "the node never drained after the release"))
+    return;
+  PL_TEST_BOOL(uiDrainedAt > uiClickAt + rig.m_Node.m_uiTailFrames);
+  PL_TEST_BOOL(fClickPeak > 0.01f);
+  PL_TEST_BOOL(fAfterDrained < 1e-6f);
+
+  // released again with nothing more to play: drained within the tail and a buffer or two, counted from the release
+  const plUInt32 uiSecondRelease = uiPos;
+  plMiniAudioHrtf::MarkReleased(&rig.m_Node);
+  PL_TEST_BOOL(!plMiniAudioHrtf::HasDrainedSinceRelease(&rig.m_Node));
+  mono.SetCount(uiTotal + 20 * uiBuffer);
+  plUInt32 uiSecondDrainedAt = 0;
+  for (; uiPos < mono.GetCount() && uiSecondDrainedAt == 0; uiPos += uiBuffer)
+  {
+    rig.Process(mono, uiPos, uiBuffer, left, right);
+    if (plMiniAudioHrtf::HasDrainedSinceRelease(&rig.m_Node))
+      uiSecondDrainedAt = uiPos + uiBuffer;
+  }
+  PL_TEST_BOOL(uiSecondDrainedAt > 0 && uiSecondDrainedAt - uiSecondRelease <= rig.m_Node.m_uiTailFrames + 3 * uiBuffer);
 }

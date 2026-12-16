@@ -96,6 +96,41 @@ struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfHeadModel
 
 PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioHrtfHeadModel);
 
+/// \brief How spatialized voices are placed on loudspeakers (headphone mode always renders binaurally).
+struct PL_PLASMAAUDIOPLUGIN_DLL plAudioSpatialMode
+{
+  using StorageType = plUInt8;
+
+  enum Enum : plUInt8
+  {
+    Panning,    ///< miniaudio's panning between the speakers
+    Ambisonics, ///< every voice is encoded into its bus's ambisonic sound field, decoded once for the speaker layout
+    Auto,       ///< Ambisonics with four or more speakers, Panning on stereo and mono
+
+    Default = Panning
+  };
+
+  static const char* GetName(Enum mode);
+};
+
+PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioSpatialMode);
+
+/// \brief How headphone mode renders the voices below the Full tier's voice cap.
+struct PL_PLASMAAUDIOPLUGIN_DLL plAudioHrtfLowTier
+{
+  using StorageType = plUInt8;
+
+  enum Enum : plUInt8
+  {
+    Ambi, ///< encoded into an ambisonic sound field and decoded binaurally once per bus: front, back and height stay
+    Lite, ///< the interaural delay and a head-shadow filter per voice: left and right only
+
+    Default = Ambi
+  };
+};
+
+PL_DECLARE_REFLECTABLE_TYPE(PL_PLASMAAUDIOPLUGIN_DLL, plAudioHrtfLowTier);
+
 /// \brief The PlasmaAudio output settings of a platform profile.
 ///
 /// Edited per profile (the editor's Audio Platforms page and the asset profiles dialog) and saved with the profile's
@@ -132,8 +167,17 @@ public:
   float m_fHrtfHeadRadiusCm = 8.75f; ///< the parametric head's radius
   ///@}
 
-  /// \brief The headphone defaults for a target platform: Android (standalone VR) starts at Headphones, Low and 12
-  /// voices, everything else at Auto, High and 32.
+  /// \name Ambisonics (runtime chunk version 4; older chunks keep the defaults of SetPlatformDefaults)
+  ///@{
+  plEnum<plAudioSpatialMode> m_eSpatialMode; ///< speakers, until the player picks a mode (PlasmaAudio.SpatialMode)
+  plUInt32 m_uiAmbisonicOrder = 3;           ///< 1 to 3: (order + 1)^2 channels per sound field
+  plEnum<plAudioHrtfLowTier> m_eHrtfLowTier; ///< headphones, below the Full voice cap
+  plUInt32 m_uiSoundFieldPoolSize = 4;       ///< sound fields prepared up front (one per bus with ambisonic voices)
+  ///@}
+
+  /// \brief The headphone and ambisonic defaults for a target platform: Android (standalone VR) starts at Headphones,
+  /// Low, 12 voices, order 1 and the Lite low tier, everything else at Auto, High, 32 voices, order 3 and the Ambi low
+  /// tier. The speaker spatial mode starts at Panning everywhere.
   void SetPlatformDefaults(plStringView sTargetPlatform);
 
   virtual void SaveRuntimeData(plChunkStreamWriter& inout_stream) const override;

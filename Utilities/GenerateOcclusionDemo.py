@@ -21,12 +21,16 @@ import os
 import re
 import shutil
 
+from DemoScript import script_component, settings_block, write_demo_script
 from GenerateAudioGraphSamples import (DOCUMENT_ROOT_ID, Writer, ddl_string, document, fhex, guid_pair, header,
                                        pair_to_string, u4, var_array, write)
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 HRTF = os.path.join(ROOT, "Samples", "HrtfDemo")
 OUT = os.path.join(ROOT, "Samples", "OcclusionDemo")
+
+# the samples' scripts run on plasma.angelscript; raise with the samples' other pins at a release
+ANGELSCRIPT_VERSION = "1.4.0"
 
 BOX_MESH_ID = (13189293914128476065, 5705408724662980111)        # Data/Base/Meshes/Box.plMeshAsset, a 1 m cube
 MATERIALS = {
@@ -71,10 +75,12 @@ def copy_project_files():
 
     write(os.path.join(OUT, "Editor", "Packages.ddl"),
           'Package\n{\n\tstring %%Id{"plasma.audio"}\n\tstring %%Version{"%s"}\n}\n'
-          'Package\n{\n\tstring %%Id{"plasma.jolt"}\n\tstring %%Version{"1.5.0"}\n}\n' % audio_version)
+          'Package\n{\n\tstring %%Id{"plasma.jolt"}\n\tstring %%Version{"1.5.0"}\n}\n'
+          'Package\n{\n\tstring %%Id{"plasma.angelscript"}\n\tstring %%Version{"%s"}\n}\n' % (audio_version, ANGELSCRIPT_VERSION))
     write(os.path.join(OUT, "RuntimeConfigs", "Plugins.ddl"),
           'Plugin\n{\n\tstring %Path{"plPlasmaAudioPlugin"}\n\tbool %LoadCopy{false}\n}\n'
-          'Plugin\n{\n\tstring %Path{"plJoltPlugin"}\n\tbool %LoadCopy{false}\n}\n')
+          'Plugin\n{\n\tstring %Path{"plJoltPlugin"}\n\tbool %LoadCopy{false}\n}\n'
+          'Plugin\n{\n\tstring %Path{"plAngelScriptPlugin"}\n\tbool %LoadCopy{false}\n}\n')
 
 
 def copy_sounds():
@@ -296,13 +302,11 @@ def scene_document(events, mixer, surfaces):
     s.source("src:pillar", "Behind the Pillar - Bell", (-3.0, -6.0, 1.2), events["Bell"], "green")
     s.source("src:closet", "In the Closet - Pluck", (cx, cy, 1.0), events["Pluck"], "orange")
 
-    # the listener follows the game camera (the HRTF demo component does that; its labels stay off)
-    listener = s.component("listener", "plAudioHrtfDemoComponent", 1, [
-        "b %ListenerFollowsGameCamera{1}",
-        "b %ShowLabels{0}",
-        's %ToggleKey{"keyboard_h"}',
-    ])
-    s.roots.append(s.game_object("listener", "Listener (follows the game camera)", (0, 0, 0), [listener]))
+    # the sample's script: the H key and the panel; its labels, sound field keys and swarm stay off. The game's camera
+    # is the listener, as in any scene without a listener component
+    script = write_demo_script(OUT, "occlusion", settings_block(False, False, "", 0, 0.0))
+    panel = script_component(s, "panel", script)
+    s.roots.append(s.game_object("panel", "Spatial Audio Demo (H switches headphones)", (0, 0, 0), [panel]))
 
     env_text, env_roots = environment_objects(template, s)
 
