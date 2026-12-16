@@ -25,8 +25,8 @@ Also in the scene:
 - **Ambisonic Bed**: a third-order ambisonic recording (16 channels) that plays all the time: wind circling the horizon,
   six chimes at fixed places around and above you, and a shimmer high overhead. It stays fixed in the world while you
   turn.
-- **Swarm**: 128 soft chirping sources on a sphere 12 m around you, placed by the demo component when the scene starts
-  (property **Swarm Event**), so the many-voice case can be heard and profiled.
+- **Swarm**: 128 soft chirping sources on a sphere 12 m around you, placed by the sample's script when the scene starts
+  (`SwarmEvent` in the script's settings), so the many-voice case can be heard and profiled.
 - **Horizon Ring**: small grey spheres at 3 m on the horizon, for orientation.
 - **Listener Start**: where the game camera starts.
 - **Audio Mixer**: loads the mixer that every event plays through.
@@ -35,16 +35,16 @@ The events play inside their minimum distance, so all seven sources are equally 
 
 ## Switching between HRTF and panning
 
-The **HRTF Demo** object has a **Spatial Audio Demo** component (`plAudioHrtfDemoComponent`). While the scene runs, the component:
+The **HRTF Demo** object runs the sample's script, `Scripts/SpatialAudioDemo.as` (an AngelScript in a Script component). While the scene runs, the script:
 
 - **Shows the mode.** The top-left corner says whether the output renders with the HRTF. Under that are the reason (for example `Headphones (Auto: headset form factor)`), whether ambisonic sound fields are on and at which order, and how many voices play at Full, Lite, Pan and Ambi and how many are panned.
-- **Switches the mode with H.** Pressing **H** switches `PlasmaAudio.HeadphoneMode` between Headphones and Speakers. The output fades out and back in, and every sound carries on. When the scene stops, the component puts the cvar back to what it was, so your saved setting is not changed.
-- **Labels the sources.** Each audio trigger below the object gets a label and a guide line. The labels show the tier:
+- **Switches the mode with H.** Pressing **H** switches `PlasmaAudio.HeadphoneMode` between Headphones and Speakers. The output fades out and back in, and every sound carries on. When the scene stops, the script puts the cvar back to what it was, so your saved setting is not changed.
+- **Labels the sources.** Each playing sound below the object gets a label with its tier:
   - **Full HRTF** (green): front, back and height can be heard;
   - **Lite**: left and right only;
   - **panned** (orange): miniaudio's speaker panning, which is what you hear with HRTF off.
 
-The component's **Toggle Key** and **Show Labels** properties change the key and turn the labels off.
+The tiers come from the Audio Profiler's voice snapshot (`plPlasmaAudio::GetVoiceCount` and the functions after it), which the script turns on while it runs. The settings at the top of the script turn the labels, the M and O keys and the swarm off.
 
 ## Ambisonics
 
@@ -54,7 +54,7 @@ The component's **Toggle Key** and **Show Labels** properties change the key and
 - **O** steps the ambisonic order through 1, 2 and 3 (`PlasmaAudio.AmbisonicOrder`).
 
 Both fade the output out and back in, and both settings are put back when the scene stops. While the swarm plays, the
-component also raises `PlasmaAudio.MaxRealVoices` so every source of it is mixed, and puts that back too.
+script also raises `PlasmaAudio.MaxRealVoices` so every source of it is mixed, and puts that back too.
 
 **What to listen for:**
 - **The bed:** turn around. The chimes stay where they are in the room, and the wind keeps circling. Press M on
@@ -72,6 +72,7 @@ See `Docs/Ambisonics.md` in the package for the settings, the clip import and th
 
 **In the editor:**
 - **Simulate:** the editor camera is the listener. Fly to the middle of the ring to hear the sources from where they were placed.
+- **Play the Game:** the free camera is the listener (with an engine that has that change; with an older one the listener stays where the game starts).
 - **Audio Profiler:** the **3D** column shows each voice's tier, and the status bar shows the HRTF cost.
 - **Headphone mode:** set in **Project Settings > Plasma Audio > Audio Platforms**, or with `PlasmaAudio.HeadphoneMode` in the console (1 = Headphones, 2 = Speakers).
 
@@ -81,9 +82,10 @@ See `Docs/HeadphoneMode.md` in the package for how the mode is chosen.
 
 | Package | Why |
 | --- | --- |
-| `plasma.audio` | The audio system, the HRTF spatializer and the demo component. |
+| `plasma.audio` | The audio system and the HRTF spatializer. |
+| `plasma.angelscript` | Runs the sample's script, `Scripts/SpatialAudioDemo.as`. |
 
-Requires Windows and Plasma Engine 0.13 (ABI 17) and plasma.audio 2.5.0, which the sample lists in
+Requires Windows and Plasma Engine 0.13 (ABI 17), plasma.audio 2.5.0 and plasma.angelscript, which the sample lists in
 `Editor/Packages.ddl`. The ambisonic sound fields are new in 2.5.0, so until that release is published, install the
 branch build into the sample:
 

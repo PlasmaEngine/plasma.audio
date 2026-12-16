@@ -23,11 +23,12 @@ o
 			s{"{ a606166c-a16f-58fd-85e6-fce30d800160 }"}
 			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
 			s{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+			s{"{ afa51113-ec7d-57a8-b67b-30916ce78de1 }"}
 			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
 			s{"{ fd7cf363-b6e9-4202-8e84-49bbaeb6f519 }"}
 		}
 		Uuid %DocumentID{u4{8018719810047046837,6000094161537327528}}
-		u4 %Hash{1829767241}
+		u4 %Hash{2873677611}
 		VarArray %MetaInfo{}
 		VarArray %Outputs{}
 		VarArray %PackageDeps
@@ -44,6 +45,7 @@ o
 			s{"{ a606166c-a16f-58fd-85e6-fce30d800160 }"}
 			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
 			s{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+			s{"{ afa51113-ec7d-57a8-b67b-30916ce78de1 }"}
 			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
 			s{"{ fd7cf363-b6e9-4202-8e84-49bbaeb6f519 }"}
 		}
@@ -61,6 +63,7 @@ o
 			s{"{ a606166c-a16f-58fd-85e6-fce30d800160 }"}
 			s{"{ aa1c5601-bc43-fbf8-4e07-6a3df3af51e7 }"}
 			s{"{ abf38e0f-af01-4f2d-a167-d95defc809b7 }"}
+			s{"{ afa51113-ec7d-57a8-b67b-30916ce78de1 }"}
 			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
 			s{"{ fd7cf363-b6e9-4202-8e84-49bbaeb6f519 }"}
 		}
@@ -1817,20 +1820,22 @@ o
 }
 o
 {
-	Uuid %id{u4{1083055792241748111,5809759199276423698}}
-	s %t{"plAudioHrtfDemoComponent"}
-	u3 %v{1}
+	Uuid %id{u4{6039585649708363157,6013975549957903420}}
+	s %t{"plScriptComponent"}
+	u3 %v{3}
 	p
 	{
 		b %Active{1}
-		b %ListenerFollowsGameCamera{1}
-		b %ShowLabels{0}
-		s %ToggleKey{"keyboard_h"}
+		b %HandleGlobalEvents{0}
+		VarDict %Parameters{}
+		b %PassThroughUnhandledEvents{0}
+		s %ScriptClass{"{ afa51113-ec7d-57a8-b67b-30916ce78de1 }"}
+		Time %UpdateInterval{d{0}}
 	}
 }
 o
 {
-	Uuid %id{u4{12951589870336262310,5831336138653248194}}
+	Uuid %id{u4{8389103921889058215,6256769076595770998}}
 	s %t{"plGameObject"}
 	u3 %v{1}
 	p
@@ -1839,7 +1844,7 @@ o
 		VarArray %Children{}
 		VarArray %Components
 		{
-			Uuid{u4{1083055792241748111,5809759199276423698}}
+			Uuid{u4{6039585649708363157,6013975549957903420}}
 		}
 		s %GlobalKey{""}
 		Vec3 %LocalPosition{f{0,0,0}}
@@ -1847,7 +1852,7 @@ o
 		Vec3 %LocalScaling{f{0x0000803F,0x0000803F,0x0000803F}}
 		f %LocalUniformScaling{0x0000803F}
 		s %Mode{"plObjectMode::Automatic"}
-		s %Name{"Listener (follows the game camera)"}
+		s %Name{"Spatial Audio Demo (H switches headphones)"}
 		VarArray %Tags{}
 	}
 }
@@ -2117,7 +2122,7 @@ o
 			Uuid{u4{14381415272199341245,6574057481135971322}}
 			Uuid{u4{10128406102604136833,5896406932820341579}}
 			Uuid{u4{4003996879880952985,6073893742023663380}}
-			Uuid{u4{12951589870336262310,5831336138653248194}}
+			Uuid{u4{8389103921889058215,6256769076595770998}}
 		}
 		Uuid %Settings{u4{15427813021298941056,5990066509919761464}}
 	}

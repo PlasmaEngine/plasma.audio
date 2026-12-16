@@ -12,6 +12,7 @@ o
 		VarArray %Dependencies
 		{
 			s{"{ 09032ec1-6db1-5114-a98f-5d93de4b90bc }"}
+			s{"{ 204108b4-7319-5ef5-a586-20984e5e25e2 }"}
 			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
 			s{"{ 4b40ad7f-742a-51e2-aa29-70b1f150de6b }"}
 			s{"{ 4ca3612c-884a-5651-a20e-9f3777153772 }"}
@@ -34,12 +35,13 @@ o
 			s{"{ f658e581-fd41-5752-8bdb-08d14bc17a68 }"}
 		}
 		Uuid %DocumentID{u4{16107583547633117072,6293940179142503535}}
-		u4 %Hash{4037966841}
+		u4 %Hash{250861477}
 		VarArray %MetaInfo{}
 		VarArray %Outputs{}
 		VarArray %PackageDeps
 		{
 			s{"{ 09032ec1-6db1-5114-a98f-5d93de4b90bc }"}
+			s{"{ 204108b4-7319-5ef5-a586-20984e5e25e2 }"}
 			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
 			s{"{ 4b40ad7f-742a-51e2-aa29-70b1f150de6b }"}
 			s{"{ 4ca3612c-884a-5651-a20e-9f3777153772 }"}
@@ -64,6 +66,7 @@ o
 		VarArray %References
 		{
 			s{"{ 09032ec1-6db1-5114-a98f-5d93de4b90bc }"}
+			s{"{ 204108b4-7319-5ef5-a586-20984e5e25e2 }"}
 			s{"{ 3283e65f-79e2-ec9d-3f50-f14c56bac25f }"}
 			s{"{ 4b40ad7f-742a-51e2-aa29-70b1f150de6b }"}
 			s{"{ 4ca3612c-884a-5651-a20e-9f3777153772 }"}
@@ -1888,20 +1891,17 @@ o
 }
 o
 {
-	Uuid %id{u4{16527240906270986131,5943335515007067480}}
-	s %t{"plAudioHrtfDemoComponent"}
-	u3 %v{2}
+	Uuid %id{u4{2832187415417309117,6409593827318781024}}
+	s %t{"plScriptComponent"}
+	u3 %v{3}
 	p
 	{
 		b %Active{1}
-		b %ListenerFollowsGameCamera{1}
-		s %OrderKey{"keyboard_o"}
-		b %ShowLabels{1}
-		s %SpatialModeKey{"keyboard_m"}
-		u3 %SwarmCount{128}
-		s %SwarmEvent{"{ b6b23e13-dd39-5a00-9e87-6feb058bf63a }"}
-		f %SwarmRadius{0x00000041}
-		s %ToggleKey{"keyboard_h"}
+		b %HandleGlobalEvents{0}
+		VarDict %Parameters{}
+		b %PassThroughUnhandledEvents{0}
+		s %ScriptClass{"{ 204108b4-7319-5ef5-a586-20984e5e25e2 }"}
+		Time %UpdateInterval{d{0}}
 	}
 }
 o
@@ -1921,7 +1921,7 @@ o
 		}
 		VarArray %Components
 		{
-			Uuid{u4{16527240906270986131,5943335515007067480}}
+			Uuid{u4{2832187415417309117,6409593827318781024}}
 		}
 		s %GlobalKey{""}
 		Vec3 %LocalPosition{f{0,0,0x9A99D93F}}

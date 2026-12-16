@@ -28,6 +28,7 @@ import wave
 from GenerateAudioGraphSamples import (DOCUMENT_ROOT_ID, Writer, ddl_string, document, fhex, guid_pair, header,
                                        pair_to_string, u4, var_array, write)
 from GenerateOcclusionDemo import BOX_MESH_ID, MATERIALS, environment_objects
+from DemoScript import script_component, settings_block, write_demo_script
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 HRTF = os.path.join(ROOT, "Samples", "HrtfDemo")
@@ -374,18 +375,10 @@ def scene_document(events, mixer):
     pad("motion:orbit", ox, oy, "grey")
     stations.append(s.game_object("motion", "Motion (on the right)", (0, 0, 0), children=[turntable, orbit]))
 
-    # the demo component: labels, the mode keys and the swarm round the hub
+    # the sample's script: labels, the mode keys and the swarm round the hub
     s.package_deps.add(events["Swarm"])
-    demo = s.component("demo", "plAudioHrtfDemoComponent", 2, [
-        "b %ListenerFollowsGameCamera{1}",
-        's %OrderKey{"keyboard_o"}',
-        "b %ShowLabels{1}",
-        's %SpatialModeKey{"keyboard_m"}',
-        "u3 %SwarmCount{128}",
-        "s %%SwarmEvent{%s}" % ddl_string(events["Swarm"]),
-        "f %%SwarmRadius{%s}" % fhex(8.0),
-        's %ToggleKey{"keyboard_h"}',
-    ])
+    script = write_demo_script(OUT, "ambidemo", settings_block(True, True, events["Swarm"], 128, 8.0))
+    demo = script_component(s, "demo", script)
     s.roots.append(s.game_object("demo", "Ambisonics Demo", (0, 0, EAR_HEIGHT), [demo], children=stations))
 
     # the ground: a floor, the hub's pad and a pad under every station sound

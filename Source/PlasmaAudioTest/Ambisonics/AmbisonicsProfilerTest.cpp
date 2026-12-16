@@ -2,6 +2,7 @@
 
 #include <Foundation/Configuration/CVar.h>
 #include <Foundation/IO/MemoryStream.h>
+#include <Foundation/Utilities/Stats.h>
 #include <MiniAudio/miniaudio.h>
 #include <PlasmaAudioPlugin/MiniAudioAtlData.h>
 #include <PlasmaAudioPlugin/MiniAudioSingleton.h>
@@ -329,7 +330,7 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, ScriptApi)
 {
   // the functions are offered to scripts and change the Save cvars a settings screen keeps, within range
   const plRTTI* pType = plGetStaticRTTI<plScriptExtensionClass_PlasmaAudio>();
-  const char* szFunctions[] = {"SetSpatialMode", "GetSpatialMode", "SetAmbisonicOrder", "IsAmbisonicActive"};
+  const char* szFunctions[] = {"SetSpatialMode", "GetSpatialMode", "SetAmbisonicOrder", "GetAmbisonicOrder", "IsAmbisonicActive", "GetVoiceCount", "GetVoiceEntity", "GetVoiceTier", "IsVoiceReal"};
   for (const char* szName : szFunctions)
   {
     bool bFound = false;
@@ -362,6 +363,7 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, ScriptApi)
   PL_TEST_INT(pOrder->GetValue(), 1);
   plScriptExtensionClass_PlasmaAudio::SetAmbisonicOrder(2);
   PL_TEST_INT(pOrder->GetValue(), 2);
+  PL_TEST_INT(plScriptExtensionClass_PlasmaAudio::GetAmbisonicOrder(), 2);
 
   // with no output running, nothing is rendered into sound fields
   const plMiniAudioSingleton* pBackend = plMiniAudioSingleton::GetSingleton();
@@ -369,4 +371,43 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, ScriptApi)
 
   *pMode = iOldMode;
   *pOrder = iOldOrder;
+
+  // the voices come from the published profiler snapshot; a test snapshot stands in for the middleware's
+  if (!PL_TEST_BOOL_MSG(!plStats::GetStat("PlasmaAudio/VoiceSnapshot").IsValid(), "a profiler snapshot is published already"))
+    return;
+
+  PL_TEST_INT(plScriptExtensionClass_PlasmaAudio::GetVoiceCount(), 0);
+
+  plAudioProfilingSnapshot snapshot;
+  {
+    plAudioVoiceSnapshotEntry& field = snapshot.m_Voices.ExpandAndGetRef();
+    field.m_sEntity = "Orders - Order 3";
+    field.m_uiState = plAudioVoiceSnapshotEntry::Real;
+    field.m_uiSpatializerTier = 3;
+
+    plAudioVoiceSnapshotEntry& panned = snapshot.m_Voices.ExpandAndGetRef();
+    panned.m_uiState = plAudioVoiceSnapshotEntry::Virtual;
+  }
+
+  plDataBuffer buffer;
+  plAmbiProfilerTestDetail::WriteSnapshot(snapshot, buffer);
+  plStats::SetStat("PlasmaAudio/VoiceSnapshot", plVariant(buffer));
+
+  PL_TEST_INT(plScriptExtensionClass_PlasmaAudio::GetVoiceCount(), 2);
+  PL_TEST_STRING(plScriptExtensionClass_PlasmaAudio::GetVoiceEntity(0), "Orders - Order 3");
+  PL_TEST_INT(plScriptExtensionClass_PlasmaAudio::GetVoiceTier(0), 3);
+  PL_TEST_BOOL(plScriptExtensionClass_PlasmaAudio::IsVoiceReal(0));
+  PL_TEST_STRING(plScriptExtensionClass_PlasmaAudio::GetVoiceEntity(1), "");
+  PL_TEST_INT(plScriptExtensionClass_PlasmaAudio::GetVoiceTier(1), -1);
+  PL_TEST_BOOL(!plScriptExtensionClass_PlasmaAudio::IsVoiceReal(1));
+
+  // out of range: nothing, not a crash
+  PL_TEST_STRING(plScriptExtensionClass_PlasmaAudio::GetVoiceEntity(2), "");
+  PL_TEST_INT(plScriptExtensionClass_PlasmaAudio::GetVoiceTier(-1), -1);
+  PL_TEST_BOOL(!plScriptExtensionClass_PlasmaAudio::IsVoiceReal(5));
+
+  // once the snapshot is gone, the next count reads none
+  plStats::RemoveStat("PlasmaAudio/VoiceSnapshot");
+  PL_TEST_INT(plScriptExtensionClass_PlasmaAudio::GetVoiceCount(), 0);
+  PL_TEST_STRING(plScriptExtensionClass_PlasmaAudio::GetVoiceEntity(0), "");
 }

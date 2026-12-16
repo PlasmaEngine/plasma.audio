@@ -157,9 +157,16 @@ The script class `PlasmaAudio` has:
 | `SetSpatialMode(int)` | -1 = the profile's, 0 = Panning, 1 = Ambisonics, 2 = Auto. Saved like `PlasmaAudio.SpatialMode`. |
 | `GetSpatialMode()` | The setting (-1 to 2). |
 | `SetAmbisonicOrder(int)` | 1 to 3. |
+| `GetAmbisonicOrder()` | The order asked for, 1 to 3; the fields use it while `IsAmbisonicActive()`. |
 | `IsAmbisonicActive()` | Whether sound fields render the output now (speakers in Ambisonics, or headphones with the Ambi tier). |
+| `GetVoiceCount()` | Reads the voices of the latest Audio Profiler snapshot and returns how many there are; 0 while `PlasmaAudio.ProfilerSnapshotHz` is 0. The three functions below describe the voices this call read. |
+| `GetVoiceEntity(int)` | The name of the object that plays the voice (empty without one). |
+| `GetVoiceTier(int)` | 0 = Full HRTF, 1 = Lite, 2 = Pan, 3 = Ambi (a sound field), -1 = miniaudio's panning. |
+| `IsVoiceReal(int)` | Whether the voice is mixed, rather than virtual or stopping. |
 
 C++: `plMiniAudioSingleton::SetSpatialMode`, `SetAmbisonicOrder`, `IsAmbisonicActive`.
+
+The samples' `Scripts/SpatialAudioDemo.as` uses these for its panel, its labels and its M and O keys.
 
 ## What it costs
 

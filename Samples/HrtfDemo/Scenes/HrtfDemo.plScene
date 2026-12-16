@@ -11,7 +11,7 @@ o
 		s %AssetType{"Scene"}
 		VarArray %Dependencies{}
 		Uuid %DocumentID{u4{10061364212754627734,5530353215484000505}}
-		u4 %Hash{7047261319346544990}
+		u4 %Hash{7047261319346544991}
 		VarArray %MetaInfo{}
 		VarArray %Outputs{}
 		VarArray %PackageDeps
@@ -22,6 +22,7 @@ o
 			s{"{ 6449d7e0-a8ff-4b43-9f84-df1c870a4748 }"}
 			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
 			s{"{ 836d009f-32e8-41bd-bad5-811858b0aedb }"}
+			s{"{ 84e00db3-28a8-5150-b788-8e1d5ccc6f88 }"}
 			s{"{ 8e4a604d-32ba-4fab-a6d6-84f5c2c83bb5 }"}
 			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
 			s{"{ b3356e6e-9a03-21d2-244e-5424ca9a40ac }"}
@@ -39,6 +40,7 @@ o
 			s{"{ 6449d7e0-a8ff-4b43-9f84-df1c870a4748 }"}
 			s{"{ 6bd5e7e6-b7be-9801-e032-14226cba1e96 }"}
 			s{"{ 836d009f-32e8-41bd-bad5-811858b0aedb }"}
+			s{"{ 84e00db3-28a8-5150-b788-8e1d5ccc6f88 }"}
 			s{"{ 8e4a604d-32ba-4fab-a6d6-84f5c2c83bb5 }"}
 			s{"{ b08b7d54-c1f7-4c30-8b11-881df4c34a7f }"}
 			s{"{ b3356e6e-9a03-21d2-244e-5424ca9a40ac }"}
@@ -1871,19 +1873,16 @@ o
 o
 {
 	Uuid %id{u4{3772338404476734895,5048970901172670753}}
-	s %t{"plAudioHrtfDemoComponent"}
-	u3 %v{2}
+	s %t{"plScriptComponent"}
+	u3 %v{3}
 	p
 	{
 		b %Active{1}
-		b %ListenerFollowsGameCamera{1}
-		s %OrderKey{"keyboard_o"}
-		b %ShowLabels{1}
-		s %SpatialModeKey{"keyboard_m"}
-		u3 %SwarmCount{128}
-		s %SwarmEvent{"{ c9a2ca67-36be-6897-3eb6-b9823f3960af }"}
-		f %SwarmRadius{0x00004041}
-		s %ToggleKey{"keyboard_h"}
+		b %HandleGlobalEvents{0}
+		VarDict %Parameters{}
+		b %PassThroughUnhandledEvents{0}
+		s %ScriptClass{"{ 84e00db3-28a8-5150-b788-8e1d5ccc6f88 }"}
+		Time %UpdateInterval{d{0}}
 	}
 }
 o
@@ -2996,23 +2995,6 @@ o
 		s %PluginName{"Static"}
 		VarArray %Properties{}
 		s %TypeName{"plPlayerStartPointComponent"}
-		u3 %TypeVersion{2}
-	}
-}
-o
-{
-	Uuid %id{u4{1209842605489903246,5731246614418682983}}
-	s %t{"plReflectedTypeDescriptor"}
-	u3 %v{1}
-	p
-	{
-		VarArray %Attributes{}
-		s %Flags{"plTypeFlags::Class|plTypeFlags::Minimal"}
-		VarArray %Functions{}
-		s %ParentTypeName{"plComponent"}
-		s %PluginName{"plPlasmaAudioPlugin"}
-		VarArray %Properties{}
-		s %TypeName{"plAudioHrtfDemoComponent"}
 		u3 %TypeVersion{2}
 	}
 }
