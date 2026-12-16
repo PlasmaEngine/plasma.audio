@@ -7,6 +7,7 @@ MiniAudioSound;Sound (legacy)
 
 Audio_Clip;Audio Clip
 Audio_Clip_And_Event;Audio Clip + Audio Event
+Audio_Clip_Dialogue;Audio Clip (Dialogue)
 Audio_HrtfSet;Audio HRTF Set
 
 # Spatial mode of events
@@ -30,7 +31,6 @@ plAudioHrtfSetDensity::Fine;Fine (2562 directions)
 
 plMiniAudioSoundComponent;Sound (legacy)
 plMiniAudioListenerComponent;Listener (legacy)
-plAudioHrtfDemoComponent;Spatial Audio Demo
 
 # UI
 
@@ -93,11 +93,9 @@ HrtfLowTier;Headphone Low Tier;How headphones render the voices beyond Full HRTF
 SoundFieldPoolSize;Sound Fields;How many buses can hold a sound field at once
 Ambisonic;Ambisonic Clip;The source is a sound field of 4, 9 or 16 channels (order 1 to 3). It plays as a bed that stays fixed in the world while the listener turns
 AmbisonicFormat;Source Format;The channel order and scaling of the source file; converted to ambiX at import
-SpatialModeKey;Spatial Mode Key;Switches speakers between the sound fields and miniaudio's panning, and headphones between the Ambi and Lite tiers
-OrderKey;Order Key;Steps the ambisonic order through 1, 2 and 3
-SwarmEvent;Swarm Event;An event played by Swarm Count looping sources around the component while the scene simulates; empty for no swarm
-SwarmCount;Swarm Count;How many sources the swarm has
-SwarmRadius;Swarm Radius;The radius of the sphere the swarm's sources sit on
+Speech;Speech;Dialogue: faces on the entity that plays this clip follow it, live-analysed when it has no lip-sync track
+GenerateLipSync;Generate Lip Sync;Bakes a lip-sync track per language into the clip, from its timing file or by analysing the audio
+TimingFile;Timing File;Lip-sync timing for this language (Rhubarb TSV or JSON, Praat TextGrid); empty analyses the audio
 
 # Audio Graph
 

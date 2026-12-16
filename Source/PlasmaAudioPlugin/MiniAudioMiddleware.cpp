@@ -10,6 +10,7 @@
 #include <Foundation/Utilities/Stats.h>
 #include <PlasmaAudioPlugin/Banks/AudioPackedContent.h>
 #include <PlasmaAudioPlugin/Clips/AudioClipResourceLoader.h>
+#include <PlasmaAudioPlugin/Events/AudioSpeechTap.h>
 #include <PlasmaAudioPlugin/MiniAudioAtlData.h>
 #include <PlasmaAudioPlugin/MiniAudioMiddleware.h>
 #include <PlasmaAudioPlugin/MiniAudioSingleton.h>
@@ -22,6 +23,7 @@
 PL_IMPLEMENT_SINGLETON(plPlasmaAudioMiddleware);
 
 plCVarBool cvar_PlasmaAudioHrtfOrbitTest("PlasmaAudio.HrtfOrbitTest", false, plCVarFlags::Default, "Plays pink noise circling the listener, for listening to headphone mode against speakers");
+plCVarInt cvar_PlasmaAudioLipSyncMaxLiveVoices("PlasmaAudio.LipSync.MaxLiveVoices", 4, plCVarFlags::Default, "Dialogue lines without a lip-sync track that faces analyse live at once; further faces stay still");
 plCVarInt cvar_PlasmaAudioProfilerSnapshotHz("PlasmaAudio.ProfilerSnapshotHz", 0, plCVarFlags::Default, "Rate at which the audio thread captures a voice snapshot for the editor's Audio Profiler; 0 disables it");
 
 plPlasmaAudioEntityData::plPlasmaAudioEntityData(plAudioSystemDataID uiEntityId, bool bIsGlobal)
@@ -77,10 +79,14 @@ plPlasmaAudioMiddleware::plPlasmaAudioMiddleware()
 
   // the same for per-band occlusion: the audio translation layer sends the whole path here instead of two scalars
   plSingletonRegistry::Register<plAudioAcousticPathReceiver>(this);
+
+  // and for lip-sync: faces ask which line an entity speaks
+  plSingletonRegistry::Register<plAudioSpeechProvider>(this);
 }
 
 plPlasmaAudioMiddleware::~plPlasmaAudioMiddleware()
 {
+  plSingletonRegistry::Unregister<plAudioSpeechProvider>();
   plSingletonRegistry::Unregister<plAudioAcousticPathReceiver>();
   plSingletonRegistry::Unregister<plAudioPcmStreamProvider>();
 }
@@ -232,6 +238,17 @@ void plPlasmaAudioMiddleware::PublishOutputStats()
     m_PublishedOutputState = state;
     plStats::SetStat("PlasmaAudio/Output/State", plString(plAudioOutputState::GetName(state)).GetData());
   }
+
+  // the published cursor is where the device read up to: about two periods ahead of what is heard
+  float fLatency = 0.0f;
+  if (ma_engine* pEngine = m_pBackend->GetEngine())
+  {
+    if (const ma_device* pDevice = ma_engine_get_device(pEngine); pDevice != nullptr && pDevice->playback.internalSampleRate > 0)
+    {
+      fLatency = 2.0f * pDevice->playback.internalPeriodSizeInFrames / pDevice->playback.internalSampleRate;
+    }
+  }
+  m_fOutputLatencySeconds.store(fLatency, std::memory_order_relaxed);
 }
 
 void plPlasmaAudioMiddleware::UpdateProfilingSnapshot()
@@ -552,6 +569,13 @@ plResult plPlasmaAudioMiddleware::Shutdown()
   if (m_pBackend != nullptr)
   {
     m_pBackend->Shutdown();
+  }
+
+  // the device thread is gone: nothing writes into the taps any more
+  {
+    PL_LOCK(m_SpeechMutex);
+    PruneSpeechEntities(true);
+    m_SpeechTaps.Clear();
   }
 
   for (bool& bTaken : m_bListenerSlotTaken)
@@ -2044,6 +2068,153 @@ void plPlasmaAudioMiddleware::FlushPcmStream(plUInt32 uiStreamId)
   if (PcmStream* pStream = FindPcmStream(uiStreamId); pStream != nullptr && pStream->m_pNode != nullptr)
   {
     pStream->m_pNode->m_uiFlushRequested.fetch_add(1, std::memory_order_release);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Speech
+// ---------------------------------------------------------------------------------------------
+
+bool plPlasmaAudioMiddleware::GetSpeech(plAudioSystemDataID uiEntityId, plAudioSpeechState& out_state)
+{
+  PL_LOCK(m_SpeechMutex);
+
+  PruneSpeechEntities(false);
+
+  SpeechEntity& entity = GetSpeechEntity(uiEntityId);
+  entity.m_LastUse = plTime::Now();
+
+  plPlasmaAudioEventInstance::SpeechVoice voice;
+  if (!m_EventManager.GetSpeech(uiEntityId, entity.m_pTap, voice, entity.m_Track, entity.m_uiTrackKey))
+    return false;
+
+  out_state.m_pTrack = (entity.m_uiTrackKey == voice.m_uiVoiceKey && !entity.m_Track.IsEmpty()) ? &entity.m_Track : nullptr;
+  out_state.m_fClipTime = voice.m_fClipTime;
+  out_state.m_PublishTime = plTime::Now();
+  out_state.m_fPitch = GetMasterPaused() ? 0.0f : voice.m_fPitch;
+  out_state.m_fGain = voice.m_fGain;
+  out_state.m_uiVoiceKey = voice.m_uiVoiceKey;
+
+  // measured by the audio thread (see PublishOutputStats), which also recreates the device
+  out_state.m_OutputLatency = plTime::MakeFromSeconds(m_fOutputLatencySeconds.load(std::memory_order_relaxed));
+
+  return true;
+}
+
+bool plPlasmaAudioMiddleware::SetSpeechTap(plAudioSystemDataID uiEntityId, bool bEnable)
+{
+  PL_LOCK(m_SpeechMutex);
+
+  SpeechEntity& entity = GetSpeechEntity(uiEntityId);
+  entity.m_LastUse = plTime::Now();
+
+  if (!bEnable)
+  {
+    ReleaseSpeechTap(entity);
+    return true;
+  }
+
+  if (entity.m_pTap != nullptr)
+    return true;
+
+  if (GetSpeechTapCount() >= static_cast<plUInt32>(plMath::Max(0, cvar_PlasmaAudioLipSyncMaxLiveVoices.GetValue())))
+    return false;
+
+  const plTime now = plTime::Now();
+  SpeechTapSlot* pSlot = nullptr;
+  for (SpeechTapSlot& slot : m_SpeechTaps)
+  {
+    if (!slot.m_bBound && now - slot.m_Released >= SpeechTapReuseDelay)
+    {
+      pSlot = &slot;
+      break;
+    }
+  }
+
+  if (pSlot == nullptr)
+  {
+    pSlot = &m_SpeechTaps.ExpandAndGetRef();
+    pSlot->m_pTap = PL_DEFAULT_NEW(plAudioSpeechTap);
+  }
+
+  // nothing writes into a tap that waited out the reuse delay
+  pSlot->m_pTap->Reset();
+  pSlot->m_bBound = true;
+  entity.m_pTap = pSlot->m_pTap.Borrow();
+  return true;
+}
+
+plUInt32 plPlasmaAudioMiddleware::ReadSpeechTap(plAudioSystemDataID uiEntityId, plArrayPtr<float> out_samples)
+{
+  PL_LOCK(m_SpeechMutex);
+
+  for (const auto& pEntity : m_SpeechEntities)
+  {
+    if (pEntity->m_uiEntityId == uiEntityId)
+      return pEntity->m_pTap != nullptr ? pEntity->m_pTap->Read(out_samples) : 0;
+  }
+
+  return 0;
+}
+
+plUInt32 plPlasmaAudioMiddleware::GetSpeechTapCount() const
+{
+  PL_LOCK(m_SpeechMutex);
+
+  plUInt32 uiCount = 0;
+  for (const SpeechTapSlot& slot : m_SpeechTaps)
+  {
+    uiCount += slot.m_bBound ? 1 : 0;
+  }
+  return uiCount;
+}
+
+plPlasmaAudioMiddleware::SpeechEntity& plPlasmaAudioMiddleware::GetSpeechEntity(plAudioSystemDataID uiEntityId)
+{
+  for (const auto& pEntity : m_SpeechEntities)
+  {
+    if (pEntity->m_uiEntityId == uiEntityId)
+      return *pEntity;
+  }
+
+  plUniquePtr<SpeechEntity>& pEntity = m_SpeechEntities.ExpandAndGetRef();
+  pEntity = PL_DEFAULT_NEW(SpeechEntity);
+  pEntity->m_uiEntityId = uiEntityId;
+  return *pEntity;
+}
+
+void plPlasmaAudioMiddleware::ReleaseSpeechTap(SpeechEntity& ref_entity)
+{
+  if (ref_entity.m_pTap == nullptr)
+    return;
+
+  m_EventManager.RemoveSpeechTap(ref_entity.m_pTap);
+
+  for (SpeechTapSlot& slot : m_SpeechTaps)
+  {
+    if (slot.m_pTap.Borrow() == ref_entity.m_pTap)
+    {
+      slot.m_bBound = false;
+      slot.m_Released = plTime::Now();
+    }
+  }
+
+  ref_entity.m_pTap = nullptr;
+}
+
+void plPlasmaAudioMiddleware::PruneSpeechEntities(bool bAll)
+{
+  // a face asks every frame; an entity nobody asked about for this long has no face, or no longer exists
+  const plTime now = plTime::Now();
+  constexpr plTime MaxIdle = plTime::MakeFromSeconds(5);
+
+  for (plUInt32 i = m_SpeechEntities.GetCount(); i-- > 0;)
+  {
+    if (bAll || now - m_SpeechEntities[i]->m_LastUse > MaxIdle)
+    {
+      ReleaseSpeechTap(*m_SpeechEntities[i]);
+      m_SpeechEntities.RemoveAtAndSwap(i);
+    }
   }
 }
 

@@ -67,7 +67,7 @@ See `Docs/Occlusion.md` in the package for how occlusion is computed and how to 
 | `plasma.jolt` | The physics scene that the occlusion rays are cast into. |
 | `plasma.angelscript` | Runs the sample's script, `Scripts/SpatialAudioDemo.as`. |
 
-Requires Windows and the Plasma Engine build with computed occlusion (0.14 development, ABI 17). The packages are listed in
+Requires Windows and the Plasma Engine build with computed occlusion (0.14 development, ABI 19). The packages are listed in
 `Editor/Packages.ddl`. Computed occlusion is new in this branch of plasma.audio, so until a release with it is
 published, install the branch builds into the sample:
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <AudioSystem/Core/AudioSystemData.h>
+#include <AudioSystem/LipSync/LipSyncTrack.h>
 #include <PlasmaAudioPlugin/Events/AudioEventResource.h>
 #include <PlasmaAudioPlugin/Events/AudioSpatializer.h>
 #include <PlasmaAudioPlugin/Profiling/AudioDebugSnapshot.h>
@@ -20,6 +22,7 @@
 #include <PlasmaAudioPlugin/Profiling/AudioEventLog.h>
 #include <PlasmaAudioPlugin/Resources/MiniAudioSoundResource.h>
 
+class plAudioSpeechTap;
 class plAudioStreamService;
 class plAudioVoiceManager;
 struct plMaAmbiBedNode;
@@ -82,6 +85,12 @@ struct plMaVoiceDataSource
   plAtomicInteger64 m_iPublishedCursor; ///< inner source cursor (source frames) after the last read
   plAtomicInteger64 m_iStarvedFrames;   ///< source frames of silence the inner source returned without advancing (stream underruns)
   ///@}
+
+  ma_uint32 m_uiSampleRate = 0; ///< the inner source's rate
+
+  /// \brief The plAudioSpeechTap the frames read from the inner source are copied into (lip-sync of a line without a
+  /// track); 0 for none. Set under the event manager's mutex, read by the device thread.
+  plAtomicInteger64 m_iSpeechTap;
 };
 
 /// \brief Clip loads an event instance asks for while the event manager's mutex is held.
@@ -383,6 +392,33 @@ public:
   /// \brief Appends a plAudioVoiceSnapshotEntry per active voice. Called under the resource manager mutex.
   void AppendSnapshotVoices(plDynamicArray<plAudioVoiceSnapshotEntry>& inout_voices) const;
 
+  /// \name Speech
+  /// What plAudioSpeechProvider reports: the dialogue voice of the instance and where it is.
+  ///@{
+
+  struct SpeechVoice
+  {
+    const plAudioClipResource* m_pClip = nullptr; ///< the clip, while the voice is real (it holds the clip acquired); null when virtual
+    double m_fClipTime = 0.0;                     ///< seconds into the clip
+    float m_fPitch = 1.0f;                        ///< clip seconds per second
+    float m_fGain = 1.0f;                         ///< the instance's volume modulation and fades, 0..1 (the distance does not count)
+    plUInt64 m_uiVoiceKey = 0;                    ///< tells the lines of the entity apart
+    plUInt32 m_uiVoice = 0;
+  };
+
+  /// \brief The newest voice of a speech clip (plAudioClipResource::IsSpeech) that has started by engine frame uiNow and
+  /// still has data. False when none.
+  bool FindSpeechVoice(ma_uint64 uiNow, SpeechVoice& out_voice) const;
+
+  /// \brief Copies what voice uiVoice reads into pTap (null: nowhere) and what no other voice of the instance reads.
+  /// Only a real voice can feed a tap. Pass plInvalidIndex to unbind every voice.
+  void SetSpeechTap(plUInt32 uiVoice, plAudioSpeechTap* pTap);
+
+  /// \brief Unbinds pTap from every voice of the instance.
+  void RemoveSpeechTap(const plAudioSpeechTap* pTap);
+
+  ///@}
+
 private:
   /// \brief The profiler entry of an active voice.
   void FillVoiceSnapshot(plUInt32 uiVoice, plAudioVoiceSnapshotEntry& out_entry) const;
@@ -443,6 +479,7 @@ private:
     float m_fBasePitch = 1.0f;
     float m_fStartPitch = 1.0f;            ///< effective pitch when the voice was scheduled
     plUInt8 m_uiInstrument = 0;
+    bool m_bSpeech = false;              ///< the voice plays a dialogue clip (plAudioClipResource::IsSpeech); kept while virtual
     bool m_bActive = false;
     bool m_bVirtual = false;             ///< active without a decoding chain (see plAudioVoiceManager)
     bool m_bDecoderValid = false;
@@ -845,6 +882,16 @@ public:
 
   /// \brief What the music started for the event data plays now; false when no music plays for it.
   bool GetMusicPosition(const plPlasmaAudioEventData* pEventData, plAudioMusicPlayer::Position& out_position) const;
+
+  /// \brief The speech on the entity (plAudioSpeechProvider): the speech voice of its newest instance that has one.
+  ///
+  /// Under the mutex, while a real voice holds its clip, the clip's lip-sync track is copied into inout_track when
+  /// inout_uiTrackKey is not the voice's key yet, and inout_uiTrackKey becomes that key. pTap is bound to the voice (or,
+  /// for null, unbound), and unbound from every other voice of the entity. False when the entity says nothing.
+  bool GetSpeech(plAudioSystemDataID uiEntityId, plAudioSpeechTap* pTap, plPlasmaAudioEventInstance::SpeechVoice& out_voice, plLipSyncTrack& inout_track, plUInt64& inout_uiTrackKey);
+
+  /// \brief Unbinds the tap from every voice.
+  void RemoveSpeechTap(const plAudioSpeechTap* pTap);
 
   /// \brief Moves the markers the instances of the event data passed and nobody took yet into out_markers.
   void TakeMarkers(plPlasmaAudioEventData* pEventData, plDynamicArray<plString>& out_markers);

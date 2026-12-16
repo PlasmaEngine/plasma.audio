@@ -85,8 +85,8 @@ See `Docs/HeadphoneMode.md` in the package for how the mode is chosen.
 | `plasma.audio` | The audio system and the HRTF spatializer. |
 | `plasma.angelscript` | Runs the sample's script, `Scripts/SpatialAudioDemo.as`. |
 
-Requires Windows and Plasma Engine 0.13 (ABI 17), plasma.audio 2.5.0 and plasma.angelscript, which the sample lists in
-`Editor/Packages.ddl`. The ambisonic sound fields are new in 2.5.0, so until that release is published, install the
+Requires Windows and Plasma Engine 0.13 (ABI 19), plasma.audio 2.6.0 and plasma.angelscript, which the sample lists in
+`Editor/Packages.ddl`. The ambisonic sound fields are new in 2.6.0, so until that release is published, install the
 branch build into the sample:
 
 1. Build `PlasmaAudioPlugin`, `EditorPluginPlasmaAudio` and `EnginePluginPlasmaAudio` from this repository.

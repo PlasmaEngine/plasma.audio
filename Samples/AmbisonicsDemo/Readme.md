@@ -1,6 +1,6 @@
 # Ambisonics Demo
 
-A walk-round of PlasmaAudio's ambisonic sound fields (plasma.audio 2.5.0): ambisonic recordings at each order, the three
+A walk-round of PlasmaAudio's ambisonic sound fields (plasma.audio 2.6.0): ambisonic recordings at each order, the three
 file formats the clip import reads, a source's spread, a sound field on a turning object, and 128 sources rendered as one
 field. Put on headphones (or sit in a 5.1 or 7.1 speaker setup), open this folder as a project in the editor, open
 `Scenes/AmbisonicsDemo.plScene` and use **Play the Game** (or run it in the Player). Move with **WASD**; hold **Shift**
@@ -55,9 +55,9 @@ See `Docs/Ambisonics.md` in the package for the settings, the clip import and th
 | `plasma.audio` | The audio system and the sound fields. |
 | `plasma.angelscript` | Runs the sample's script, `Scripts/SpatialAudioDemo.as`. |
 
-Requires Windows and Plasma Engine 0.13 (ABI 17), plasma.audio 2.5.0 and plasma.angelscript, which the sample lists in
+Requires Windows and Plasma Engine 0.13 (ABI 19), plasma.audio 2.6.0 and plasma.angelscript, which the sample lists in
 `Editor/Packages.ddl`. In **Play the Game** the free camera is the listener only with an engine that has that change;
-with an older one the listener stays where the game starts. The ambisonic sound fields are new in 2.5.0, so until that release is published, install the
+with an older one the listener stays where the game starts. The ambisonic sound fields are new in 2.6.0, so until that release is published, install the
 branch build into the sample:
 
 1. Build `PlasmaAudioPlugin`, `EditorPluginPlasmaAudio` and `EnginePluginPlasmaAudio` from this repository.

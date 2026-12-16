@@ -1,6 +1,7 @@
 #pragma once
 
 #include <AudioSystem/Core/AudioMiddleware.h>
+#include <AudioSystem/LipSync/AudioSpeechProvider.h>
 #include <Foundation/Configuration/CVar.h>
 #include <Foundation/Configuration/Singleton.h>
 #include <PlasmaAudioPlugin/Banks/AudioBankResource.h>
@@ -19,7 +20,7 @@
 
 class plMiniAudioSingleton;
 
-class PL_PLASMAAUDIOPLUGIN_DLL plPlasmaAudioMiddleware final : public plAudioMiddleware, public plAudioPcmStreamProvider, public plAudioAcousticPathReceiver
+class PL_PLASMAAUDIOPLUGIN_DLL plPlasmaAudioMiddleware final : public plAudioMiddleware, public plAudioPcmStreamProvider, public plAudioAcousticPathReceiver, public plAudioSpeechProvider
 {
   PL_DECLARE_SINGLETON_OF_INTERFACE(plPlasmaAudioMiddleware, plAudioMiddleware);
 
@@ -172,6 +173,48 @@ public:
   void SetPcmStreamPaused(plUInt32 uiStreamId, bool bPaused) override;
   void FlushPcmStream(plUInt32 uiStreamId) override;
 
+  // speech SPI: dialogue clips (plAudioClipResource::IsSpeech) are reported per entity, with their lip-sync track, and
+  // tapped for live analysis when they have none. At most PlasmaAudio.LipSync.MaxLiveVoices taps at once.
+  bool GetSpeech(plAudioSystemDataID uiEntityId, plAudioSpeechState& out_state) override;
+  bool SetSpeechTap(plAudioSystemDataID uiEntityId, bool bEnable) override;
+  plUInt32 ReadSpeechTap(plAudioSystemDataID uiEntityId, plArrayPtr<float> out_samples) override;
+
+  /// \brief Taps bound to an entity right now.
+  PL_NODISCARD plUInt32 GetSpeechTapCount() const;
+
+private:
+  struct SpeechEntity
+  {
+    plAudioSystemDataID m_uiEntityId = 0;
+    plUInt64 m_uiTrackKey = 0;     ///< the voice key m_Track was copied for
+    plLipSyncTrack m_Track;        ///< the track of the entity's line, copied once per line
+    plAudioSpeechTap* m_pTap = nullptr;
+    plTime m_LastUse;
+  };
+
+  /// \brief The entity's speech state, created on first use. Under m_SpeechMutex.
+  SpeechEntity& GetSpeechEntity(plAudioSystemDataID uiEntityId);
+
+  /// \brief Unbinds and frees the entity's tap. Under m_SpeechMutex.
+  void ReleaseSpeechTap(SpeechEntity& ref_entity);
+
+  /// \brief Drops the state of entities nobody asked about for a while, and frees all taps after a shutdown.
+  void PruneSpeechEntities(bool bAll);
+
+  struct SpeechTapSlot
+  {
+    plUniquePtr<plAudioSpeechTap> m_pTap;
+    bool m_bBound = false;
+    plTime m_Released; ///< when it was last released
+  };
+
+  /// \brief How long a released tap waits before it is bound again (see plAudioSpeechTap).
+  static constexpr plTime SpeechTapReuseDelay = plTime::MakeFromMilliseconds(200);
+
+  mutable plMutex m_SpeechMutex;
+  plDynamicArray<plUniquePtr<SpeechEntity>> m_SpeechEntities; ///< by pointer: a returned track stays where it is
+  plDynamicArray<SpeechTapSlot> m_SpeechTaps;                 ///< never freed while the engine runs (see plAudioSpeechTap)
+
 private:
   struct PcmStream
   {
@@ -207,6 +250,10 @@ private:
 
   /// duration of the last Update(), written by the audio thread
   std::atomic<float> m_fLastUpdateMs = 0.0f;
+
+  /// how far the device reads ahead of what is heard, in seconds; written by the audio thread, which also recreates the
+  /// device, so GetSpeech never touches the device itself
+  std::atomic<float> m_fOutputLatencySeconds = 0.0f;
 
   /// which listener slots 1..MaxListeners-1 are taken by a listener; slot 0 is shared by default listeners
   bool m_bListenerSlotTaken[4] = {};

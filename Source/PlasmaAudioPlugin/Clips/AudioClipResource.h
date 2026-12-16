@@ -62,6 +62,12 @@ public:
   plUInt8 GetChannels() const { return m_Header.m_uiChannels; }
   plTime GetDuration() const;
 
+  /// \brief Whether the clip is dialogue that faces follow (see plAudioSpeechProvider).
+  bool IsSpeech() const { return m_Header.m_bSpeech; }
+
+  /// \brief The lip-sync track of the loaded language; empty when it has none.
+  const plLipSyncTrack& GetLipSyncTrack() const { return m_Header.GetLipSyncTrack(); }
+
   /// \brief Returns false when the clip has no loop; otherwise the loop frame range [out_uiStart, out_uiEnd).
   bool GetLoopPoints(plUInt64& out_uiStart, plUInt64& out_uiEnd) const;
 

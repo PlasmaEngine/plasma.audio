@@ -399,7 +399,7 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, FuMaImport)
     if (!PL_TEST_RESULT(header.Read(reader)))
       continue;
 
-    PL_TEST_INT(header.m_uiVersion, 4);
+    PL_TEST_INT(header.m_uiVersion, 5);
     PL_TEST_BOOL(header.m_bAmbisonic);
     PL_TEST_INT(header.m_uiChannels, uiChannels);
     PL_TEST_INT(header.m_uiAmbisonicSourceFormat, plAudioAmbisonicFormat::FuMa);
