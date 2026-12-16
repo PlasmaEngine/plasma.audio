@@ -1462,6 +1462,11 @@ void plMiniAudioSingleton::UpdateSound(plTime delta)
         m_bDeviceLost = true;
       }
     }
+    else if (!m_bHeadless && ma_device_get_state(ma_engine_get_device(&m_pData->m_Engine)) == ma_device_state_stopped)
+    {
+      // the backend stopped the device without a stopped notification, as AAudio does when a route change cannot reopen the stream
+      m_bDeviceLost = true;
+    }
     m_bEnginePaused = false;
 
     ApplyOutputGain();

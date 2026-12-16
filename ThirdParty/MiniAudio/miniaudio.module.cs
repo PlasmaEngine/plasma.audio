@@ -1,6 +1,9 @@
 using PlasmaBuild.Core.Configuration;
 using PlasmaBuild.Core.Rules;
 
+// PlasmaAudio changes to upstream: miniaudio.h includes <aaudio/AAudio.h> instead of <AAudio/AAudio.h> (the NDK's include
+// folder is lowercase), so the Android build, which links AAudio directly through MA_NO_RUNTIME_LINKING, also compiles on
+// case-sensitive Linux and macOS hosts.
 public class MiniAudioModule : ModuleRules
 {
     public MiniAudioModule(BuildContext context) : base(context)
@@ -28,7 +31,15 @@ public class MiniAudioModule : ModuleRules
             PublicSystemLibraries.Add("user32");
         });
 
-        // The engine's Android module configuration is not available outside the engine tree,
-        // and this package only ships win64 binaries.
+        // Android plays through AAudio, with OpenSL ES as the fallback. Both are linked directly (API level 29 has them)
+        // rather than opened at run time, which fails for libOpenSLES.so on some devices.
+        ConfigureForPlatform(TargetPlatform.Android, () =>
+        {
+            PrivateDefinitions.Add("MA_NO_RUNTIME_LINKING");
+            PublicSystemLibraries.Add("aaudio");
+            PublicSystemLibraries.Add("OpenSLES");
+        });
+
+        PlasmaPackageSdk.ConfigureThirdPartyModule(this, context);
     }
 }

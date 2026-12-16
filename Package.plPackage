@@ -39,6 +39,7 @@ PackageInfo
 	Component { string %Name{"runtime-win64"} string %Platform{"win64"} }
 	Component { string %Name{"runtime-linux64"} string %Platform{"linux64"} string %AbiTag{"linux64-clang18-0.13.0-abi19-dev"} }
 	Component { string %Name{"runtime-macos64"} string %Platform{"macos64"} string %AbiTag{"macosarm64-clang17-0.13.0-abi19-dev"} }
+	Component { string %Name{"runtime-android-arm64"} string %Platform{"android-arm64"} }
 	Component { string %Name{"editor-win64"} string %Platform{"win64"} }
 	Component { string %Name{"tool"} string %Platform{"any"} string %Path{"EditorIcons"} }
 	Component { string %Name{"icon"} string %Platform{"any"} }
