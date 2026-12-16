@@ -19,6 +19,11 @@ public class PlasmaAudioTestTarget : TargetRules
         UseIncrementalLinking = true;
         GenerateDebugInfo = true;
 
+        // The tests run on the desktop, next to the editor build of the package.
+        SupportedPlatforms.Remove(TargetPlatform.Android);
+        Enabled = context.Platform != TargetPlatform.Android;
+        DisabledReason = "The PlasmaAudio tests run on the desktop; build the runtime targets for Android.";
+
         // miniaudio is compiled into (and exported from) plPlasmaAudioPlugin, so the test binds to that copy
         // instead of building its own: the offline ma_engine it creates is driven by the plugin's code.
         TargetDependencies.Add("PlasmaAudioPlugin");

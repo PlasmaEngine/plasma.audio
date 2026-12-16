@@ -37619,7 +37619,7 @@ AAudio Backend
 #ifdef MA_HAS_AAUDIO
 
 #ifdef MA_NO_RUNTIME_LINKING
-    #include <AAudio/AAudio.h>
+    #include <aaudio/AAudio.h>
 #endif
 
 typedef int32_t                                         ma_aaudio_result_t;
