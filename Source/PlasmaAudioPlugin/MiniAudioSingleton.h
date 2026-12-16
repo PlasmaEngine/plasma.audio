@@ -269,6 +269,18 @@ private:
   /// Copies the platform profile's plPlasmaAudioPlatformConfig into the output and suspend cvars.
   void ApplyPlatformConfig();
 
+  /// Copies the cvars a rebuild applies into m_RequestedSettings (on the thread that set them).
+  void CaptureRequestedSettings();
+
+  /// At the start of a rebuild: m_Settings = m_RequestedSettings.
+  void TakeRequestedSettings();
+
+  /// The modes and order m_Settings resolves to (as GetHeadphoneMode(), GetSpatialMode() and GetAmbisonicOrder() do for
+  /// the cvars).
+  plAudioHeadphoneMode::Enum GetAppliedHeadphoneMode() const;
+  plAudioSpatialMode::Enum GetAppliedSpatialMode() const;
+  plUInt32 GetAppliedAmbisonicOrder() const;
+
   /// Decides headphones or speakers for the device about to be opened (null = the default device).
   void ResolveHeadphoneMode(const ma_device_id* pDeviceId);
 
@@ -395,4 +407,25 @@ private:
   std::atomic<bool> m_bHeadphoneOutputPublished = false;
   mutable plMutex m_PublishedReasonMutex;
   plString m_sHeadphoneReasonPublished; ///< guarded by m_PublishedReasonMutex
+
+  // The settings an output rebuild applies (the cvars OnHeadphoneCVarChanged watches). The handler copies them on the
+  // thread that sets a cvar, and each rebuild takes one copy when it begins (TakeRequestedSettings), so a setting
+  // changed while the update thread rebuilds is applied by the next rebuild, never read half way through this one.
+  struct OutputSettings
+  {
+    plInt32 m_iHeadphoneMode = -1;
+    plInt32 m_iProfileHeadphoneMode = 0;
+    plInt32 m_iSpatialMode = -1;
+    plInt32 m_iProfileSpatialMode = 0;
+    plInt32 m_iAmbisonicOrder = 3;
+    plInt32 m_iHrtfLowTier = 0;
+    plInt32 m_iSoundFieldPool = 4;
+    plInt32 m_iHrtfQuality = 1;
+    plInt32 m_iHrtfHeadModel = 0;
+    float m_fHrtfHeadRadiusCm = 8.75f;
+    plString m_sHrtfSet;
+  };
+  mutable plMutex m_SettingsMutex;
+  OutputSettings m_RequestedSettings; ///< guarded by m_SettingsMutex; the cvars as last set
+  OutputSettings m_Settings;          ///< update thread: what the output being built (or last built) applies
 };

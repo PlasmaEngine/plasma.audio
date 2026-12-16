@@ -184,7 +184,9 @@ A typical audio tab offers **Headphone mode** (Auto, Headphones, Speakers), show
 
 `IsHeadphoneOutput()` and `GetHeadphoneModeReason()` can be called from any thread, also while the audio thread rebuilds
 the output: they give the state of the last finished rebuild (`Ambisonics/BackendModeSwitchRecovery` reads them in the
-middle of one).
+middle of one). A setting changed while the output is rebuilt (headphone mode, spatial mode, order, low tier, quality,
+head, HRTF set, field pool) is applied by the next rebuild: each rebuild takes one copy of these settings when it
+begins, and the change asks for the next one.
 
 ## Checking it in the editor
 

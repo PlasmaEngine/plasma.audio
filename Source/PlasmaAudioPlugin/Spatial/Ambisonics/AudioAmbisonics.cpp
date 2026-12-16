@@ -351,6 +351,24 @@ void plAudioAmbisonics::GetSpreadWeights(plUInt32 uiOrder, float fSpread, const 
   }
 }
 
+void plAudioAmbisonics::GetDecoderOrderWeights(plUInt32 uiOrder, const double* pOrderEnergy, float* out_pWeights)
+{
+  uiOrder = plMath::Min(uiOrder, MaxOrder);
+  for (plUInt32 l = 0; l <= uiOrder; ++l)
+  {
+    out_pWeights[l] = 1.0f;
+  }
+
+  if (!(pOrderEnergy[0] > 1e-30))
+    return;
+
+  for (plUInt32 l = 0; l <= uiOrder; ++l)
+  {
+    const double fMultiplicity = 2.0 * l + 1.0;
+    out_pWeights[l] = static_cast<float>(std::sqrt(pOrderEnergy[l] / pOrderEnergy[0]) / fMultiplicity);
+  }
+}
+
 void plAudioAmbisonics::ComputeRotationMatrix(plUInt32 uiOrder, const plMat3& mRotation, float* out_pMatrix)
 {
   uiOrder = plMath::Min(uiOrder, MaxOrder);

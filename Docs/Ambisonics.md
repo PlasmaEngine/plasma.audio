@@ -56,7 +56,8 @@ the parametric head only stands in for a measured set that did not load. A param
 changes between Full and Ambi crossfade without a click, the same as between Full and Lite. The ears fade when the
 field's side of the crossfade reaches them: after the field's block and the delay its filters carry (the set's shared
 delay and lead-in, and the modelling delay), so a set whose responses start late does not leave a gap
-(`Ambisonics/BinauralDelayedTierChange`).
+(`Ambisonics/BinauralDelayedTierChange`). The Pan tier carries the same delay while the fields are on, so changes
+between Pan and Ambi do not cancel either.
 
 A spread voice at the Ambi tier keeps its level: the encoding lowers the higher orders and raises the rest to make up,
 weighed by how much of each order the binaural decoder actually brings to the ears, measured from its filters. A set
@@ -80,13 +81,21 @@ Sound fields are level-matched to the panning they replace:
 
 - **Speakers.** The decoder is scaled so that a source has the loudness of miniaudio's panning averaged over all
   directions (`Ambisonics/SpeakerFields` measures 0.0 dB). One difference: miniaudio also plays every panned voice full
-  band from the LFE channel; the sound fields leave the LFE to the events that send to it.
+  band from the LFE channel; the sound fields leave the LFE to the events that send to it. A spread voice keeps the
+  level it has unspread: the spread weighs each order by how much of it the decoder brings to the speakers, measured
+  from the matrix, so a few speakers that reproduce the higher orders only in part do not make it louder
+  (`Ambisonics/SpeakerSpread`: within 0.01 dB at 90°, 180° and 360° on 2, 4, 6 and 8 channels; nominal weights gave up
+  to +7.3 dB on stereo). miniaudio's panning gets louder with spread instead (up to +4.7 dB at 360°), since the spread
+  raises each speaker's least gain; the fields do not copy that.
 - **Headphones.** The Ambi tier is as loud as Full over all directions (`Ambisonics/BinauralTier`: within 0.2 dB).
 - **Clips.** An ambisonic clip's loudness is measured on its omnidirectional channel (W), so **Normalise LUFS** gives it
   the level a mono clip of that loudness would have.
 
 The safety limiter of headphone mode covers the sound fields as well, and it runs on speakers in Ambisonics mode. In
 Panning mode it runs while an ambisonic clip decodes itself (see below), since several such clips add up on the speakers.
+`PlasmaAudio.HeadphoneLimiter` false turns it off on headphones, for the binaural fields too: the Ambi tier's voices then
+reach the output unlimited, like the Full and Lite tiers'. Only a clip decoding itself keeps it on, whatever that
+setting. On speakers in Ambisonics mode the setting does not apply and the limiter always runs.
 
 ## Ambisonic clips
 
@@ -201,7 +210,9 @@ scales these figures with the profile's rate, and the binaural fields' by their 
 - Ambisonic clips must be orders 1 to 3 (4, 9 or 16 channels); mixed-order and non-diegetic (head-locked stereo)
   channels are not supported.
 - The speaker decoder is AllRAD with max-rE weighting, mirrored to be exactly symmetric left to right. Layouts are
-  miniaudio's channel maps: its 4-channel layout is FL, FR, FC, BC (not a square quad).
+  miniaudio's channel maps: its 4-channel layout is FL, FR, FC, BC (not a square quad). Over the whole sphere a
+  source's energy stays within 1.5 dB of its average on quad, 5.1 and 7.1; stereo at order 3 dips to -1.6 dB behind
+  and below, and 7.1.4 spreads up to 2.8 dB between its rings (`Ambisonics/AllRadMatchesPanningLoudness`).
 - Changing the mode or the order re-initializes the output (with a fade) instead of crossfading two decoders.
 - While the parametric head only stands in for a measured set that did not load, the low tier is Lite: the decoder is
   designed when the set the project chose is there.

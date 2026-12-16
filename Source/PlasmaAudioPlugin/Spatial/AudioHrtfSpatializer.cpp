@@ -23,7 +23,13 @@ namespace
   /// level against the decoder's order weights. Without fields, the defaults.
   void ApplyFieldTiming(plMaHrtfNode& ref_node, const plAudioSoundFieldManager* pFields)
   {
-    ref_node.m_uiAmbiFadeLag = pFields != nullptr ? plMaHrtfNode::BlockSize + static_cast<plUInt32>(plMath::Round(plMath::Max(pFields->GetDecoder().m_fBinauralDelay, 0.0f))) : 0;
+    const plUInt32 uiDecoderDelay = pFields != nullptr ? static_cast<plUInt32>(plMath::Round(plMath::Max(pFields->GetDecoder().m_fBinauralDelay, 0.0f))) : 0;
+    ref_node.m_uiAmbiFadeLag = pFields != nullptr ? plMaHrtfNode::BlockSize + uiDecoderDelay : 0;
+
+    // Pan's share of the field's delay: what the decoder carries beyond the node's extra latency (the modelling delay),
+    // which every tier has; the mono line holds the set's largest delay and 2 frames more
+    const plUInt32 uiLineDelay = ref_node.m_pSet != nullptr ? static_cast<plUInt32>(std::ceil(ref_node.m_pSet->GetMaxDelay())) + 2 : 0;
+    ref_node.m_uiPanDelay = pFields != nullptr ? plMath::Min(uiDecoderDelay - plMath::Min(uiDecoderDelay, ref_node.m_uiExtraLatency), uiLineDelay) : 0;
     for (plUInt32 l = 0; l <= plAudioAmbisonics::MaxOrder; ++l)
     {
       ref_node.m_fAmbiDecoderWeights[l] = pFields != nullptr ? pFields->GetDecoder().m_fOrderWeights[l] : 1.0f;

@@ -475,6 +475,96 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, MonoSpread)
   Report("Ambisonics/MonoSpread: field against panning on mono, dB by spread (degrees):%s; at most %.2f dB", sLevels.GetData(), fWorst);
 }
 
+PL_CREATE_SIMPLE_TEST(Ambisonics, SpeakerSpread)
+{
+  // A noise voice at spreads of 0, 90, 180 and 360 degrees on 2, 4, 6 and 8 channels, its speaker power averaged over 12
+  // directions: in the field a spread voice is as loud as the same voice at no spread (and so as panning, SpeakerFields).
+  // miniaudio's panning gets louder with spread instead, since the spread raises each channel's least gain; the test
+  // reports by how much.
+  plDynamicArray<float> noise;
+  MakeNoise(noise, 48000, 41, 0.1f);
+
+  plDynamicArray<plVec3> directions;
+  plAudioHrtfBaker::MakeEvenDirections(0, directions);
+
+  const float spreads[] = {0.0f, 90.0f, 180.0f, 360.0f};
+  for (plUInt32 s = 0; s < PL_ARRAY_SIZE(spreads); ++s)
+  {
+    plStringBuilder sId;
+    sId.SetFormat("PlasmaAudioTest:AmbiSpeakerSpread{}", static_cast<plUInt32>(spreads[s]));
+    plAudioEventResourceDescriptor res = plAudioTestUtils::MakeSingleInstrumentEvent(noise);
+    res.m_Desc.m_uiMaxInstances = 0;
+    res.m_Desc.m_eStealing = plAudioEventStealingMode::None;
+    res.m_Desc.m_bSpatialize = true;
+    res.m_Desc.m_eAttenuationCurve = plAudioAttenuationCurve::None;
+    res.m_Desc.m_fSpread = spreads[s];
+    res.m_Desc.m_Instruments[0].m_bLoop = true;
+    plAudioTestUtils::CreateEventResource(sId, std::move(res));
+  }
+
+  const plUInt32 channelCounts[] = {2, 4, 6, 8};
+  for (plUInt32 uiChannels : channelCounts)
+  {
+    // [path][spread] power over the spatial channels, averaged over the directions; path 0 = sound fields, 1 = panning
+    double fPower[2][PL_ARRAY_SIZE(spreads)] = {};
+    for (plUInt32 uiPath = 0; uiPath < 2; ++uiPath)
+    {
+      SpeakerRig rig(uiChannels, uiPath == 0);
+      if (!PL_TEST_BOOL_MSG(rig.m_bValid, "%u channels: rig", uiChannels))
+        return;
+      plAudioAmbisonicSpeakerLayout layout;
+      rig.GetLayout(layout);
+
+      for (plUInt32 s = 0; s < PL_ARRAY_SIZE(spreads); ++s)
+      {
+        plStringBuilder sId;
+        sId.SetFormat("PlasmaAudioTest:AmbiSpeakerSpread{}", static_cast<plUInt32>(spreads[s]));
+
+        plPlasmaAudioEventManager manager;
+        plPlasmaAudioEntityData entity(600 + s);
+        entity.m_LastTransform.m_vPosition = directions[0] * 2.0f;
+        plPlasmaAudioEventData eventData;
+        if (!PL_TEST_RESULT(manager.ActivateEvent(sId, &entity, &eventData, rig.m_Engine.GetBusGraph(), rig.m_Engine.GetEngine())))
+          return;
+
+        plDynamicArray<float> samples;
+        plDynamicArray<double> powers;
+        powers.SetCount(uiChannels);
+        for (plUInt32 d = 0; d < directions.GetCount(); ++d)
+        {
+          entity.m_LastTransform.m_vPosition = directions[d] * 2.0f;
+          samples.Clear();
+          rig.m_Engine.RenderBlocksAll(6, &manager, samples);
+          samples.Clear();
+          rig.m_Engine.RenderBlocksAll(10, &manager, samples);
+          ChannelPowers(samples, uiChannels, powers.GetData());
+          for (plUInt32 c = 0; c < uiChannels; ++c)
+          {
+            if (layout.m_IsSpatial[c])
+              fPower[uiPath][s] += powers[c] / directions.GetCount();
+          }
+        }
+
+        if (uiPath == 0)
+          PL_TEST_INT_MSG(rig.m_Ambi.TakeStats().m_uiVoices, 1, "%u ch, spread %.0f: the voice is not in the field", uiChannels, spreads[s]);
+
+        manager.StopAll(true);
+        rig.m_Engine.RenderBlocks(4, &manager, nullptr);
+      }
+    }
+
+    plStringBuilder sLevels;
+    for (plUInt32 s = 1; s < PL_ARRAY_SIZE(spreads); ++s)
+    {
+      const double fField = ToDb(fPower[0][s]) - ToDb(fPower[0][0]);
+      const double fPanning = ToDb(fPower[1][s]) - ToDb(fPower[1][0]);
+      sLevels.AppendFormat(" {}: {} (panning {})", spreads[s], plArgF(fField, 2), plArgF(fPanning, 2));
+      PL_TEST_BOOL_MSG(plMath::Abs(fField) < 0.5, "%u ch, spread %.0f: field %+.2f dB against no spread", uiChannels, spreads[s], fField);
+    }
+    Report("Ambisonics/SpeakerSpread: %u ch, dB against no spread by spread (degrees), field and panning:%s; field at no spread %+.2f dB against panning", uiChannels, sLevels.GetData(), ToDb(fPower[0][0]) - ToDb(fPower[1][0]));
+  }
+}
+
 PL_CREATE_SIMPLE_TEST(Ambisonics, SpeakerNoClicks)
 {
   // a sine orbiting the listener 15 degrees per block: the encoder's gains ramp, so no sample jumps
@@ -622,6 +712,9 @@ namespace plAmbiRenderTestDetail
     static inline bool s_bHeadphonesDuringInit = false;
     static inline char s_szReasonDuringInit[256] = {};
 
+    // an ambisonic order another thread sets while the output is rebuilt, here from inside the device's init; 0 = none
+    static inline std::atomic<plUInt32> s_uiOrderDuringInit = 0;
+
   private:
     static ma_result OnContextInit(ma_context* pContext, const ma_context_config* pConfig, ma_backend_callbacks* pCallbacks)
     {
@@ -677,6 +770,8 @@ namespace plAmbiRenderTestDetail
         s_bHeadphonesDuringInit = pBackend->IsHeadphoneOutput();
         plStringUtils::Copy(s_szReasonDuringInit, sizeof(s_szReasonDuringInit), pBackend->GetHeadphoneModeReason().GetData());
       }
+      if (const plUInt32 uiOrder = s_uiOrderDuringInit.exchange(0))
+        plMiniAudioSingleton::GetSingleton()->SetAmbisonicOrder(uiOrder);
       if (s_bFailDevice)
         return MA_ERROR;
 
@@ -819,6 +914,24 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, BackendModeSwitchRecovery)
   PL_TEST_STRING(SurroundTestBackend::s_szReasonDuringInit, sReasonBefore.GetData());
   PL_TEST_BOOL(SurroundTestBackend::s_bHeadphonesDuringInit == bHeadphonesBefore);
   PL_TEST_BOOL(pBackend->GetHeadphoneModeReason().FindSubString("ambisonics") == nullptr);
+
+  // A setting changed while the output is rebuilt (from inside the device's init, as another thread could) is not read
+  // half way through: this rebuild applies the settings as they were when it began (ambisonics at order 1), and the
+  // change asks for the next rebuild, which applies order 2.
+  SurroundTestBackend::s_uiOrderDuringInit = 2;
+  pBackend->SetSpatialMode(plAudioSpatialMode::Ambisonics);
+  if (!Switch(false))
+    return;
+  PL_TEST_INT(SurroundTestBackend::s_uiOrderDuringInit, 0); // the device's init set it
+  Check("ambisonics, order 2 set during the rebuild", true, 6, 1);
+  if (!Switch(false))
+    return;
+  Check("order 2, by the next rebuild", true, 6, 2);
+
+  pBackend->SetSpatialMode(plAudioSpatialMode::Panning);
+  if (!Switch(false))
+    return;
+  Check("panned at the end", false, 6, 0);
 }
 
 PL_CREATE_SIMPLE_TEST(Ambisonics, SpeakerNoAllocation)
@@ -1534,10 +1647,11 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, MagLsDelayedSet)
 
 PL_CREATE_SIMPLE_TEST(Ambisonics, BinauralDelayedTierChange)
 {
-  // Tier changes between Full and Ambi with a set whose responses all arrive 600 frames late, through a real HRTF node,
-  // field and binaural decode. Both tiers are then the same plain delay, so a crossfade between them must keep the level:
-  // the ears may only fade when the field's side reaches them (its block and the decoder's 632 frames), not after the
-  // block and the modelling delay alone, which left about 470 frames of silence.
+  // Tier changes between Ambi and each of Full, Lite and Pan with a set whose responses all arrive 600 frames late,
+  // through a real HRTF node, field and binaural decode. Every tier is then the same plain delay, so a crossfade must keep
+  // the level: the ears may only fade when the field's side reaches them (its block and the decoder's 632 frames), not
+  // after the block and the modelling delay alone, which left about 470 frames of silence; and Pan must carry the set's
+  // delay like the other tiers, or its 440 Hz tone and the field's cancel during the fade.
   using namespace plAmbiRenderTestDetail;
 
   plAudioHrtfSet builtIn;
@@ -1570,52 +1684,60 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, BinauralDelayedTierChange)
   PL_SCOPE_EXIT(plAudioSpatializer::SetActive(nullptr); spatializer.SetSoundFields(nullptr); fields.Shutdown());
 
   CreateLoopEvent("PlasmaAudioTest:AmbiDelayedSine", MakeSine(48000, 440.0, 0.3f));
-  plPlasmaAudioEventManager manager;
-  plPlasmaAudioEntityData entity(551);
-  entity.m_LastTransform.m_vPosition = plVec3(1.5f, 1.5f, 0.0f);
-  plPlasmaAudioEventData eventData;
-  spatializer.SetForcedTier(plAudioHrtfTier::Full);
-  PL_TEST_RESULT(manager.ActivateEvent("PlasmaAudioTest:AmbiDelayedSine", &entity, &eventData, engine.GetBusGraph(), engine.GetEngine()));
 
-  // past the start, the warm-up and the 600 frames
-  plDynamicArray<float> samples;
-  engine.RenderBlocksAll(20, &manager, samples);
-  samples.Clear();
-  engine.RenderBlocksAll(5, &manager, samples);
-  double fSteady = 0.0;
-  for (float f : samples)
-    fSteady += static_cast<double>(f) * f;
-  fSteady /= samples.GetCount();
-
-  samples.Clear();
-  for (plUInt32 uiSwitch = 0; uiSwitch < 6; ++uiSwitch)
+  // against each of the ears' tiers; a source in front, where the ears hear the same, so an ear that lags the other
+  // cannot hide a gap
+  const plUInt32 partners[] = {plAudioHrtfTier::Full, plAudioHrtfTier::Lite, plAudioHrtfTier::Pan};
+  const char* partnerNames[] = {"Full", "Lite", "Pan"};
+  for (plUInt32 uiPartner = 0; uiPartner < PL_ARRAY_SIZE(partners); ++uiPartner)
   {
-    spatializer.SetForcedTier(uiSwitch % 2 == 0 ? plAudioHrtfTier::Ambi : plAudioHrtfTier::Full);
-    engine.RenderBlocksAll(30, &manager, samples);
+    plPlasmaAudioEventManager manager;
+    plPlasmaAudioEntityData entity(551 + uiPartner);
+    entity.m_LastTransform.m_vPosition = plVec3(2.0f, 0.0f, 0.0f);
+    plPlasmaAudioEventData eventData;
+    spatializer.SetForcedTier(static_cast<plInt32>(partners[uiPartner]));
+    PL_TEST_RESULT(manager.ActivateEvent("PlasmaAudioTest:AmbiDelayedSine", &entity, &eventData, engine.GetBusGraph(), engine.GetEngine()));
+
+    // past the start, the warm-up and the 600 frames
+    plDynamicArray<float> samples;
+    engine.RenderBlocksAll(20, &manager, samples);
+    samples.Clear();
+    engine.RenderBlocksAll(5, &manager, samples);
+    double fSteady = 0.0;
+    for (float f : samples)
+      fSteady += static_cast<double>(f) * f;
+    fSteady /= samples.GetCount();
+
+    samples.Clear();
+    for (plUInt32 uiSwitch = 0; uiSwitch < 6; ++uiSwitch)
+    {
+      spatializer.SetForcedTier(uiSwitch % 2 == 0 ? static_cast<plInt32>(plAudioHrtfTier::Ambi) : static_cast<plInt32>(partners[uiPartner]));
+      engine.RenderBlocksAll(30, &manager, samples);
+    }
+
+    // the quietest and loudest 64-frame windows (both ears) against the steady level at the partner tier
+    constexpr plUInt32 uiWindow = 64;
+    double fMin = 1e30, fMax = 0.0;
+    for (plUInt32 w = 0; (w + 1) * uiWindow * 2 <= samples.GetCount(); ++w)
+    {
+      double fPower = 0.0;
+      for (plUInt32 i = w * uiWindow * 2; i < (w + 1) * uiWindow * 2; ++i)
+        fPower += static_cast<double>(samples[i]) * samples[i];
+      fPower /= uiWindow * 2;
+      fMin = plMath::Min(fMin, fPower);
+      fMax = plMath::Max(fMax, fPower);
+    }
+
+    const float fStep = MaxStepAll(samples, 2, 0);
+    Report("Ambisonics/BinauralDelayedTierChange: decoder delay %.1f frames; across 6 changes between Ambi and %s the 64-frame windows stay between %+.2f and %+.2f dB of %s's level, largest step %.4f", fDecoderDelay, partnerNames[uiPartner], ToDb(fMin) - ToDb(fSteady), ToDb(fMax) - ToDb(fSteady), partnerNames[uiPartner], fStep);
+    PL_TEST_BOOL(fSteady > 1e-4);
+    PL_TEST_BOOL_MSG(ToDb(fMin) - ToDb(fSteady) > -3.0, "Ambi and %s: a window %.2f dB down", partnerNames[uiPartner], ToDb(fMin) - ToDb(fSteady));
+    PL_TEST_BOOL_MSG(ToDb(fMax) - ToDb(fSteady) < 3.0, "Ambi and %s: a window %.2f dB up", partnerNames[uiPartner], ToDb(fMax) - ToDb(fSteady));
+    PL_TEST_BOOL_MSG(fStep < 0.04f, "Ambi and %s: step %.4f", partnerNames[uiPartner], fStep);
+
+    manager.StopAll(true);
+    engine.RenderBlocks(6, &manager, nullptr);
   }
-
-  // the quietest and loudest 64-frame windows (both ears) against the steady level at Full
-  constexpr plUInt32 uiWindow = 64;
-  double fMin = 1e30, fMax = 0.0;
-  for (plUInt32 w = 0; (w + 1) * uiWindow * 2 <= samples.GetCount(); ++w)
-  {
-    double fPower = 0.0;
-    for (plUInt32 i = w * uiWindow * 2; i < (w + 1) * uiWindow * 2; ++i)
-      fPower += static_cast<double>(samples[i]) * samples[i];
-    fPower /= uiWindow * 2;
-    fMin = plMath::Min(fMin, fPower);
-    fMax = plMath::Max(fMax, fPower);
-  }
-
-  const float fStep = MaxStepAll(samples, 2, 0);
-  Report("Ambisonics/BinauralDelayedTierChange: decoder delay %.1f frames; across 6 changes the 64-frame windows stay between %+.2f and %+.2f dB of Full's level, largest step %.4f", fDecoderDelay, ToDb(fMin) - ToDb(fSteady), ToDb(fMax) - ToDb(fSteady), fStep);
-  PL_TEST_BOOL(fSteady > 1e-4);
-  PL_TEST_BOOL(ToDb(fMin) - ToDb(fSteady) > -3.0);
-  PL_TEST_BOOL(ToDb(fMax) - ToDb(fSteady) < 3.0);
-  PL_TEST_BOOL(fStep < 0.04f);
-
-  manager.StopAll(true);
-  engine.RenderBlocks(6, &manager, nullptr);
   spatializer.SetForcedTier(-1);
 }
 

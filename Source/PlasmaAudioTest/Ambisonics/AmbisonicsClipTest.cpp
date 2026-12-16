@@ -458,6 +458,52 @@ PL_CREATE_SIMPLE_TEST(Ambisonics, FuMaImport)
   }
 }
 
+PL_CREATE_SIMPLE_TEST(Ambisonics, TrimAfterConversion)
+{
+  // The clip window maps loop markers drawn on the built waveform back to source time with the trim the builder
+  // reports. An N3D field whose 480-frame intro has only a first-order channel at 0.12 clears a -20 dB trim level as it
+  // is in the file, but not once converted to ambiX (0.12 / sqrt(3) = 0.069): the builder trims the intro and says so.
+  plDynamicArray<float> mono;
+  MakeNoise(mono, 28800, 5, 0.25f);
+
+  constexpr plUInt32 uiIntro = 480;
+  plAudioClipSourcePcm source;
+  source.m_uiChannels = 4;
+  source.m_uiSampleRate = 48000;
+  source.m_Samples.SetCount((uiIntro + mono.GetCount()) * 4);
+  for (plUInt32 f = 0; f < uiIntro; ++f)
+    source.m_Samples[f * 4 + 1] = 0.12f;
+  for (plUInt32 f = 0; f < mono.GetCount(); ++f)
+    source.m_Samples[(uiIntro + f) * 4] = mono[f];
+
+  plAudioClipBuildSettings settings;
+  settings.m_eCodec = plAudioClipCodec::Pcm16;
+  settings.m_eLoadMode = plAudioClipLoadMode::CompressedInMemory;
+  settings.m_bAmbisonic = true;
+  settings.m_eAmbisonicFormat = plAudioAmbisonicFormat::N3D;
+  settings.m_fTrimSilenceDb = -20.0f;
+
+  plDynamicArray<plUInt8> bytes;
+  plMemoryStreamContainerWrapperStorage<plDynamicArray<plUInt8>> storage(&bytes);
+  plMemoryStreamWriter writer(&storage);
+  double fTrim = -1.0;
+  if (!PL_TEST_RESULT(plAudioClipBuilder::Build(source, settings, writer, fTrim)))
+    return;
+
+  // the noise's first frame may itself be under the level, so the trim is at least the intro
+  const double fTrimFrames = fTrim * 48000.0;
+  plTestFramework::Output(plTestOutput::Message, "Ambisonics/TrimAfterConversion: trimmed %.1f frames (intro %u)", fTrimFrames, uiIntro);
+  PL_TEST_BOOL(fTrimFrames >= uiIntro - 0.5 && fTrimFrames < uiIntro + 8.0);
+
+  // as an ambiX file the intro is loud enough and stays
+  settings.m_eAmbisonicFormat = plAudioAmbisonicFormat::AmbiX;
+  bytes.Clear();
+  plMemoryStreamContainerWrapperStorage<plDynamicArray<plUInt8>> storage2(&bytes);
+  plMemoryStreamWriter writer2(&storage2);
+  if (PL_TEST_RESULT(plAudioClipBuilder::Build(source, settings, writer2, fTrim)))
+    PL_TEST_DOUBLE(fTrim, 0.0, 1e-9);
+}
+
 PL_CREATE_SIMPLE_TEST(Ambisonics, OpusMultistream)
 {
   // 16 channels, each its own sine and channel 5 silent: every channel decodes to its own signal

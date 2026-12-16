@@ -83,10 +83,17 @@ public:
   /// \brief Builds a clip with one section per language. sources[i] is the audio of settings.m_Languages[i].
   static plResult Build(plArrayPtr<const plAudioClipSourcePcm* const> sources, const plAudioClipBuildSettings& settings, plStreamWriter& inout_stream);
 
+  /// \brief Like the single-source Build, and also returns how much leading silence was trimmed, in seconds of the
+  /// source: measured after the ambisonic conversion or downmix and the resampling, as the clip was built.
+  static plResult Build(const plAudioClipSourcePcm& source, const plAudioClipBuildSettings& settings, plStreamWriter& inout_stream, double& out_fTrimOffsetSeconds);
+
   /// \brief Decodes any file miniaudio can read (WAV, FLAC, MP3, Vorbis) to float samples. For WAV files the
   /// first loop of the smpl chunk is read as well.
   static plResult DecodeSourceFile(plStringView sAbsolutePath, plAudioClipSourcePcm& out_source);
 
   /// \brief Resamples interleaved float audio with miniaudio's linear resampler, compensating its latency.
   static plResult Resample(plArrayPtr<const float> input, plUInt8 uiChannels, plUInt32 uiRateIn, plUInt32 uiRateOut, plDynamicArray<float>& out_output);
+
+private:
+  static plResult BuildImpl(plArrayPtr<const plAudioClipSourcePcm* const> sources, const plAudioClipBuildSettings& settings, plStreamWriter& inout_stream, double* out_pTrimOffsetSeconds);
 };

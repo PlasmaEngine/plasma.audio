@@ -119,6 +119,14 @@ namespace plAudioAmbisonics
   /// for a diffuse field stays the same, which keeps the loudness of a source steady as it widens.
   PL_PLASMAAUDIOPLUGIN_DLL void GetSpreadWeights(plUInt32 uiOrder, float fSpread, const float* pDecoderWeights, float* out_pWeights);
 
+  /// \brief The decoder weights GetSpreadWeights() takes, measured from a finished decoder.
+  ///
+  /// pOrderEnergy[l] is the summed square of every decoder coefficient (or filter tap) of order l's channels, over all
+  /// outputs. Averaged over directions an SN3D encoding gives each channel of order l the energy 1 / (2l + 1), so order l
+  /// brings pOrderEnergy[l] / (2l + 1) to the output; the weights are scaled so that GetSpreadWeights() counts it as
+  /// (2l + 1) w_l^2, with w_0 = 1. An order the decoder leaves out weighs 0. With no energy in W the weights are all 1.
+  PL_PLASMAAUDIOPLUGIN_DLL void GetDecoderOrderWeights(plUInt32 uiOrder, const double* pOrderEnergy, float* out_pWeights);
+
   /// \brief The (N+1)^2 x (N+1)^2 row-major matrix that rotates an ambiX field by mRotation.
   ///
   /// mRotation maps directions of the ambiX frame: a source encoded at d moves to mRotation * d. The matrix is block

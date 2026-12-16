@@ -296,6 +296,7 @@ namespace
     const float fInvN = 1.0f / static_cast<float>(n);
     const float fLatency = static_cast<float>(p->m_uiLatency);
     const float fEarLatency = 1.0f + static_cast<float>(p->m_uiExtraLatency);
+    const float fPanDelay = static_cast<float>(p->m_uiPanDelay);
     const bool bFieldOutput = pFieldOutput != nullptr && p->m_uiAmbiOrder > 0;
 
     for (plUInt32 i = 0; i < n; ++i)
@@ -337,8 +338,11 @@ namespace
           fLite = fEarGain * plMath::Lerp(p->m_fLiteGain[e], t.m_fLiteGain[e], r) * p->m_fShadowState[e];
         }
 
+        // Pan has no time difference between the ears, but with fields it carries the field's delay (m_uiPanDelay, whole
+        // frames, so the read is not smoothed); without it a set whose responses arrive late put Pan that much ahead of
+        // the field, and a crossfade between them cancelled in part
         if (bNeedPan)
-          fPan = plMath::Lerp(p->m_fPanGain[e], t.m_fPanGain[e], r) * ReadLine(p->m_MonoLine, fLatency);
+          fPan = plMath::Lerp(p->m_fPanGain[e], t.m_fPanGain[e], r) * ReadLine(p->m_MonoLine, fLatency + fPanDelay);
 
         // Ambi is heard through the field, so its share of the ears' output is silence
         const float fTier[4] = {fFull, fLite, fPan, 0.0f};

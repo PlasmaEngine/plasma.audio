@@ -165,6 +165,11 @@ struct plMaHrtfNode
   /// The binaural decoder's order weights (plAudioSoundFieldDecoder::m_fOrderWeights: how much each order of the field
   /// reaches the ears), which the Ambi tier's spread keeps the voice's level against. Set with m_uiAmbiFadeLag.
   float m_fAmbiDecoderWeights[plAudioAmbisonics::MaxOrder + 1] = {1.0f, 1.0f, 1.0f, 1.0f};
+
+  /// Frames the Pan tier is delayed by on top of m_uiLatency: the delay the binaural field carries beyond the modelling
+  /// delay (the set's shared delay and lead-in), whole frames, at most the set's largest delay, so Pan is heard when
+  /// the field is and a crossfade between them does not cancel. 0 without fields. Set with m_uiAmbiFadeLag. Last.
+  plUInt32 m_uiPanDelay = 0;
 };
 
 namespace plMiniAudioHrtf

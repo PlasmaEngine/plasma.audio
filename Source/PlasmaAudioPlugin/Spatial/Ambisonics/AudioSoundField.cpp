@@ -202,26 +202,23 @@ plResult plAudioSoundFieldDecoder::MakeSpeakerDecoder(ma_engine* pEngine, plUInt
   out_decoder = plAudioSoundFieldDecoder();
   out_decoder.m_uiOrder = matrix.m_uiOrder;
   out_decoder.m_uiOutputChannels = uiChannels;
-  plAudioAmbisonics::GetOrderWeights(plAudioAmbisonicWeighting::MaxRe, matrix.m_uiOrder, out_decoder.m_fOrderWeights);
   out_decoder.m_Matrix = std::move(matrix.m_Matrix);
 
-  // An order the matrix does not decode (a mono output keeps W only) carries none of the output's energy, so the
-  // encoders' spread must not make up for taking it away.
+  // The order weights, against which an encoder's spread keeps a voice's level: how much of each order reaches the
+  // speakers, measured from the finished matrix (GetDecoderOrderWeights). A few speakers reproduce the higher orders
+  // only in part, so their nominal max-rE weights would have the spread raise W too far: up to 7 dB on stereo at 360
+  // degrees. An order the matrix does not decode (a mono output keeps W only) weighs 0.
   const plUInt32 uiAmbiChannels = plAudioAmbisonics::GetNumChannels(out_decoder.m_uiOrder);
-  for (plUInt32 l = 1; l <= out_decoder.m_uiOrder; ++l)
+  double fOrderEnergy[plAudioAmbisonics::MaxOrder + 1] = {};
+  for (plUInt32 k = 0; k < uiChannels; ++k)
   {
-    bool bDecoded = false;
-    for (plUInt32 k = 0; k < uiChannels && !bDecoded; ++k)
+    for (plUInt32 c = 0; c < uiAmbiChannels; ++c)
     {
-      for (plUInt32 c = l * l; c < (l + 1) * (l + 1) && !bDecoded; ++c)
-      {
-        bDecoded = out_decoder.m_Matrix[k * uiAmbiChannels + c] != 0.0f;
-      }
+      const double fCoefficient = out_decoder.m_Matrix[k * uiAmbiChannels + c];
+      fOrderEnergy[plAudioAmbisonics::GetOrderOfChannel(c)] += fCoefficient * fCoefficient;
     }
-
-    if (!bDecoded)
-      out_decoder.m_fOrderWeights[l] = 0.0f;
   }
+  plAudioAmbisonics::GetDecoderOrderWeights(out_decoder.m_uiOrder, fOrderEnergy, out_decoder.m_fOrderWeights);
 
   return PL_SUCCESS;
 }

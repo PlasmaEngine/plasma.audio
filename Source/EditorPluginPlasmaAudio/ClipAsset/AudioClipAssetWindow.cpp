@@ -113,50 +113,13 @@ void plAudioClipPreviewJob::Run()
     return;
   }
 
-  // the builder trims leading silence; measure it on the source so loop markers can be mapped back to source time
-  if (plMath::IsFinite(m_Settings.m_fTrimSilenceDb))
-  {
-    const float fThreshold = plMath::Pow(10.0f, m_Settings.m_fTrimSilenceDb / 20.0f);
-    const plUInt32 uiChannels = source.m_uiChannels;
-    const plUInt64 uiFrames = source.GetFrames();
-    const bool bMono = m_Settings.m_bForceMono && !m_Settings.m_bAmbisonic && uiChannels > 1;
-
-    plUInt64 uiFirst = 0;
-    for (; uiFirst < uiFrames; ++uiFirst)
-    {
-      const float* pFrame = source.m_Samples.GetData() + uiFirst * uiChannels;
-      bool bLoud = false;
-
-      if (bMono)
-      {
-        float fSum = 0.0f;
-        for (plUInt32 c = 0; c < uiChannels; ++c)
-          fSum += pFrame[c];
-        bLoud = plMath::Abs(fSum / uiChannels) > fThreshold;
-      }
-      else
-      {
-        for (plUInt32 c = 0; c < uiChannels && !bLoud; ++c)
-          bLoud = plMath::Abs(pFrame[c]) > fThreshold;
-      }
-
-      if (bLoud)
-        break;
-    }
-
-    // never trimmed into the loop
-    const plInt64 iLoopStart = m_Settings.m_iLoopStart >= 0 ? m_Settings.m_iLoopStart : (source.m_bHasLoop ? static_cast<plInt64>(source.m_uiLoopStart) : -1);
-    if (iLoopStart >= 0)
-      uiFirst = plMath::Min(uiFirst, static_cast<plUInt64>(iLoopStart));
-
-    if (uiFirst < uiFrames)
-      res.m_fTrimOffset = static_cast<double>(uiFirst) / source.m_uiSampleRate;
-  }
-
   plDefaultMemoryStreamStorage storage;
   {
     plMemoryStreamWriter writer(&storage);
-    if (plAudioClipBuilder::Build(source, m_Settings, writer).Failed())
+
+    // the builder trims leading silence after the ambisonic conversion or downmix and the resampling, and reports how
+    // much, so loop markers drawn on the built waveform map back to source time
+    if (plAudioClipBuilder::Build(source, m_Settings, writer, res.m_fTrimOffset).Failed())
     {
       res.m_sError = "Building the clip failed, see the log for details.";
       m_bDone = true;

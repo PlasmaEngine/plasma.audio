@@ -25,6 +25,7 @@ namespace
     plUInt64 m_uiLoopEnd = 0;
     float m_fMeasuredLufs = -plMath::Infinity<float>();
     float m_fAppliedGainDb = 0.0f;
+    double m_fTrimSeconds = 0.0; ///< the leading silence trimmed off, in seconds
 
     plUInt64 GetFrames() const { return m_Samples.GetCount() / m_uiChannels; }
   };
@@ -153,6 +154,8 @@ namespace
         plLog::Error("Audio clip source is silent below the trim level of {} dB", settings.m_fTrimSilenceDb);
         return PL_FAILURE;
       }
+
+      out_audio.m_fTrimSeconds = static_cast<double>(uiFirst) / out_audio.m_uiSampleRate;
 
       if (uiFirst > 0 || uiEnd < uiFrames)
       {
@@ -350,6 +353,24 @@ plResult plAudioClipBuilder::Build(const plAudioClipSourcePcm& source, const plA
 
 plResult plAudioClipBuilder::Build(plArrayPtr<const plAudioClipSourcePcm* const> sources, const plAudioClipBuildSettings& settings, plStreamWriter& inout_stream)
 {
+  return BuildImpl(sources, settings, inout_stream, nullptr);
+}
+
+plResult plAudioClipBuilder::Build(const plAudioClipSourcePcm& source, const plAudioClipBuildSettings& settings, plStreamWriter& inout_stream, double& out_fTrimOffsetSeconds)
+{
+  out_fTrimOffsetSeconds = 0.0;
+  const plAudioClipSourcePcm* sources[] = {&source};
+  if (settings.m_Languages.GetCount() > 1)
+  {
+    plLog::Error("Several languages need one source each");
+    return PL_FAILURE;
+  }
+
+  return BuildImpl(plArrayPtr<const plAudioClipSourcePcm* const>(sources), settings, inout_stream, &out_fTrimOffsetSeconds);
+}
+
+plResult plAudioClipBuilder::BuildImpl(plArrayPtr<const plAudioClipSourcePcm* const> sources, const plAudioClipBuildSettings& settings, plStreamWriter& inout_stream, double* out_pTrimOffsetSeconds)
+{
   if (sources.IsEmpty())
     return PL_FAILURE;
 
@@ -389,6 +410,8 @@ plResult plAudioClipBuilder::Build(plArrayPtr<const plAudioClipSourcePcm* const>
   }
 
   const ProcessedAudio& main = languages[0];
+  if (out_pTrimOffsetSeconds != nullptr)
+    *out_pTrimOffsetSeconds = main.m_fTrimSeconds;
   const plUInt8 uiChannels = main.m_uiChannels;
 
   if (uiFrames * uiChannels > plMath::MaxValue<plUInt32>())
