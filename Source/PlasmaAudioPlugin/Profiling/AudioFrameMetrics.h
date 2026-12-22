@@ -1,11 +1,176 @@
 #pragma once
 
+#include <Foundation/Algorithm/HashingUtils.h>
 #include <Foundation/Profiling/FrameMetrics.h>
 #include <PlasmaAudioPlugin/Profiling/AudioProfilingSnapshot.h>
 
 /// Opt in once per session. Submit from one selected source on the frame thread.
 struct plAudioFrameMetrics
 {
+  struct VoiceHistory
+  {
+    static plUInt64 RegisterLanes()
+    {
+      using Unit = plFrameMetrics::Unit;
+      using View = plFrameMetrics::View;
+      static const char* const rows[] = {
+        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "Overflow"};
+      static const plFrameMetrics::Column columns[] = {
+        {"Real", Unit::Count, View::Lanes},
+        {"Virtual", Unit::Count, View::Lanes},
+        {"Stopping", Unit::Count, View::Lanes},
+        {"Ended", Unit::Count, View::Lanes}};
+      return plFrameMetrics::Register("plasma.audio.lifetimes", 1, "First 15 voices", "Voice", rows, columns, false);
+    }
+
+    bool Submit(const plAudioProfilingSnapshot& snapshot)
+    {
+      const auto handle = m_Binding.Resolve(RegisterLanes);
+      if (!handle)
+      {
+        return false;
+      }
+      if (handle != m_uiHandle)
+      {
+        m_uiHandle = handle;
+        m_uiCount = 0;
+        m_uiEnded = 0;
+      }
+
+      float values[64] = {};
+      for (const auto& voice : snapshot.m_Voices)
+      {
+        if (voice.m_uiState >= plAudioVoiceSnapshotEntry::Ended)
+        {
+          return false;
+        }
+        plUInt32 row = Find(voice.m_uiId);
+        if (row == m_uiCount)
+        {
+          if (row == 15)
+          {
+            // Mark the first observed excess state. Never reuse an occupied row.
+            if (!values[60] && !values[61] && !values[62])
+            {
+              values[60 + voice.m_uiState] = 1;
+            }
+            continue;
+          }
+          m_Ids[m_uiCount++] = voice.m_uiId;
+        }
+        values[4 * row + voice.m_uiState] = 1;
+      }
+
+      // The source repeats recent ends. Emit a single transition for a
+      // previously observed voice, never a full retention interval.
+      for (const auto& ended : snapshot.m_Ended)
+      {
+        const auto row = Find(ended.m_Voice.m_uiId);
+        if (row < m_uiCount && !(m_uiEnded & (1u << row)))
+        {
+          values[4 * row + 3] = 1;
+          m_uiEnded |= 1u << row;
+        }
+      }
+      return plFrameMetrics::Snapshot(handle, values);
+    }
+
+    plUInt32 Find(plUInt32 id) const
+    {
+      for (plUInt32 i = 0; i < m_uiCount; ++i)
+      {
+        if (m_Ids[i] == id)
+        {
+          return i;
+        }
+      }
+      return m_uiCount;
+    }
+
+    plFrameMetricBinding m_Binding;
+    plUInt64 m_uiHandle = 0;
+    plUInt32 m_uiCount = 0;
+    plUInt32 m_uiEnded = 0;
+    plUInt32 m_Ids[15] = {};
+  };
+
+  struct BusMeters
+  {
+    bool Submit(const plAudioProfilingSnapshot& snapshot)
+    {
+      const auto generation = plFrameMetrics::Generation();
+      const auto& buses = snapshot.m_Buses;
+      if (!generation || buses.IsEmpty() || buses.GetCount() > 16)
+      {
+        return false;
+      }
+
+      // Sort the bounded forest into preorder. Missing roots, cycles and
+      // dangling parents leave rows unvisited and invalidate the sample.
+      float values[48] = {};
+      plUInt32 order[16] = {};
+      plUInt32 count = 0;
+      const auto visit = [&](auto& self, plUInt32 parent, plUInt32 parentRow) -> void
+      {
+        for (plUInt32 i = 0; i < buses.GetCount(); ++i)
+        {
+          const auto& bus = buses[i];
+          if (bus.m_uiParent != parent)
+          {
+            continue;
+          }
+          const auto row = count++;
+          order[row] = i;
+          values[3 * row] = bus.m_fPeak;
+          values[3 * row + 1] = bus.m_fRms;
+          values[3 * row + 2] = static_cast<float>(parentRow);
+          self(self, i, row + 1);
+        }
+      };
+      visit(visit, plAudioBusSnapshotEntry::NoParent, 0);
+      if (count != buses.GetCount())
+      {
+        return false;
+      }
+
+      if (generation != m_uiGeneration)
+      {
+        using Unit = plFrameMetrics::Unit;
+        using View = plFrameMetrics::View;
+        static const char* const rows[] = {
+          "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16"};
+        static const plFrameMetrics::Column columns[] = {
+          {"Peak", Unit::Ratio, View::Reference},
+          {"RMS", Unit::Ratio, View::Chart},
+          {"Parent", Unit::Count, View::Parent}};
+        m_uiHandle = plFrameMetrics::Register("plasma.audio.routing", 1, "Bus levels", "Bus", {rows, count}, columns, false);
+        m_uiGeneration = generation;
+        m_uiCount = count;
+        for (plUInt32 i = 0; i < count; ++i)
+        {
+          m_NameHashes[i] = plHashingUtils::StringHash(buses[order[i]].m_sName);
+        }
+      }
+      if (!m_uiHandle || count != m_uiCount)
+      {
+        return false;
+      }
+      for (plUInt32 i = 0; i < count; ++i)
+      {
+        if (m_NameHashes[i] != plHashingUtils::StringHash(buses[order[i]].m_sName))
+        {
+          return false;
+        }
+      }
+      return plFrameMetrics::Snapshot(m_uiHandle, {values, count * 3});
+    }
+
+    plUInt32 m_uiGeneration = 0;
+    plUInt64 m_uiHandle = 0;
+    plUInt32 m_uiCount = 0;
+    plUInt64 m_NameHashes[16] = {};
+  };
+
   struct Overview
   {
     static plUInt64 RegisterLoad()

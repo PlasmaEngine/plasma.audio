@@ -328,6 +328,19 @@ void plPlasmaAudioMiddleware::UpdateProfilingSnapshot()
   // or forward bus names, voice identifiers or event strings.
   static const bool bExport = plCommandLineUtils::GetGlobalInstance()->GetBoolOption("-Profiler.Voices", false);
   static const bool bOverview = plCommandLineUtils::GetGlobalInstance()->GetBoolOption("-Profiler.AudioOverview", false);
+  static const bool bHistory = plCommandLineUtils::GetGlobalInstance()->GetBoolOption("-Profiler.VoiceHistory", false);
+  static const bool bMeters = plCommandLineUtils::GetGlobalInstance()->GetBoolOption("-Profiler.BusMeters", false);
+  if (bHistory)
+  {
+    static thread_local plAudioFrameMetrics::VoiceHistory history;
+    history.Submit(m_ProfilingSnapshot);
+  }
+  if (bMeters)
+  {
+    static thread_local plAudioFrameMetrics::BusMeters meters;
+    meters.Submit(m_ProfilingSnapshot);
+  }
+
   static const plString sBus = plCommandLineUtils::GetGlobalInstance()->GetStringOption("-Profiler.FieldBus");
   if (bOverview)
   {
