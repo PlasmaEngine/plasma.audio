@@ -17,6 +17,18 @@
 #include <PlasmaAudioPlugin/Streaming/AudioStreamService.h>
 
 #include <Foundation/Configuration/CVar.h>
+#include <Foundation/Utilities/CommandLineUtils.h>
+#include <PlasmaAudioPlugin/Profiling/VoiceRetirements.h>
+#include <PlasmaAudioPlugin/Profiling/GraphMetrics.h>
+
+#if PL_ENABLED(PL_COMPILE_FOR_DEVELOPMENT)
+static plVoiceRetirements* GetRetirementRecorder()
+{
+  static const bool enabled = plCommandLineUtils::GetGlobalInstance()->GetBoolOption("-Profiler.VoiceIntervals", false);
+  static plVoiceRetirements recorder;
+  return enabled ? &recorder : nullptr;
+}
+#endif
 
 plCVarFloat cvar_PlasmaAudioOcclusionAttackMs("PlasmaAudio.OcclusionAttackMs", 120.0f, plCVarFlags::Default, "Time computed occlusion takes to close 90 % of the way when a sound gets more blocked, in ms");
 plCVarFloat cvar_PlasmaAudioOcclusionReleaseMs("PlasmaAudio.OcclusionReleaseMs", 60.0f, plCVarFlags::Default, "Time computed occlusion takes to open 90 % of the way when a sound gets less blocked, in ms");
@@ -1214,6 +1226,13 @@ bool plPlasmaAudioEventInstance::ReadGraphProbes(plDynamicArray<float>& out_valu
     voice.m_pGraph->ReadProblems(out_problems);
     out_fPeak = voice.m_bVirtual ? 0.0f : voice.m_pGraph->GetOutputPeak();
     out_pDesc = voice.m_pGraph->GetDesc();
+#if PL_ENABLED(PL_COMPILE_FOR_DEVELOPMENT)
+    static const bool publish = plCommandLineUtils::GetGlobalInstance()->GetBoolOption("-Profiler.GraphTriggers", false);
+    if (publish && out_pDesc && plFrameMetrics::Generation())
+    {
+      plAudioGraphMetrics::Submit(*out_pDesc, out_values);
+    }
+#endif
     return true;
   }
 
@@ -3182,6 +3201,19 @@ void plPlasmaAudioEventInstance::FillVoiceSnapshot(plUInt32 uiVoice, plAudioVoic
 
 void plPlasmaAudioEventInstance::RecordEndedVoice(plUInt32 uiVoice, plAudioStopReason::Enum reason)
 {
+#if PL_ENABLED(PL_COMPILE_FOR_DEVELOPMENT)
+  const auto& voice = m_Voices[uiVoice];
+  if (auto* recorder = GetRetirementRecorder(); recorder && voice.m_bActive && m_pEngine && plFrameMetrics::Generation())
+  {
+    // The engine observes retirement on update. This is not the final audible sample.
+    const auto* graph = voice.m_bGraphValid ? voice.m_pGraph : nullptr;
+    const auto* desc = graph ? graph->GetDesc() : nullptr;
+    recorder->Record({voice.m_uiStartFrame + voice.m_uiOffsetFrames, ma_engine_get_time_in_pcm_frames(m_pEngine),
+      m_uiSampleRate, static_cast<plUInt32>(reason), desc ? desc->m_Ops.GetCount() : 0,
+      desc && !voice.m_bVirtual ? graph->GetOutputPeak() : 0.0f});
+  }
+#endif
+
   if (m_pEndedVoices == nullptr || !m_pEndedVoices->IsEnabled() || !m_Voices[uiVoice].m_bActive)
     return;
 
@@ -5143,6 +5175,12 @@ void plPlasmaAudioEventManager::FillSnapshot(plAudioProfilingSnapshot& out_snaps
   }
 
   m_EndedVoices.Collect(m_EventLog.GetTime(), plAudioProfilingSnapshot::EndedWindow, out_snapshot.m_Ended);
+#if PL_ENABLED(PL_COMPILE_FOR_DEVELOPMENT)
+  if (auto* recorder = GetRetirementRecorder())
+  {
+    recorder->Submit();
+  }
+#endif
 }
 
 void plPlasmaAudioEventManager::SetEndedVoicesEnabled(bool bEnabled)
