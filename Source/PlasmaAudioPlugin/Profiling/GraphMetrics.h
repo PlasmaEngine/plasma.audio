@@ -16,6 +16,8 @@ struct plAudioGraphMetrics
     }
 
     float cells[16 * 3] = {};
+    float ports[16 * 4] = {};
+    plUInt32 portCount = 0;
     for (plUInt32 i = 0; i < count; ++i)
     {
       const auto& op = desc.m_Ops[i];
@@ -35,14 +37,27 @@ struct plAudioGraphMetrics
       cells[3 * i + 2] = 1;
       for (plUInt32 pin = 0; pin < op.m_Outputs.GetCount(); ++pin)
       {
-        if (type.m_Outputs[pin].m_Type == plAudioGraphPinType::Trigger)
+        const auto kind = type.m_Outputs[pin].m_Type;
+        const float value = probes[op.m_uiProbeOffset + pin];
+        if (kind == plAudioGraphPinType::Trigger)
         {
-          const float value = probes[op.m_uiProbeOffset + pin];
           if (!(value >= 0 && value < 16777216.0f) || plMath::Floor(value) != value)
           {
             return false;
           }
           cells[3 * i + 1] += value;
+        }
+        if (kind <= plAudioGraphPinType::Bool && portCount < 16)
+        {
+          // Stable numeric output order. Exclude asset slots and string indices.
+          float* port = ports + 4 * portCount++;
+          if (plMath::Abs(value) <= 1.0e12f)
+          {
+            port[0] = static_cast<float>(i + 1);
+            port[1] = static_cast<float>(pin + 1);
+            port[2] = static_cast<float>(kind);
+            port[3] = plMath::Abs(value);
+          }
         }
       }
 
@@ -80,10 +95,32 @@ struct plAudioGraphMetrics
 
     static thread_local plFrameMetricBinding binding;
     const auto handle = binding.Resolve(Register);
-    return handle && plFrameMetrics::Snapshot(handle, cells);
+    if (!handle || !plFrameMetrics::Snapshot(handle, cells))
+    {
+      return false;
+    }
+
+    static thread_local plFrameMetricBinding portBinding;
+    const auto portHandle = portBinding.Resolve(RegisterPorts);
+    return !portHandle || plFrameMetrics::Snapshot(portHandle, ports);
   }
 
 private:
+  static plUInt64 RegisterPorts()
+  {
+    using Unit = plFrameMetrics::Unit;
+    using View = plFrameMetrics::View;
+    static const char* const rows[] = {
+      "01", "02", "03", "04", "05", "06", "07", "08",
+      "09", "10", "11", "12", "13", "14", "15", "16"};
+    static const plFrameMetrics::Column columns[] = {
+      {"plasma.audio.trigger.links", Unit::Count, View::RowLink},
+      {"Output index", Unit::Count, View::Chart},
+      {"Pin type", Unit::Count, View::Heatmap},
+      {"Probe magnitude", Unit::Count, View::Chart}};
+    return plFrameMetrics::Register("plasma.audio.ports", 1, "First 16 numeric outputs", "Output", rows, columns, false);
+  }
+
   static plUInt64 Register()
   {
     using Unit = plFrameMetrics::Unit;
