@@ -7,6 +7,7 @@
 #include <Foundation/IO/MemoryStream.h>
 #include <Foundation/Profiling/Profiling.h>
 #include <Foundation/Types/ScopeExit.h>
+#include <Foundation/Utilities/CommandLineUtils.h>
 #include <Foundation/Utilities/Stats.h>
 #include <PlasmaAudioPlugin/Banks/AudioPackedContent.h>
 #include <PlasmaAudioPlugin/Clips/AudioClipResourceLoader.h>
@@ -15,10 +16,11 @@
 #include <PlasmaAudioPlugin/MiniAudioMiddleware.h>
 #include <PlasmaAudioPlugin/MiniAudioSingleton.h>
 #include <PlasmaAudioPlugin/Profiling/AudioDebugDraw.h>
+#include <PlasmaAudioPlugin/Profiling/AudioFrameMetrics.h>
 #include <PlasmaAudioPlugin/Resources/MiniAudioSoundResource.h>
-#include <PlasmaAudioPlugin/Spatial/AudioHrtfSpatializer.h>
 #include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioAmbisonicSpatializer.h>
 #include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioSoundField.h>
+#include <PlasmaAudioPlugin/Spatial/AudioHrtfSpatializer.h>
 
 PL_IMPLEMENT_SINGLETON(plPlasmaAudioMiddleware);
 
@@ -320,6 +322,43 @@ void plPlasmaAudioMiddleware::UpdateProfilingSnapshot()
     uiCursor = m_ProfilingSnapshot.m_uiEventLogFirstSequence + m_ProfilingSnapshot.m_EventLog.GetCount();
     m_uiProfilingLogCursorSlot = (m_uiProfilingLogCursorSlot + 1) % ProfilingLogOverlap;
   }
+
+#if PL_ENABLED(PL_COMPILE_FOR_DEVELOPMENT)
+  // Reuse the existing snapshot cadence. Do not enable device-side profiling
+  // or forward bus names, voice identifiers or event strings.
+  static const bool bExport = plCommandLineUtils::GetGlobalInstance()->GetBoolOption("-Profiler.Voices", false);
+  static const bool bOverview = plCommandLineUtils::GetGlobalInstance()->GetBoolOption("-Profiler.AudioOverview", false);
+  static const plString sBus = plCommandLineUtils::GetGlobalInstance()->GetStringOption("-Profiler.FieldBus");
+  if (bOverview)
+  {
+    static thread_local plAudioFrameMetrics::Overview overview;
+    overview.Submit(m_ProfilingSnapshot);
+  }
+
+  if (bExport)
+  {
+    static thread_local plFrameMetricBinding voices;
+    if (const auto handle = voices.Resolve(plAudioFrameMetrics::Register))
+    {
+      plAudioFrameMetrics::Submit(handle, m_ProfilingSnapshot);
+    }
+  }
+  if (!sBus.IsEmpty())
+  {
+    static thread_local plFrameMetricBinding energy;
+    for (const auto& field : m_ProfilingSnapshot.m_SoundFields)
+    {
+      if (field.m_sBus == sBus)
+      {
+        if (const auto handle = energy.Resolve(plAudioFrameMetrics::RegisterField))
+        {
+          plAudioFrameMetrics::SubmitField(handle, field);
+        }
+        break;
+      }
+    }
+  }
+#endif
 
   m_ProfilingScratch.Clear();
   {
