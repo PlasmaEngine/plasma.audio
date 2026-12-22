@@ -19,6 +19,7 @@
 #include <Foundation/Configuration/CVar.h>
 #include <Foundation/Utilities/CommandLineUtils.h>
 #include <PlasmaAudioPlugin/Profiling/VoiceRetirements.h>
+#include <PlasmaAudioPlugin/Profiling/GraphMetrics.h>
 
 #if PL_ENABLED(PL_COMPILE_FOR_DEVELOPMENT)
 static plVoiceRetirements* GetRetirementRecorder()
@@ -1225,6 +1226,13 @@ bool plPlasmaAudioEventInstance::ReadGraphProbes(plDynamicArray<float>& out_valu
     voice.m_pGraph->ReadProblems(out_problems);
     out_fPeak = voice.m_bVirtual ? 0.0f : voice.m_pGraph->GetOutputPeak();
     out_pDesc = voice.m_pGraph->GetDesc();
+#if PL_ENABLED(PL_COMPILE_FOR_DEVELOPMENT)
+    static const bool publish = plCommandLineUtils::GetGlobalInstance()->GetBoolOption("-Profiler.GraphTriggers", false);
+    if (publish && out_pDesc && plFrameMetrics::Generation())
+    {
+      plAudioGraphMetrics::Submit(*out_pDesc, out_values);
+    }
+#endif
     return true;
   }
 
