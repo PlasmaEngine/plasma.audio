@@ -4,7 +4,7 @@
 #include <PlasmaAudioPlugin/Graph/AudioGraphDesc.h>
 
 /// Read an already probed graph on the management thread. Operation ordinals
-/// and internal trigger connections only. Never send asset or authoring names.
+/// and internal numeric connections only. Never send asset or authoring names.
 struct plAudioGraphMetrics
 {
   static bool Submit(const plAudioGraphDesc& desc, plArrayPtr<const float> probes)
@@ -17,6 +17,9 @@ struct plAudioGraphMetrics
 
     float cells[16 * 3] = {};
     float ports[16 * 4] = {};
+    float routes[16 * 4] = {};
+    plUInt32 outputRows[16][16] = {};
+    plUInt32 routeCount = 0;
     plUInt32 portCount = 0;
     for (plUInt32 i = 0; i < count; ++i)
     {
@@ -51,6 +54,7 @@ struct plAudioGraphMetrics
         {
           // Stable numeric output order. Exclude asset slots and string indices.
           float* port = ports + 4 * portCount++;
+          outputRows[i][pin] = portCount;
           if (plMath::Abs(value) <= 1.0e12f)
           {
             port[0] = static_cast<float>(i + 1);
@@ -64,7 +68,9 @@ struct plAudioGraphMetrics
       for (plUInt32 pin = 0; pin < op.m_Inputs.GetCount(); ++pin)
       {
         const auto slot = op.m_Inputs[pin];
-        if (type.m_Inputs[pin].m_Type != plAudioGraphPinType::Trigger || slot < 2 || slot == plAudioGraphNoSlot)
+        const auto kind = type.m_Inputs[pin].m_Type;
+        const bool reserved = kind == plAudioGraphPinType::Trigger || kind == plAudioGraphPinType::Audio;
+        if (kind > plAudioGraphPinType::Bool || (reserved && slot < 2) || slot == plAudioGraphNoSlot)
         {
           continue;
         }
@@ -77,16 +83,34 @@ struct plAudioGraphMetrics
           bool found = false;
           for (plUInt32 k = 0; k < source.m_Outputs.GetCount(); ++k)
           {
-            if (outputs[k].m_Type == plAudioGraphPinType::Trigger && source.m_Outputs[k] == slot)
+            if (outputs[k].m_Type == kind && source.m_Outputs[k] == slot)
             {
+              const auto row = outputRows[j - 1][k];
+              if (row && routeCount < 16)
+              {
+                // The normal gauge format is nonnegative. Sign plus the linked
+                // magnitude reconstructs the source value without a new wire type.
+                float* route = routes + 4 * routeCount++;
+                const float value = probes[source.m_uiProbeOffset + k];
+                if (plMath::Abs(value) <= 1.0e12f)
+                {
+                  route[0] = static_cast<float>(row);
+                  route[1] = static_cast<float>(i + 1);
+                  route[2] = static_cast<float>(pin + 1);
+                  route[3] = value < 0 ? 1.0f : 0.0f;
+                }
+              }
               found = true;
               break;
             }
           }
           if (found)
           {
-            auto& mask = cells[3 * (j - 1)];
-            mask = static_cast<float>(static_cast<plUInt32>(mask) | PL_BIT(i));
+            if (kind == plAudioGraphPinType::Trigger)
+            {
+              auto& mask = cells[3 * (j - 1)];
+              mask = static_cast<float>(static_cast<plUInt32>(mask) | PL_BIT(i));
+            }
             break;
           }
         }
@@ -102,10 +126,36 @@ struct plAudioGraphMetrics
 
     static thread_local plFrameMetricBinding portBinding;
     const auto portHandle = portBinding.Resolve(RegisterPorts);
-    return !portHandle || plFrameMetrics::Snapshot(portHandle, ports);
+    if (!portHandle)
+    {
+      return true;
+    }
+    if (!plFrameMetrics::Snapshot(portHandle, ports))
+    {
+      return false;
+    }
+
+    static thread_local plFrameMetricBinding routeBinding;
+    const auto routeHandle = routeBinding.Resolve(RegisterRoutes);
+    return !routeHandle || plFrameMetrics::Snapshot(routeHandle, routes);
   }
 
 private:
+  static plUInt64 RegisterRoutes()
+  {
+    using Unit = plFrameMetrics::Unit;
+    using View = plFrameMetrics::View;
+    static const char* const rows[] = {
+      "01", "02", "03", "04", "05", "06", "07", "08",
+      "09", "10", "11", "12", "13", "14", "15", "16"};
+    static const plFrameMetrics::Column columns[] = {
+      {"plasma.audio.ports", Unit::Count, View::RowLink},
+      {"Receiving operation", Unit::Count, View::Chart},
+      {"Input index", Unit::Count, View::Chart},
+      {"Negative source", Unit::Count, View::Heatmap}};
+    return plFrameMetrics::Register("plasma.audio.routes", 1, "First 16 internal routes", "Route", rows, columns, false);
+  }
+
   static plUInt64 RegisterPorts()
   {
     using Unit = plFrameMetrics::Unit;
