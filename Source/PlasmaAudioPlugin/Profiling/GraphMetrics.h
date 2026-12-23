@@ -7,7 +7,7 @@
 /// and internal numeric connections only. Never send asset or authoring names.
 struct plAudioGraphMetrics
 {
-  static bool Submit(const plAudioGraphDesc& desc, plArrayPtr<const float> probes)
+  static bool Submit(const plAudioGraphDesc& desc, plArrayPtr<const float> probes, bool bSigned = false)
   {
     const auto count = desc.m_Ops.GetCount();
     if (!count || count > 16 || desc.m_uiProbeCount != probes.GetCount() || probes.GetCount() > 256)
@@ -17,6 +17,7 @@ struct plAudioGraphMetrics
 
     float cells[16 * 3] = {};
     float ports[16 * 4] = {};
+    float polarity[16 * 3] = {};
     float routes[16 * 4] = {};
     plUInt32 outputRows[16][16] = {};
     plUInt32 routeCount = 0;
@@ -61,6 +62,14 @@ struct plAudioGraphMetrics
             port[1] = static_cast<float>(pin + 1);
             port[2] = static_cast<float>(kind);
             port[3] = plMath::Abs(value);
+            if (bSigned)
+            {
+              // Subtract the two nonnegative gauges to recover the exact
+              // original float. The third cell links to its numeric output.
+              float* pair = polarity + 3 * (portCount - 1);
+              pair[value < 0 ? 1 : 0] = plMath::Abs(value);
+              pair[2] = static_cast<float>(portCount);
+            }
           }
         }
       }
@@ -137,10 +146,35 @@ struct plAudioGraphMetrics
 
     static thread_local plFrameMetricBinding routeBinding;
     const auto routeHandle = routeBinding.Resolve(RegisterRoutes);
-    return !routeHandle || plFrameMetrics::Snapshot(routeHandle, routes);
+    if (routeHandle && !plFrameMetrics::Snapshot(routeHandle, routes))
+    {
+      return false;
+    }
+    if (!bSigned)
+    {
+      return true;
+    }
+
+    static thread_local plFrameMetricBinding signedBinding;
+    const auto signedHandle = signedBinding.Resolve(RegisterPolarity);
+    return signedHandle && plFrameMetrics::Snapshot(signedHandle, polarity);
   }
 
 private:
+  static plUInt64 RegisterPolarity()
+  {
+    using Unit = plFrameMetrics::Unit;
+    using View = plFrameMetrics::View;
+    static const char* const rows[] = {
+      "01", "02", "03", "04", "05", "06", "07", "08",
+      "09", "10", "11", "12", "13", "14", "15", "16"};
+    static const plFrameMetrics::Column columns[] = {
+      {"Positive", Unit::Count, View::Reference},
+      {"Negative magnitude", Unit::Count, View::Chart},
+      {"plasma.audio.ports", Unit::Count, View::RowLink}};
+    return plFrameMetrics::Register("plasma.audio.polarity", 1, "Output polarity", "Output", rows, columns, false);
+  }
+
   static plUInt64 RegisterRoutes()
   {
     using Unit = plFrameMetrics::Unit;

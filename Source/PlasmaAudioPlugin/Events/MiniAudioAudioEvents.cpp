@@ -1230,7 +1230,8 @@ bool plPlasmaAudioEventInstance::ReadGraphProbes(plDynamicArray<float>& out_valu
     static const bool publish = plCommandLineUtils::GetGlobalInstance()->GetBoolOption("-Profiler.GraphTriggers", false);
     if (publish && out_pDesc && plFrameMetrics::Generation())
     {
-      plAudioGraphMetrics::Submit(*out_pDesc, out_values);
+      static const bool signedOutputs = plCommandLineUtils::GetGlobalInstance()->GetBoolOption("-Profiler.GraphSigned", false);
+      plAudioGraphMetrics::Submit(*out_pDesc, out_values, signedOutputs);
     }
 #endif
     return true;
