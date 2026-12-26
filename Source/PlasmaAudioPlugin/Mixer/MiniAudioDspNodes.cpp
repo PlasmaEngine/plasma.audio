@@ -108,13 +108,15 @@ static void plMaPcmStreamNodeProcess(ma_node* pNodeBase, const float** ppFramesI
 
   // a seek: throw away what was queued for the old position and restart the clock
   const plUInt32 uiFlush = pNode->m_uiFlushRequested.load(std::memory_order_acquire);
-  if (uiFlush != pNode->m_uiFlushHandled)
+  if (uiFlush != pNode->m_uiFlushHandled.load(std::memory_order_relaxed))
   {
     DrainRing(pNode);
     pNode->m_uiFramesRendered.store(0, std::memory_order_relaxed);
+    plMemoryUtils::ZeroFill(pNode->m_PrevFrame, plMaPcmStreamNode::MaxChannels);
+    plMemoryUtils::ZeroFill(pNode->m_CurFrame, plMaPcmStreamNode::MaxChannels);
     pNode->m_fPhase = 1.0;
     pNode->m_bPrimed = false;
-    pNode->m_uiFlushHandled = uiFlush;
+    pNode->m_uiFlushHandled.store(uiFlush, std::memory_order_release);
   }
 
   if (pNode->m_bPaused.load(std::memory_order_relaxed) || !pNode->m_bRingValid)
@@ -196,9 +198,16 @@ void plMiniAudioDsp::UninitPcmStreamNode(plMaPcmStreamNode* pNode)
   }
 }
 
+// Flush requests and writes are serialized by the middleware. An empty ring alone does not mean
+// the device has handled the seek. It might still discard anything the producer writes into it.
+static bool plMaCanWritePcmStream(const plMaPcmStreamNode* pNode)
+{
+  return pNode->m_bRingValid && pNode->m_uiFlushHandled.load(std::memory_order_acquire) == pNode->m_uiFlushRequested.load(std::memory_order_relaxed);
+}
+
 plUInt32 plMiniAudioDsp::WritePcmStreamFrames(plMaPcmStreamNode* pNode, const float* pInterleaved, plUInt32 uiFrames)
 {
-  if (!pNode->m_bRingValid || uiFrames == 0)
+  if (!plMaCanWritePcmStream(pNode) || uiFrames == 0)
     return 0;
 
   const plUInt32 uiCh = pNode->m_uiSourceChannels;
@@ -222,7 +231,7 @@ plUInt32 plMiniAudioDsp::WritePcmStreamFrames(plMaPcmStreamNode* pNode, const fl
 
 plUInt32 plMiniAudioDsp::GetPcmStreamFreeFrames(const plMaPcmStreamNode* pNode)
 {
-  if (!pNode->m_bRingValid)
+  if (!plMaCanWritePcmStream(pNode))
     return 0;
   return ma_pcm_rb_available_write(const_cast<ma_pcm_rb*>(&pNode->m_Ring));
 }
