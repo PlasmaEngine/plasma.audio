@@ -22,6 +22,27 @@
 #include <PlasmaAudioPlugin/Spatial/Ambisonics/AudioSoundField.h>
 #include <PlasmaAudioPlugin/Spatial/AudioHrtfSpatializer.h>
 
+// The service is additive. Packages built with older engine headers keep their existing middleware interface.
+#if __has_include(<AudioSystem/Core/AudioOneShotProvider.h>)
+#  include <AudioSystem/Core/AudioOneShotProvider.h>
+
+namespace
+{
+  class NativeOneShotProvider final : public plAudioOneShotProvider
+  {
+  public:
+    plResult QueueOneShot(plWorld*, plStringView sResourceID, const plAudioSystemTransform& transform,
+      float fPitch, float fVolume, bool bBlockIfNotLoaded) override
+    {
+      // The sound owns a fixed global pose, so it can finish after the originating world is gone.
+      return plPlasmaAudioMiddleware::GetSingleton()->GetOneShots().Queue(sResourceID, transform, fPitch, fVolume, bBlockIfNotLoaded);
+    }
+  };
+
+  NativeOneShotProvider s_OneShotProvider;
+}
+#endif
+
 PL_IMPLEMENT_SINGLETON(plPlasmaAudioMiddleware);
 
 plCVarBool cvar_PlasmaAudioHrtfOrbitTest("PlasmaAudio.HrtfOrbitTest", false, plCVarFlags::Default, "Plays pink noise circling the listener, for listening to headphone mode against speakers");
@@ -84,10 +105,16 @@ plPlasmaAudioMiddleware::plPlasmaAudioMiddleware()
 
   // and for lip-sync: faces ask which line an entity speaks
   plSingletonRegistry::Register<plAudioSpeechProvider>(this);
+#if __has_include(<AudioSystem/Core/AudioOneShotProvider.h>)
+  plSingletonRegistry::Register<plAudioOneShotProvider>(&s_OneShotProvider);
+#endif
 }
 
 plPlasmaAudioMiddleware::~plPlasmaAudioMiddleware()
 {
+#if __has_include(<AudioSystem/Core/AudioOneShotProvider.h>)
+  plSingletonRegistry::Unregister<plAudioOneShotProvider>();
+#endif
   plSingletonRegistry::Unregister<plAudioSpeechProvider>();
   plSingletonRegistry::Unregister<plAudioAcousticPathReceiver>();
   plSingletonRegistry::Unregister<plAudioPcmStreamProvider>();
@@ -189,6 +216,7 @@ void plPlasmaAudioMiddleware::Update(plTime delta)
       fMasterPeak = m_pBackend->GetOutputPeak();
 
     m_Audition.Update(m_EventManager, m_BusGraph, m_pBackend->GetEngine(), fMasterPeak);
+    m_OneShots.Update(m_EventManager, m_BusGraph, m_pBackend->GetEngine());
 
     plVec3 listenerPositions[plMiniAudioSingleton::MaxListeners];
     const plUInt32 uiListeners = m_pBackend->GetActiveListenerPositions(plArrayPtr<plVec3>(listenerPositions));
@@ -213,6 +241,7 @@ void plPlasmaAudioMiddleware::UpdateSuspend(plTime delta)
   // StopAll: the events end silently, while the output is faded out
   if (result.m_bStopAllEvents)
   {
+    m_OneShots.CancelPending();
     m_EventManager.StopAll(true);
   }
 
@@ -608,6 +637,7 @@ plResult plPlasmaAudioMiddleware::Shutdown()
   plAudioAudition::s_pSingleton = nullptr;
   plAudioDebugDraw::Shutdown();
   m_Audition.StopAll(m_EventManager);
+  m_OneShots.StopAll(m_EventManager);
 
   m_EventManager.StopAll(true);
   m_OrbitTest.Stop();
@@ -755,6 +785,7 @@ plResult plPlasmaAudioMiddleware::Release()
 
 plResult plPlasmaAudioMiddleware::StopAllSounds()
 {
+  m_OneShots.CancelPending();
   m_EventManager.StopAll(false);
   return PL_SUCCESS;
 }

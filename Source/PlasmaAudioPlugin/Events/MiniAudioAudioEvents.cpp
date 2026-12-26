@@ -4836,6 +4836,22 @@ void plPlasmaAudioEventManager::GetSustainState(const plPlasmaAudioEventData* pE
   }
 }
 
+void plPlasmaAudioEventManager::GetReferencedEntities(plHashSet<const plPlasmaAudioEntityData*>& out_entities) const
+{
+  PL_LOCK(m_Mutex);
+  out_entities.Clear();
+  for (const auto& activation : m_PendingActivations)
+  {
+    if (activation.m_pEntity != nullptr)
+      out_entities.Insert(activation.m_pEntity);
+  }
+  for (const auto& pInstance : m_Instances)
+  {
+    if (pInstance->m_pEntity != nullptr)
+      out_entities.Insert(pInstance->m_pEntity);
+  }
+}
+
 bool plPlasmaAudioEventManager::IsEventPlaying(const plPlasmaAudioEventData* pEventData) const
 {
   PL_LOCK(m_Mutex);

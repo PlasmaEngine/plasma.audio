@@ -8,6 +8,7 @@
 #include <PlasmaAudioPlugin/Clips/AudioClipResource.h>
 #include <PlasmaAudioPlugin/Events/AudioAudition.h>
 #include <PlasmaAudioPlugin/Events/AudioEventResource.h>
+#include <PlasmaAudioPlugin/Events/AudioOneShots.h>
 #include <PlasmaAudioPlugin/Events/MiniAudioAudioEvents.h>
 #include <PlasmaAudioPlugin/Mixer/MiniAudioBusGraph.h>
 #include <PlasmaAudioPlugin/Platform/AudioSuspend.h>
@@ -113,6 +114,7 @@ public:
 
   /// \brief The loaded mixer graph. Audio thread only.
   PL_NODISCARD const plMiniAudioBusGraph& GetBusGraph() const { return m_BusGraph; }
+  PL_NODISCARD plPlasmaAudioOneShots& GetOneShots() { return m_OneShots; }
 
   /// \brief Whether an in-place rebuild of the mixer graph waits for its fade-out. Audio thread only.
   PL_NODISCARD bool IsMixerRebuildPending() const { return m_bRebuildPending; }
@@ -278,6 +280,7 @@ private:
 
   /// the editor's auditions, played through m_EventManager
   plAudioAudition m_Audition;
+  plPlasmaAudioOneShots m_OneShots;
 
   /// environment ids this middleware registered for the current mixer (unregistered on unload)
   plHybridArray<plAudioSystemDataID, 4> m_RegisteredEnvironmentIds;

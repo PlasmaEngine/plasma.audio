@@ -6,6 +6,7 @@
 #include <PlasmaAudioPlugin/Events/AudioSpatializer.h>
 #include <PlasmaAudioPlugin/Profiling/AudioDebugSnapshot.h>
 #include <Foundation/Containers/Deque.h>
+#include <Foundation/Containers/HashSet.h>
 #include <Foundation/Containers/HashTable.h>
 #include <Foundation/Math/Random.h>
 #include <Foundation/Types/UniquePtr.h>
@@ -924,6 +925,9 @@ public:
 
   /// \brief Activations waiting for their event to load.
   PL_NODISCARD plUInt32 GetPendingActivationCount() const;
+
+  /// \brief Audio-thread snapshot of the entities still referenced by queued starts or live instances, including nested events.
+  void GetReferencedEntities(plHashSet<const plPlasmaAudioEntityData*>& out_entities) const;
 
   PL_NODISCARD plUInt32 GetInstanceCount() const { return m_Instances.GetCount(); }
 
