@@ -202,7 +202,7 @@ struct plMaPcmStreamNode
   std::atomic<float> m_fPitch = 1.0f;
   std::atomic<bool> m_bPaused = false;
   std::atomic<plUInt32> m_uiFlushRequested = 0; ///< generation the process callback still has to honour
-  plUInt32 m_uiFlushHandled = 0;
+  std::atomic<plUInt32> m_uiFlushHandled = 0; ///< producer may refill only after the callback has finished draining
 
   // resampler state, audio thread only
   float m_PrevFrame[MaxChannels] = {};
@@ -268,11 +268,11 @@ namespace plMiniAudioDsp
   plResult InitMeterNode(ma_engine* pEngine, plMaMeterNode* pNode);
   void UninitMeterNode(plMaMeterNode* pNode);
 
-  plResult InitPcmStreamNode(ma_engine* pEngine, plMaPcmStreamNode* pNode, plUInt32 uiSourceChannels, plUInt32 uiSourceSampleRate, plUInt32 uiRingFrames);
-  void UninitPcmStreamNode(plMaPcmStreamNode* pNode);
-  /// \brief Producer side: copies interleaved source frames into the ring. Returns frames accepted.
-  plUInt32 WritePcmStreamFrames(plMaPcmStreamNode* pNode, const float* pInterleaved, plUInt32 uiFrames);
-  plUInt32 GetPcmStreamFreeFrames(const plMaPcmStreamNode* pNode);
+  PL_PLASMAAUDIOPLUGIN_DLL plResult InitPcmStreamNode(ma_engine* pEngine, plMaPcmStreamNode* pNode, plUInt32 uiSourceChannels, plUInt32 uiSourceSampleRate, plUInt32 uiRingFrames);
+  PL_PLASMAAUDIOPLUGIN_DLL void UninitPcmStreamNode(plMaPcmStreamNode* pNode);
+  /// \brief Producer side. While a seek is pending, both capacity and accepted frame count are zero.
+  PL_PLASMAAUDIOPLUGIN_DLL plUInt32 WritePcmStreamFrames(plMaPcmStreamNode* pNode, const float* pInterleaved, plUInt32 uiFrames);
+  PL_PLASMAAUDIOPLUGIN_DLL plUInt32 GetPcmStreamFreeFrames(const plMaPcmStreamNode* pNode);
 
   plResult InitReverbNode(ma_engine* pEngine, plMaReverbNode* pNode);
   void UninitReverbNode(plMaReverbNode* pNode);
