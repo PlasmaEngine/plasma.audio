@@ -146,7 +146,8 @@ PL_CREATE_SIMPLE_TEST(Mixer, BlendMath)
     PL_TEST_FLOAT(GetBusVolume(graph, Music), plAudioMixerUtils::DbToLinear(-21.0f), 1e-5f);
     PL_TEST_FLOAT(GetBusVolume(graph, Sfx), plAudioMixerUtils::DbToLinear(-12.0f), 1e-5f);
 
-    // the legacy group volume maps onto the VCA
+    // the group volume finds the VCA by name, and full volume leaves the authored mix as it is
+    service.SetVcaVolume("Game", 0.0f);
     PL_TEST_BOOL(service.SetGroupVolume("Game", 1.0f));
     service.Update(plTime::MakeZero(), &middleware);
     PL_TEST_FLOAT(GetBusVolume(graph, Sfx), 1.0f, 1e-5f);
